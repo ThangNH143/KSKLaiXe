@@ -1,0 +1,125 @@
+{
+  "_description": "Mẫu JSON hợp đồng API HIS/C# POST /api/baocaobv/soluutru (đã ẩn danh 100% — chỉ dùng dữ liệu giả TESTBA/TEST để kiểm thử & phát triển).",
+  "_genderConvention": "Quy ước mã giới tính số từ API HIS /api/baocaobv/soluutru theo chuẩn BHXH: 0 = Nam (M - Nam), 1 = Nữ (F - Nữ). Chuỗi chữ: 'Nam'/'M'/'Male' -> M - Nam; 'Nữ'/'F'/'Female' -> F - Nữ. LƯU Ý: KHÁC với quy ước cũ (1=Nam, 0/2=Nữ) của BVLK_Report — tuyệt đối không chép nhầm.",
+  "requests": {
+    "vnAllDepartments": {
+      "method": "POST",
+      "path": "/api/baocaobv/soluutru",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Api-Key": "<OPTIONAL_HIS_API_KEY>",
+        "X-Report-User": "test_user"
+      },
+      "body": {
+        "tungay": "20261225",
+        "TuNgay": "20261225",
+        "denngay": "20261225",
+        "DenNgay": "20261225",
+        "khoa_id": 0,
+        "qt": 291
+      }
+    },
+    "vnByDepartment": {
+      "method": "POST",
+      "path": "/api/baocaobv/soluutru",
+      "body": {
+        "tungay": "20261225",
+        "TuNgay": "20261225",
+        "denngay": "20261225",
+        "DenNgay": "20261225",
+        "khoa_id": 22,
+        "qt": 291
+      }
+    },
+    "foreignAllDepartments": {
+      "method": "POST",
+      "path": "/api/baocaobv/soluutru",
+      "body": {
+        "tungay": "20261225",
+        "TuNgay": "20261225",
+        "denngay": "20261225",
+        "DenNgay": "20261225",
+        "khoa_id": null,
+        "qt": 0
+      }
+    }
+  },
+  "responses": {
+    "_acceptedShapes": "Backend chấp nhận cả mảng trực tiếp [...], { \"Data\": [...] }, hoặc { \"data\": [...] }.",
+    "vnSample": [
+      {
+        "SoBenhAn": "TESTBA260001",
+        "TenBenhNhan": "TEST NGUYEN VAN AN",
+        "NamSinh": "1985-04-12",
+        "GioiTinh": "0",
+        "QuocTich": "VN",
+        "LoaiGT": "CCCD",
+        "TenGT": "",
+        "SoGiayTo": "075085000111",
+        "SoDienThoai": "0900000111",
+        "LoaiCuTru": "Thường trú",
+        "Tinh": "75",
+        "Xa": "26104",
+        "DiaChiChiTiet": "123 Duong Mau TEST",
+        "TuNgay": "2026-12-25 08:15:00",
+        "DenNgay": "2026-12-28 16:00:00",
+        "Khoa": "Khoa Nội tổng hợp",
+        "LyDoLuuTru": "Chữa bệnh",
+        "NhapLyDo": "",
+        "GhiChu": "Du lieu gia day du (GioiTinh=0 -> Nam)"
+      },
+      {
+        "SoBenhAn": "TESTBA260002",
+        "TenBenhNhan": "TEST TRAN THI BINH",
+        "NamSinh": "1992-10-20",
+        "GioiTinh": "1",
+        "QuocTich": "VN",
+        "LoaiGT": "CCCD",
+        "TenGT": "",
+        "SoGiayTo": "075192000222",
+        "SoDienThoai": "0900000222",
+        "LoaiCuTru": "Tạm trú",
+        "Tinh": "75",
+        "Xa": "26104",
+        "DiaChiChiTiet": "456 Duong Mau TEST",
+        "TuNgay": "2026-12-25 10:30:00",
+        "DenNgay": "",
+        "Khoa": "Khoa Ngoại tổng hợp",
+        "LyDoLuuTru": "",
+        "NhapLyDo": "",
+        "GhiChu": "BN dang nam vien, trong DenNgay (GioiTinh=1 -> Nu, LyDoLuuTru trong -> 18 - Chua benh)"
+      }
+    ],
+    "foreignSample": [
+      {
+        "SoBenhAn": "TESTBANN0001",
+        "TenBenhNhan": "TEST JOHN SAMPLE",
+        "NamSinh": "1988-03-12",
+        "GioiTinh": "Nam",
+        "QuocTich": "USA",
+        "SoHoChieu": "TESTP88123",
+        "Khoa": "Khoa Cấp cứu",
+        "TuNgay": "2026-12-25 09:15:00",
+        "DenNgay": "2026-12-29 12:00:00",
+        "NgayTraPhong": "2026-12-29 12:00:00",
+        "NgaySinhDungDen": "D",
+        "TamTruDen": "2027-01-30 23:59:59"
+      },
+      {
+        "SoBenhAn": "TESTBANN0002",
+        "TenBenhNhan": "TEST MARIA EXAMPLE",
+        "NamSinh": "1985",
+        "GioiTinh": "Nữ",
+        "QuocTich": "DEU",
+        "SoHoChieu": "",
+        "SoGiayTo": "TESTC12345",
+        "Khoa": "Khoa Nội tổng hợp",
+        "TuNgay": "2026-12-25",
+        "DenNgay": "2026-12-27",
+        "NgayTraPhong": "",
+        "NgaySinhDungDen": "",
+        "TamTruDen": ""
+      }
+    ]
+  }
+}

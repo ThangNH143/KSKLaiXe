@@ -1,17 +1,27 @@
 import type {
   CertificateStatus,
+  CsltActionType,
+  CsltCaseFields,
+  CsltCaseStatus,
+  CsltEnv,
+  CsltQt,
+  CsltSourceType,
+  CsltTab,
   GkskRecord,
   ReconcileTab,
   ServerIssue,
 } from '@gksk/shared';
 
-/** Danh sách 5 bảng chuẩn trong CSDL MSSQL (bắt buộc 100% có tiền tố `gksk_`). */
+/** Danh sách 8 bảng chuẩn trong CSDL MSSQL (bắt buộc 100% có tiền tố `gksk_`). */
 export const GKSK_TABLE_NAMES = [
   'gksk_schema_migrations',
   'gksk_import_batches',
   'gksk_certificates',
   'gksk_submissions',
   'gksk_users',
+  'gksk_cslt_batches',
+  'gksk_cslt_cases',
+  'gksk_cslt_submissions',
 ] as const;
 
 export type GkskTableName = (typeof GKSK_TABLE_NAMES)[number];
@@ -278,11 +288,308 @@ export interface SubmissionsRepository {
   ): Promise<SubmissionRow | null>;
 }
 
-/** Giao diện tổng hợp 4 kho dữ liệu của hệ thống GKSKLaiXe (IMPLEMENTATION-PLAN.md S8 & ARCHITECTURE.md §5). */
+// =============================================================================
+// Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`gksk_cslt_*`)
+// =============================================================================
+
+export type CsltCaseLastAction = CsltActionType | 'manual_confirm';
+
+export type CsltSubmissionOperation =
+  | 'vn-stay'
+  | 'foreign-stay'
+  | 'vn-checkout'
+  | 'foreign-checkout'
+  | 'manual-sync';
+
+export type CsltSubmissionResultStatus = 'sent' | 'failed' | 'skipped';
+
+/** Thông điệp cảnh báo chuẩn khi khôi phục hồ sơ kẹt `sending` lúc khởi động server (CSLT-SPEC.md §4.2). */
+export const CSLT_RECOVER_TS_GH_MESSAGE =
+  'Tiến trình máy chủ bị gián đoạn khi đang gọi TS/GH — vui lòng kiểm tra lại trên cổng BCA.';
+
+export const CSLT_RECOVER_DECLARE_MESSAGE =
+  'Tiến trình máy chủ bị gián đoạn khi đang gửi cổng CSLT — vui lòng kiểm tra trên cổng BCA trước khi đẩy lại để tránh khai báo trùng.';
+
+/** Bản ghi đợt kéo HIS / Import Excel CSLT (`gksk_cslt_batches`). */
+export interface CsltBatchRow {
+  id: number;
+  csltEnv: CsltEnv;
+  sourceType: CsltSourceType;
+  sourceLabel: string;
+  qt: CsltQt;
+  fetchedCount: number;
+  insertedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CreateCsltBatchInput {
+  csltEnv: CsltEnv;
+  sourceType: CsltSourceType;
+  sourceLabel: string;
+  qt: CsltQt;
+  fetchedCount?: number;
+  insertedCount?: number;
+  updatedCount?: number;
+  skippedCount?: number;
+  createdBy: string;
+  createdAt?: string | Date;
+}
+
+export interface CsltBatchListFilter {
+  csltEnv?: CsltEnv;
+  qt?: CsltQt;
+}
+
+/** Bản ghi HSBA lưu trú CSLT trong CSDL (`gksk_cslt_cases`). */
+export interface CsltCaseRow {
+  id: number;
+  csltEnv: CsltEnv;
+  recordKey: string;
+  soBenhAn: string | null;
+  qt: CsltQt;
+  hoTen: string;
+  soGiayTo: string;
+  khoaId: number | null;
+  tenKhoa: string;
+  ngayDenDate: string | null;
+  ngayDiDate: string | null;
+  caseFields: CsltCaseFields;
+  caseFieldsJson: string;
+  dataSha256: string;
+  status: CsltCaseStatus;
+  previousStatus: CsltCaseStatus | null;
+  manualEdited: boolean;
+  lastAction: CsltCaseLastAction | null;
+  lastExtendedTo: string | null;
+  lastMessage: string | null;
+  csltId: string | null;
+  batchId: number | null;
+  batchLabel: string | null;
+  firstSentAt: string | null;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Dữ liệu đầu vào khi thêm mới hoặc cập nhật HSBA CSLT theo `(cslt_env, record_key)`. */
+export interface UpsertCsltCaseInput {
+  csltEnv: CsltEnv;
+  recordKey: string;
+  soBenhAn?: string | null;
+  qt: CsltQt;
+  hoTen: string;
+  soGiayTo?: string;
+  khoaId?: number | null;
+  tenKhoa?: string;
+  ngayDenDate?: string | null;
+  ngayDiDate?: string | null;
+  caseFields: CsltCaseFields;
+  dataSha256: string;
+  status: CsltCaseStatus;
+  previousStatus?: CsltCaseStatus | null;
+  manualEdited?: boolean;
+  lastAction?: CsltCaseLastAction | null;
+  lastExtendedTo?: string | null;
+  lastMessage?: string | null;
+  csltId?: string | null;
+  batchId?: number | null;
+  firstSentAt?: string | Date | null;
+  updatedBy: string;
+  now?: string | Date;
+}
+
+export interface UpsertCsltCaseResult {
+  row: CsltCaseRow;
+  created: boolean;
+}
+
+/** Dữ liệu cập nhật cục bộ HSBA CSLT (sửa nhanh Drawer, đặt ngày đi hàng loạt, kết quả gửi cổng, manual_confirm). */
+export interface UpdateCsltCaseInput {
+  soBenhAn?: string | null;
+  hoTen?: string;
+  soGiayTo?: string;
+  khoaId?: number | null;
+  tenKhoa?: string;
+  ngayDenDate?: string | null;
+  ngayDiDate?: string | null;
+  caseFields?: CsltCaseFields;
+  dataSha256?: string;
+  status?: CsltCaseStatus;
+  previousStatus?: CsltCaseStatus | null;
+  manualEdited?: boolean;
+  lastAction?: CsltCaseLastAction | null;
+  lastExtendedTo?: string | null;
+  lastMessage?: string | null;
+  csltId?: string | null;
+  batchId?: number | null;
+  firstSentAt?: string | Date | null;
+  updatedBy?: string;
+  now?: string | Date;
+}
+
+/** Bộ đếm 6 tab đối soát + chi tiết trạng thái trên `/cslt` (CSLT-SPEC.md §7). */
+export interface CsltCaseCounts {
+  all: number;
+  unsent: number;
+  sent: number;
+  /** Tab "Cần xử lý" (`invalid + failed`). */
+  attention: number;
+  checked_out: number;
+  extended: number;
+  invalid: number;
+  failed: number;
+  sending: number;
+}
+
+export interface CsltCaseCountFilter {
+  csltEnv: CsltEnv;
+  qt?: CsltQt;
+  khoaId?: number;
+  batchId?: number;
+  /** Ngày đến từ (`YYYY-MM-DD`, lọc cột `ngay_den_date`). */
+  fromDate?: string;
+  /** Ngày đến tới (`YYYY-MM-DD`, lọc cột `ngay_den_date`). */
+  toDate?: string;
+  /** Từ khóa tìm kiếm trên `so_benh_an`, `record_key`, `ho_ten`, `so_giay_to`, `ten_khoa`. */
+  q?: string;
+}
+
+export interface CsltCaseListQuery extends CsltCaseCountFilter {
+  tab?: CsltTab;
+  status?: CsltCaseStatus;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CsltCaseListResult {
+  items: CsltCaseRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: CsltCaseCounts;
+}
+
+export interface RecoverCsltStartupResult {
+  /** Số bản ghi `sending` có `previous_status ∈ {'sent', 'extended'}` được khôi phục về `previous_status`. */
+  restoredPreviousCount: number;
+  /** Số bản ghi `sending` còn lại được chuyển về `failed` kèm cảnh báo kiểm tra cổng BCA. */
+  markedFailedCount: number;
+  /** Tổng số bản ghi được khôi phục. */
+  totalRecovered: number;
+}
+
+/** Bản ghi lịch sử đẩy cổng / xác nhận thủ công CSLT (`gksk_cslt_submissions`). */
+export interface CsltSubmissionRow {
+  id: number;
+  caseId: number;
+  csltEnv: CsltEnv;
+  action: CsltCaseLastAction;
+  operation: CsltSubmissionOperation;
+  httpStatus: number | null;
+  apiCode: string | null;
+  resultStatus: CsltSubmissionResultStatus;
+  csltId: string | null;
+  csltUsername: string | null;
+  actorUsername: string;
+  extendedTo: string | null;
+  responseMessage: string | null;
+  createdAt: string;
+}
+
+export interface CreateCsltSubmissionInput {
+  caseId: number;
+  csltEnv: CsltEnv;
+  action: CsltCaseLastAction;
+  operation: CsltSubmissionOperation;
+  httpStatus?: number | null;
+  apiCode?: string | null;
+  resultStatus: CsltSubmissionResultStatus;
+  csltId?: string | null;
+  csltUsername?: string | null;
+  actorUsername: string;
+  extendedTo?: string | null;
+  responseMessage?: string | null;
+  createdAt?: string | Date;
+}
+
+/** Kho lưu trữ đợt kéo HIS / Import Excel CSLT (`gksk_cslt_batches`). */
+export interface CsltBatchesRepository {
+  create(input: CreateCsltBatchInput): Promise<CsltBatchRow>;
+  findById(id: number): Promise<CsltBatchRow | null>;
+  list(filter?: CsltBatchListFilter): Promise<CsltBatchRow[]>;
+}
+
+/** Kho lưu trữ HSBA lưu trú CSLT (`gksk_cslt_cases`). */
+export interface CsltCasesRepository {
+  upsertByEnvAndKey(input: UpsertCsltCaseInput): Promise<UpsertCsltCaseResult>;
+  upsertManyByEnvAndKey(inputs: readonly UpsertCsltCaseInput[]): Promise<{
+    inserted: number;
+    updated: number;
+    rows: CsltCaseRow[];
+  }>;
+  findById(id: number): Promise<CsltCaseRow | null>;
+  findByIds(ids: readonly number[]): Promise<CsltCaseRow[]>;
+  findByEnvAndRecordKey(
+    csltEnv: CsltEnv,
+    recordKey: string,
+  ): Promise<CsltCaseRow | null>;
+  findByEnvAndRecordKeys(
+    csltEnv: CsltEnv,
+    recordKeys: readonly string[],
+  ): Promise<CsltCaseRow[]>;
+  /**
+   * Tra cứu khớp theo `(cslt_env, qt, UPPER(so_giay_to), ngay_den_date)` phục vụ
+   * Import ngược từ mẫu Excel Cổng BCA không có cột `SoBenhAn` (CSLT-SPEC.md §3.1).
+   */
+  findByEnvQtDocAndArrival(
+    csltEnv: CsltEnv,
+    qt: CsltQt,
+    soGiayTo: string,
+    ngayDenDate: string,
+  ): Promise<CsltCaseRow[]>;
+  countByStatus(filter: CsltCaseCountFilter): Promise<CsltCaseCounts>;
+  list(query: CsltCaseListQuery): Promise<CsltCaseListResult>;
+  updateById(id: number, input: UpdateCsltCaseInput): Promise<CsltCaseRow | null>;
+  /**
+   * Lưu `previous_status = status` và chuyển các bản ghi sang `status = 'sending'`
+   * ngay trước khi gửi HTTP thật tới cổng BCA (CSLT-SPEC.md §4.2).
+   */
+  markSending(
+    ids: readonly number[],
+    updatedBy: string,
+    now?: string | Date,
+  ): Promise<number>;
+  /** Xóa cục bộ HSBA khỏi DB (kéo theo `ON DELETE CASCADE` xóa `gksk_cslt_submissions`). */
+  deleteById(id: number): Promise<boolean>;
+  /**
+   * Khi server khởi động: khôi phục toàn bộ bản ghi bị kẹt ở `status = 'sending'`:
+   * - `previous_status ∈ {'sent', 'extended'}` -> trả về `previous_status` kèm cảnh báo TS/GH.
+   * - Còn lại (`'unsent' | 'failed' | 'invalid' | null`) -> chuyển sang `'failed'` kèm cảnh báo chống khai báo trùng.
+   */
+  recoverCsltOnStartup(now?: string | Date): Promise<RecoverCsltStartupResult>;
+}
+
+/** Kho lưu trữ lịch sử đẩy cổng / xác nhận thủ công CSLT (`gksk_cslt_submissions`). */
+export interface CsltSubmissionsRepository {
+  create(input: CreateCsltSubmissionInput): Promise<CsltSubmissionRow>;
+  findById(id: number): Promise<CsltSubmissionRow | null>;
+  listByCaseId(caseId: number): Promise<CsltSubmissionRow[]>;
+  findLatestByCaseIds(
+    caseIds: readonly number[],
+  ): Promise<Map<number, CsltSubmissionRow>>;
+}
+
+/** Giao diện tổng hợp 7 kho dữ liệu (trên 8 bảng `gksk_*`) của hệ thống GKSKLaiXe (ARCHITECTURE.md §5). */
 export interface DbRepositories {
   readonly kind: 'in-memory' | 'mssql';
   readonly batches: BatchesRepository;
   readonly certificates: CertificatesRepository;
   readonly submissions: SubmissionsRepository;
   readonly users: UsersRepository;
+  readonly csltBatches: CsltBatchesRepository;
+  readonly csltCases: CsltCasesRepository;
+  readonly csltSubmissions: CsltSubmissionsRepository;
 }

@@ -9,6 +9,15 @@ import {
 } from 'express';
 import type { Logger } from 'pino';
 import { z } from 'zod';
+import {
+  CSLT_DEFAULT_BASE_URLS,
+  validateCsltBaseUrl,
+  type AppEnv,
+  type CsltEnv,
+} from '../config.js';
+import type { CsltClient } from '../cslt/csltClient.js';
+import type { CsltSessionStore } from '../cslt/csltSessionStore.js';
+import type { HisClient } from '../cslt/hisClient.js';
 import { GKSK_TABLE_NAMES, type DbRepositories } from '../db/types.js';
 import type { GkskClient } from '../gksk/client.js';
 import { newMsgId } from '../gksk/envelope.js';
@@ -67,13 +76,35 @@ export interface SystemConnectionCheckResponse {
   };
 }
 
+export interface CsltServerConfigSummary {
+  hisApiServerUrl: string;
+  hisTimeoutMs: number;
+  hasHisApiKey: boolean;
+  hisConfigured: boolean;
+  csltEnv: CsltEnv;
+  csltBaseUrl: string;
+  csltBaseUrlHost: string;
+  hasBasicAuthToken: boolean;
+  hasBasicAuthRefresh: boolean;
+  csltConfigured: boolean;
+  csltTimeoutMs: number;
+  csltBatchSize: number;
+  activeCsltSessionCount: number;
+}
+
 export interface SystemRouterDeps {
   repos: DbRepositories;
   gkskClient: GkskClient;
   sendService?: SendService;
+  appEnv?: AppEnv;
   facilityId: string;
   facilityName: string;
   baseUrlHost: string;
+  hisClient?: HisClient;
+  csltClient?: CsltClient;
+  csltSessionStore?: CsltSessionStore;
+  getCsltEnv?: () => CsltEnv;
+  setCsltEnv?: (next: CsltEnv) => void;
   envFilePath?: string;
   logger?: Logger;
 }
@@ -92,6 +123,21 @@ const updateGkskConfigBodySchema = z.object({
       'Mã người gửi (sender_id) chỉ được chứa chữ cái, chữ số và các ký tự . _ -',
     )
     .optional(),
+  persistToEnv: z.boolean().optional().default(true),
+});
+
+const updateCsltConfigBodySchema = z.object({
+  action: z.enum(['update', 'reload_env']).optional().default('update'),
+  hisApiServerUrl: z.string().trim().max(512).optional(),
+  hisTimeoutMs: z.number().int().min(1000).max(600000).optional(),
+  hisApiKey: z.string().max(512).optional(),
+  clearHisApiKey: z.boolean().optional().default(false),
+  csltEnv: z.enum(['demo', 'production']).optional(),
+  csltBaseUrl: z.string().trim().max(512).optional(),
+  basicAuthToken: z.string().max(512).optional(),
+  basicAuthRefresh: z.string().max(512).optional(),
+  csltTimeoutMs: z.number().int().min(1000).max(300000).optional(),
+  csltBatchSize: z.number().int().min(1).max(200).optional(),
   persistToEnv: z.boolean().optional().default(true),
 });
 
@@ -173,8 +219,56 @@ export function patchDotenvContent(
  */
 export function createSystemRouter(deps: SystemRouterDeps): Router {
   const router = Router();
-  const { repos, gkskClient, sendService, facilityId, facilityName } = deps;
+  const {
+    repos,
+    gkskClient,
+    sendService,
+    facilityId,
+    facilityName,
+    hisClient,
+    csltClient,
+    csltSessionStore,
+    getCsltEnv,
+    setCsltEnv,
+  } = deps;
+  const appEnv: AppEnv = deps.appEnv ?? 'test';
   const log = deps.logger ?? defaultLogger;
+
+  function buildCsltConfigSummary(): CsltServerConfigSummary {
+    const hisSummary = hisClient?.getConfigSummary() ?? {
+      configured: false,
+      apiServerUrl: '',
+      hasApiKey: false,
+      timeoutMs: 60_000,
+    };
+    const csltEnv: CsltEnv = getCsltEnv ? getCsltEnv() : 'demo';
+    const csltSummary = csltClient?.getConfigSummary() ?? {
+      configured: false,
+      baseUrl: CSLT_DEFAULT_BASE_URLS[csltEnv],
+      baseUrlHost: resolveHostSafely(CSLT_DEFAULT_BASE_URLS[csltEnv]),
+      hasBasicAuthToken: false,
+      hasBasicAuthRefresh: false,
+      timeoutMs: 30_000,
+      batchSize: 50,
+      catalogTtlMs: 21_600_000,
+    };
+
+    return {
+      hisApiServerUrl: hisSummary.apiServerUrl,
+      hisTimeoutMs: hisSummary.timeoutMs,
+      hasHisApiKey: hisSummary.hasApiKey,
+      hisConfigured: hisSummary.configured,
+      csltEnv,
+      csltBaseUrl: csltSummary.baseUrl,
+      csltBaseUrlHost: csltSummary.baseUrlHost,
+      hasBasicAuthToken: csltSummary.hasBasicAuthToken,
+      hasBasicAuthRefresh: csltSummary.hasBasicAuthRefresh,
+      csltConfigured: csltSummary.configured,
+      csltTimeoutMs: csltSummary.timeoutMs,
+      csltBatchSize: csltSummary.batchSize,
+      activeCsltSessionCount: csltSessionStore?.activeSessionCount ?? 0,
+    };
+  }
 
   function buildConfigSummary(): GkskConfigSummary {
     const cred = gkskClient.getCredentialsSummary();
@@ -386,7 +480,7 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         const checkedAt = new Date().toISOString();
         const summary = buildConfigSummary();
 
-        // 1. Kiểm tra kết nối Database (5 bảng gksk_*)
+        // 1. Kiểm tra kết nối Database (8 bảng gksk_*)
         let dbInfo: SystemConnectionCheckResponse['database'];
         try {
           const [users, batches, counts] = await Promise.all([
@@ -534,6 +628,336 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         };
 
         res.status(200).json(responsePayload);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/system/cslt-config', (_req: Request, res: Response) => {
+    res.status(200).json({
+      config: buildCsltConfigSummary(),
+    });
+  });
+
+  router.put(
+    '/system/cslt-config',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!hisClient || !csltClient || !csltSessionStore || !getCsltEnv || !setCsltEnv) {
+          throw new AppError(
+            'CSLT_CONFIG_UNAVAILABLE',
+            'Cấu hình Phân hệ Lưu trú (CSLT) chưa được khởi tạo trên máy chủ.',
+            503,
+          );
+        }
+
+        const parsed = updateCsltConfigBodySchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(
+            'INVALID_CSLT_CONFIG_PAYLOAD',
+            parsed.error.issues[0]?.message ??
+              'Dữ liệu cập nhật cấu hình HIS/CSLT không hợp lệ.',
+            400,
+          );
+        }
+
+        const session = getAuthSession(req);
+        const data = parsed.data;
+
+        if (data.action === 'reload_env') {
+          const envFile = resolveExistingEnvFile(deps.envFilePath);
+          if (!envFile) {
+            throw new AppError(
+              'ENV_FILE_NOT_FOUND',
+              'Không tìm thấy file .env trên máy chủ để đọc lại.',
+              404,
+            );
+          }
+
+          const rawEnv = fs.readFileSync(envFile, 'utf8');
+          const parsedEnv = dotenv.parse(rawEnv);
+
+          const rawCsltEnv = (parsedEnv.CSLT_ENV ?? '').trim();
+          const nextCsltEnv: CsltEnv =
+            rawCsltEnv === 'production' ? 'production' : 'demo';
+
+          const rawCsltBaseUrl = (parsedEnv.CSLT_BASE_URL ?? '')
+            .trim()
+            .replace(/\/+$/, '');
+          const nextCsltBaseUrl =
+            rawCsltBaseUrl || CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+
+          const urlErr = validateCsltBaseUrl(nextCsltBaseUrl, nextCsltEnv, appEnv);
+          if (urlErr) {
+            throw new AppError('INVALID_CSLT_BASE_URL', urlErr, 400);
+          }
+
+          const rawHisUrl = (
+            parsedEnv.HIS_API_SERVER_URL ??
+            parsedEnv.API_SERVER_URL ??
+            ''
+          )
+            .trim()
+            .replace(/\/+$/, '');
+          if (rawHisUrl.length > 0) {
+            let parsedHis: URL;
+            try {
+              parsedHis = new URL(rawHisUrl);
+            } catch {
+              throw new AppError(
+                'INVALID_HIS_URL',
+                'HIS_API_SERVER_URL trong .env không phải URL hợp lệ.',
+                400,
+              );
+            }
+            if (parsedHis.protocol !== 'http:' && parsedHis.protocol !== 'https:') {
+              throw new AppError(
+                'INVALID_HIS_URL',
+                'HIS_API_SERVER_URL chỉ hỗ trợ http:// hoặc https://.',
+                400,
+              );
+            }
+          }
+
+          const nextHisApiKey = (
+            parsedEnv.HIS_API_KEY ??
+            parsedEnv.CSHARP_API_KEY ??
+            ''
+          ).trim();
+          const nextBasicAuthToken = (parsedEnv.CSLT_BASIC_AUTH_TOKEN ?? '').trim();
+          const nextBasicAuthRefresh = (
+            parsedEnv.CSLT_BASIC_AUTH_REFRESH ?? ''
+          ).trim();
+
+          // Thu hồi toàn bộ phiên CSLT theo cấu hình cũ trước khi cập nhật sang cấu hình mới
+          const sessionsRevokedCount =
+            await csltSessionStore.clearAllWithRevoke('config_reloaded');
+          csltClient.clearCatalogCache();
+
+          setCsltEnv(nextCsltEnv);
+          csltClient.updateConfig({
+            env: nextCsltEnv,
+            baseUrl: nextCsltBaseUrl,
+            basicAuthToken: nextBasicAuthToken,
+            basicAuthRefresh: nextBasicAuthRefresh,
+          });
+          csltClient.clearCatalogCache();
+
+          hisClient.updateConfig({
+            apiServerUrl: rawHisUrl,
+            apiKey: nextHisApiKey,
+          });
+
+          const summary = buildCsltConfigSummary();
+          log.info(
+            {
+              event: 'cslt_config_reloaded_from_env',
+              actorUsername: session?.username ?? 'unknown',
+              csltEnv: summary.csltEnv,
+              csltBaseUrlHost: summary.csltBaseUrlHost,
+              hisConfigured: summary.hisConfigured,
+              csltConfigured: summary.csltConfigured,
+              sessionsRevokedCount,
+            },
+            'Đã đọc lại cấu hình HIS/CSLT từ file .env trên máy chủ',
+          );
+
+          res.status(200).json({
+            ok: true,
+            reloadedFromEnv: true,
+            envPersisted: false,
+            sessionsRevokedCount,
+            catalogCacheCleared: true,
+            config: summary,
+            message: `Đã đọc lại cấu hình HIS/CSLT từ .env (CSLT_ENV=${summary.csltEnv}, host=${summary.csltBaseUrlHost}), thu hồi ${sessionsRevokedCount} phiên CSLT và xóa cache danh mục.`,
+          });
+          return;
+        }
+
+        // action === 'update'
+        const prevCsltEnv = getCsltEnv();
+        const prevCsltCfg = csltClient.getConfigSummary();
+        const prevCsltBaseUrl = prevCsltCfg.baseUrl;
+
+        const nextCsltEnv: CsltEnv = data.csltEnv ?? prevCsltEnv;
+        let nextCsltBaseUrl: string;
+        if (data.csltBaseUrl !== undefined) {
+          const cleaned = data.csltBaseUrl.trim().replace(/\/+$/, '');
+          nextCsltBaseUrl = cleaned || CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+        } else if (
+          nextCsltEnv !== prevCsltEnv &&
+          prevCsltBaseUrl === CSLT_DEFAULT_BASE_URLS[prevCsltEnv]
+        ) {
+          nextCsltBaseUrl = CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+        } else {
+          nextCsltBaseUrl = prevCsltBaseUrl || CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+        }
+
+        const csltUrlError = validateCsltBaseUrl(
+          nextCsltBaseUrl,
+          nextCsltEnv,
+          appEnv,
+        );
+        if (csltUrlError) {
+          throw new AppError('INVALID_CSLT_BASE_URL', csltUrlError, 400);
+        }
+
+        if (data.hisApiServerUrl !== undefined && data.hisApiServerUrl.length > 0) {
+          let parsedHis: URL;
+          try {
+            parsedHis = new URL(data.hisApiServerUrl);
+          } catch {
+            throw new AppError(
+              'INVALID_HIS_URL',
+              'HIS_API_SERVER_URL phải là URL hợp lệ bắt đầu bằng http:// hoặc https://.',
+              400,
+            );
+          }
+          if (parsedHis.protocol !== 'http:' && parsedHis.protocol !== 'https:') {
+            throw new AppError(
+              'INVALID_HIS_URL',
+              'HIS_API_SERVER_URL chỉ hỗ trợ http:// hoặc https://.',
+              400,
+            );
+          }
+        }
+
+        const hasNewBasicAuthToken =
+          typeof data.basicAuthToken === 'string' &&
+          data.basicAuthToken.trim().length > 0;
+        const hasNewBasicAuthRefresh =
+          typeof data.basicAuthRefresh === 'string' &&
+          data.basicAuthRefresh.trim().length > 0;
+        const hasNewHisApiKey =
+          typeof data.hisApiKey === 'string' && data.hisApiKey.trim().length > 0;
+
+        const csltIdentityChanged =
+          nextCsltEnv !== prevCsltEnv ||
+          nextCsltBaseUrl !== prevCsltBaseUrl ||
+          hasNewBasicAuthToken ||
+          hasNewBasicAuthRefresh;
+
+        let sessionsRevokedCount = 0;
+        let catalogCacheCleared = false;
+
+        // Khi đổi csltEnv / csltBaseUrl / BasicAuth -> thu hồi & xóa sạch phiên CSLT theo cấu hình CŨ + xóa cache danh mục
+        if (csltIdentityChanged) {
+          sessionsRevokedCount =
+            await csltSessionStore.clearAllWithRevoke('config_changed');
+          csltClient.clearCatalogCache();
+          catalogCacheCleared = true;
+        }
+
+        setCsltEnv(nextCsltEnv);
+        csltClient.updateConfig({
+          env: nextCsltEnv,
+          baseUrl: nextCsltBaseUrl,
+          ...(hasNewBasicAuthToken
+            ? { basicAuthToken: data.basicAuthToken!.trim() }
+            : {}),
+          ...(hasNewBasicAuthRefresh
+            ? { basicAuthRefresh: data.basicAuthRefresh!.trim() }
+            : {}),
+          ...(data.csltTimeoutMs !== undefined
+            ? { timeoutMs: data.csltTimeoutMs }
+            : {}),
+          ...(data.csltBatchSize !== undefined
+            ? { batchSize: data.csltBatchSize }
+            : {}),
+        });
+        if (csltIdentityChanged) {
+          csltClient.clearCatalogCache();
+        }
+
+        hisClient.updateConfig({
+          ...(data.hisApiServerUrl !== undefined
+            ? { apiServerUrl: data.hisApiServerUrl.trim().replace(/\/+$/, '') }
+            : {}),
+          ...(data.hisTimeoutMs !== undefined
+            ? { timeoutMs: data.hisTimeoutMs }
+            : {}),
+          ...(data.clearHisApiKey
+            ? { apiKey: '' }
+            : hasNewHisApiKey
+              ? { apiKey: data.hisApiKey!.trim() }
+              : {}),
+        });
+
+        const summary = buildCsltConfigSummary();
+        let envPersisted = false;
+
+        if (data.persistToEnv) {
+          const envFile = resolveExistingEnvFile(deps.envFilePath);
+          if (envFile) {
+            try {
+              const currentEnvContent = fs.readFileSync(envFile, 'utf8');
+              const envUpdates: Record<string, string> = {
+                HIS_API_SERVER_URL: summary.hisApiServerUrl,
+                CSLT_ENV: summary.csltEnv,
+                CSLT_BASE_URL: summary.csltBaseUrl,
+              };
+              if (data.clearHisApiKey) {
+                envUpdates.HIS_API_KEY = '';
+              } else if (hasNewHisApiKey) {
+                envUpdates.HIS_API_KEY = data.hisApiKey!.trim();
+              }
+              if (hasNewBasicAuthToken) {
+                envUpdates.CSLT_BASIC_AUTH_TOKEN = data.basicAuthToken!.trim();
+              }
+              if (hasNewBasicAuthRefresh) {
+                envUpdates.CSLT_BASIC_AUTH_REFRESH = data.basicAuthRefresh!.trim();
+              }
+              if (data.hisTimeoutMs !== undefined) {
+                envUpdates.HIS_TIMEOUT_MS = String(data.hisTimeoutMs);
+              }
+              if (data.csltTimeoutMs !== undefined) {
+                envUpdates.CSLT_TIMEOUT_MS = String(data.csltTimeoutMs);
+              }
+              if (data.csltBatchSize !== undefined) {
+                envUpdates.CSLT_BATCH_SIZE = String(data.csltBatchSize);
+              }
+              const patchedContent = patchDotenvContent(
+                currentEnvContent,
+                envUpdates,
+              );
+              fs.writeFileSync(envFile, patchedContent, 'utf8');
+              envPersisted = true;
+            } catch {
+              envPersisted = false;
+            }
+          }
+        }
+
+        log.info(
+          {
+            event: 'cslt_config_updated_runtime',
+            actorUsername: session?.username ?? 'unknown',
+            csltEnv: summary.csltEnv,
+            csltBaseUrlHost: summary.csltBaseUrlHost,
+            hisConfigured: summary.hisConfigured,
+            csltConfigured: summary.csltConfigured,
+            csltIdentityChanged,
+            sessionsRevokedCount,
+            catalogCacheCleared,
+            envPersisted,
+          },
+          'Đã cập nhật nóng cấu hình HIS & Cổng CSLT trên máy chủ',
+        );
+
+        res.status(200).json({
+          ok: true,
+          reloadedFromEnv: false,
+          envPersisted,
+          sessionsRevokedCount,
+          catalogCacheCleared,
+          config: summary,
+          message: `Đã cập nhật nóng cấu hình HIS/CSLT (CSLT_ENV=${summary.csltEnv}, host=${summary.csltBaseUrlHost})${
+            csltIdentityChanged
+              ? `, đã thu hồi ${sessionsRevokedCount} phiên CSLT & xóa cache danh mục`
+              : ''
+          }${envPersisted ? ' và lưu an toàn vào file .env' : ''}.`,
+        });
       } catch (err) {
         next(err);
       }

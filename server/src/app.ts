@@ -6,11 +6,19 @@ import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import {
+  CSLT_DEFAULT_BASE_URLS,
   getPublicConfig,
   type AppConfig,
   type AppEnv,
+  type CsltEnv,
   type PublicConfig,
 } from './config.js';
+import { createCsltClient, type CsltClient } from './cslt/csltClient.js';
+import {
+  createCsltSessionStore,
+  type CsltSessionStore,
+} from './cslt/csltSessionStore.js';
+import { createHisClient, type HisClient } from './cslt/hisClient.js';
 import { createRepositories } from './db/connection.js';
 import type { DbRepositories } from './db/types.js';
 import { createGkskClient, type GkskClient } from './gksk/client.js';
@@ -29,6 +37,7 @@ import {
 } from './middleware/requireAuth.js';
 import { createAuthRouter, createConfigRouter } from './routes/auth.js';
 import { createCertificatesRouter } from './routes/certificates.js';
+import { createCsltRouter } from './routes/cslt.js';
 import { healthRouter } from './routes/health.js';
 import { createImportRouter } from './routes/import.js';
 import { createSendRouter } from './routes/send.js';
@@ -38,6 +47,14 @@ import {
   createCertificateService,
   type CertificateService,
 } from './services/certificateService.js';
+import {
+  createCsltPortalService,
+  type CsltPortalService,
+} from './services/csltPortalService.js';
+import {
+  createCsltSyncService,
+  type CsltSyncService,
+} from './services/csltSyncService.js';
 import {
   createImportService,
   type ImportService,
@@ -78,6 +95,15 @@ export interface CreateAppOptions {
   importService?: ImportService;
   sendService?: SendService;
   jobService?: JobService;
+  csltEnv?: CsltEnv;
+  hisClient?: HisClient;
+  csltClient?: CsltClient;
+  csltSessionStore?: CsltSessionStore;
+  csltSyncService?: CsltSyncService;
+  csltPortalService?: CsltPortalService;
+  csltTemplatesDir?: string;
+  envFilePath?: string;
+  installCsltShutdownHooks?: boolean;
   facilityId?: string;
   facilityName?: string;
   senderId?: string;
@@ -326,6 +352,112 @@ export function createApp(options?: CreateAppOptions): Express {
       logger: log,
     });
 
+  // Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (cô lập độc lập với GKSK)
+  let currentCsltEnv: CsltEnv =
+    options?.csltEnv ??
+    cfg?.cslt?.env ??
+    (process.env.CSLT_ENV === 'production' ? 'production' : 'demo');
+  const getCsltEnv = (): CsltEnv => currentCsltEnv;
+  const setCsltEnv = (nextEnv: CsltEnv): void => {
+    currentCsltEnv = nextEnv;
+  };
+
+  const resolvedHisUrl = (
+    cfg?.his?.apiServerUrl ??
+    process.env.HIS_API_SERVER_URL ??
+    process.env.API_SERVER_URL ??
+    ''
+  ).trim();
+  const resolvedHisApiKey = (
+    cfg?.his?.apiKey ??
+    process.env.HIS_API_KEY ??
+    process.env.CSHARP_API_KEY ??
+    ''
+  ).trim();
+
+  const hisClient =
+    options?.hisClient ??
+    createHisClient({
+      ...(resolvedHisUrl ? { apiServerUrl: resolvedHisUrl } : {}),
+      ...(cfg?.his?.timeoutMs !== undefined ? { timeoutMs: cfg.his.timeoutMs } : {}),
+      ...(resolvedHisApiKey ? { apiKey: resolvedHisApiKey } : {}),
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
+  const resolvedCsltBaseUrl = (
+    cfg?.cslt?.baseUrl ??
+    process.env.CSLT_BASE_URL ??
+    CSLT_DEFAULT_BASE_URLS[currentCsltEnv]
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const resolvedBasicAuthToken =
+    cfg?.cslt?.basicAuthToken ?? process.env.CSLT_BASIC_AUTH_TOKEN;
+  const resolvedBasicAuthRefresh =
+    cfg?.cslt?.basicAuthRefresh ?? process.env.CSLT_BASIC_AUTH_REFRESH;
+
+  const csltClient =
+    options?.csltClient ??
+    createCsltClient({
+      baseUrl: resolvedCsltBaseUrl,
+      ...(resolvedBasicAuthToken ? { basicAuthToken: resolvedBasicAuthToken } : {}),
+      ...(resolvedBasicAuthRefresh
+        ? { basicAuthRefresh: resolvedBasicAuthRefresh }
+        : {}),
+      ...(cfg?.cslt?.timeoutMs !== undefined ? { timeoutMs: cfg.cslt.timeoutMs } : {}),
+      ...(cfg?.cslt?.batchSize !== undefined ? { batchSize: cfg.cslt.batchSize } : {}),
+      ...(cfg?.cslt?.catalogTtlMs !== undefined
+        ? { catalogTtlMs: cfg.cslt.catalogTtlMs }
+        : {}),
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
+  const csltSessionStore =
+    options?.csltSessionStore ??
+    createCsltSessionStore({
+      client: csltClient,
+      ...(cfg?.cslt?.tokenRefreshBufferSec !== undefined
+        ? { refreshBufferSec: cfg.cslt.tokenRefreshBufferSec }
+        : {}),
+      ...(cfg?.cslt?.sessionIdleTtlMs !== undefined
+        ? { idleTtlMs: cfg.cslt.sessionIdleTtlMs }
+        : {}),
+      idleSweepIntervalMs: options?.config ? 60_000 : 0,
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
+  if (options?.installCsltShutdownHooks === true) {
+    csltSessionStore.installShutdownHooks(['SIGINT', 'SIGTERM']);
+  }
+
+  const csltSyncService =
+    options?.csltSyncService ??
+    createCsltSyncService({
+      repos,
+      hisClient,
+      csltClient,
+      getCsltEnv,
+      ...(options?.csltTemplatesDir
+        ? { templatesDir: options.csltTemplatesDir }
+        : {}),
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
+  const csltPortalService =
+    options?.csltPortalService ??
+    createCsltPortalService({
+      repos,
+      csltClient,
+      csltSessionStore,
+      getCsltEnv,
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
   // Các route công khai / xác thực (miễn requireAuth)
   const configRouter = createConfigRouter(publicConfig);
   const authRouter = createAuthRouter({
@@ -334,6 +466,7 @@ export function createApp(options?: CreateAppOptions): Express {
     loginPasswordHash,
     usersRepo: repos.users,
     sessionStore,
+    csltSessionStore,
     rateLimiter,
     csrfMiddleware,
     logger: log,
@@ -347,8 +480,25 @@ export function createApp(options?: CreateAppOptions): Express {
   protectedApi.use(createImportRouter({ importService }));
   protectedApi.use(createCertificatesRouter({ certificateService }));
   protectedApi.use(createSendRouter({ sendService, jobService }));
+  // BẮT BUỘC gắn createCsltRouter TRƯỚC adminOnlyApi để nhân viên thường truy cập được /api/cslt/* (CSLT-SPEC.md §7)
+  protectedApi.use(
+    createCsltRouter({
+      repos,
+      hisClient,
+      csltClient,
+      csltSessionStore,
+      csltSyncService,
+      csltPortalService,
+      getCsltEnv,
+      ...(options?.csltTemplatesDir
+        ? { templatesDir: options.csltTemplatesDir }
+        : {}),
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    }),
+  );
 
-  // Các route quản trị hệ thống & cấu hình nóng CSYT chỉ cho phép 3 tài khoản: admin, thangnh, kienvd
+  // Các route quản trị hệ thống & cấu hình nóng CSYT / HIS / CSLT chỉ cho phép 3 tài khoản: admin, thangnh, kienvd
   const adminOnlyApi = Router();
   adminOnlyApi.use(requireSystemAdmin);
   adminOnlyApi.use(createUsersRouter({ usersRepo: repos.users, logger: log }));
@@ -357,9 +507,16 @@ export function createApp(options?: CreateAppOptions): Express {
       repos,
       gkskClient,
       sendService,
+      appEnv,
       facilityId,
       facilityName,
       baseUrlHost: publicConfig.baseUrlHost,
+      hisClient,
+      csltClient,
+      csltSessionStore,
+      getCsltEnv,
+      setCsltEnv,
+      ...(options?.envFilePath ? { envFilePath: options.envFilePath } : {}),
       logger: log,
     }),
   );

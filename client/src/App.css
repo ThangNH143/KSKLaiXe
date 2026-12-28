@@ -95,6 +95,12 @@ code {
   border-block-end: 2px solid #7f1d1d;
 }
 
+.prod-env-banner code {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-weight: 700;
+}
+
 .prod-env-banner-inner {
   max-inline-size: 1200px;
   margin-inline: auto;
@@ -2371,6 +2377,8 @@ dialog::backdrop {
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pill-ok {
@@ -2458,4 +2466,551 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+}
+
+/* ==========================================================================
+   CSLT-S6 — Phân hệ Khai báo Lưu trú & Tạm trú (CSLT Bộ Công An)
+   ========================================================================== */
+.cslt-page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cslt-connection-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cslt-prod-banner {
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(153, 27, 27, 0.18);
+}
+
+.cslt-prod-banner-inner {
+  max-inline-size: none;
+  padding: 0.75rem 1.15rem;
+}
+
+.cslt-conn-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.875rem;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.cslt-conn-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+}
+
+.cslt-conn-status-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.cslt-conn-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.cslt-env-badge-demo {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.cslt-env-badge-prod {
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid #991b1b;
+}
+
+.cslt-host-meta {
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+}
+
+.cslt-demo-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cslt-session-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.cslt-session-chip {
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+.cslt-muted-text {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.cslt-conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cslt-inline-banner {
+  margin-block-start: 0.75rem;
+  margin-block-end: 0;
+}
+
+.cslt-login-inline-form {
+  margin-block-start: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+}
+
+.cslt-login-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.cslt-login-submit-col {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cslt-login-security-note {
+  margin: 0.55rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.cslt-conn-result-panel {
+  margin-block-start: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+}
+
+.cslt-conn-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.cslt-conn-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.cslt-check-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+/* Status badges bổ sung cho CSLT */
+.cslt-badge-checked-out {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.cslt-badge-extended {
+  background: #f3e8ff;
+  color: #6b21a8;
+  border: 1px solid #d8b4fe;
+}
+
+.cslt-qt-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.cslt-qt-vn {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.cslt-qt-nn {
+  background: #fae8ff;
+  color: #86198f;
+}
+
+/* Filter bar & bulk toolbar */
+.cslt-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+  margin-block-end: 0.9rem;
+}
+
+.cslt-filter-bar .filter-control-search {
+  grid-column: span 2;
+}
+
+@media (max-width: 720px) {
+  .cslt-filter-bar .filter-control-search {
+    grid-column: 1 / -1;
+  }
+}
+
+.cslt-bulk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+  margin-block-end: 0.9rem;
+}
+
+.cslt-bulk-left,
+.cslt-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cslt-selected-counter {
+  font-size: 0.86rem;
+  color: var(--color-text);
+  margin-inline-end: 0.25rem;
+}
+
+.cslt-link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+}
+
+.cslt-link-btn:hover .so-code {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.cslt-mini-tag {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #92400e;
+  margin-block-start: 0.15rem;
+}
+
+.cslt-mini-issue-list {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1rem;
+  font-size: 0.76rem;
+  color: var(--color-danger);
+}
+
+.cslt-delete-btn {
+  color: var(--color-danger);
+  border-color: #fecaca;
+}
+
+.cslt-delete-btn:hover:not(:disabled) {
+  background: #fef2f2;
+  color: var(--color-danger-dark);
+  border-color: #f87171;
+}
+
+.cslt-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.cslt-pagination-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+/* Modals CSLT */
+.cslt-wide-modal {
+  inline-size: min(96vw, 1020px);
+  max-block-size: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 1.45rem;
+}
+
+.cslt-wide-modal .reconcile-tablist,
+.system-admin-modal .drawer-tabs {
+  flex-shrink: 0;
+}
+
+.cslt-wide-modal .system-admin-header,
+.system-admin-modal .system-admin-header {
+  flex-shrink: 0;
+}
+
+.cslt-compact-modal {
+  inline-size: min(92vw, 520px);
+  padding: 1.35rem 1.5rem;
+}
+
+.cslt-sync-source-form {
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+}
+
+.cslt-sync-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.75rem;
+}
+
+.cslt-sync-form-grid select,
+.cslt-drawer-form-grid select,
+.cslt-compact-modal select,
+.user-form-grid select {
+  inline-size: 100%;
+  min-block-size: 2.65rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--color-text);
+  background: #ffffff;
+}
+
+.cslt-sync-form-actions {
+  margin-block-start: 0.85rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cslt-excel-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cslt-sync-preview-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cslt-preview-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cslt-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+
+.cslt-preview-quick-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.cslt-overwrite-checkbox {
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: normal;
+}
+
+.cslt-preview-table-wrap {
+  max-block-size: 42vh;
+  overflow-y: auto;
+}
+
+/* Drawer edit form */
+.cslt-drawer-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.7rem;
+}
+
+.cslt-field-span-2 {
+  grid-column: 1 / -1;
+}
+
+.cslt-drawer-form-footer {
+  margin-block-start: 0.9rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cslt-manual-confirm-box {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.cslt-extend-options-box {
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid var(--color-border-subtle);
+}
+
+.cslt-admin-config-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Shared Overlay Modal, Success Alert & Admin Tabs */
+.alert-success {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  border: 1px solid #a7f3d0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  overscroll-behavior: contain;
+}
+
+.modal-dialog {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 0.875rem;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  max-inline-size: 96vw;
+  max-block-size: 92vh;
+  overflow: hidden;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.18rem;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+
+.drawer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-block-end: 2px solid var(--color-border-subtle);
+  padding-block-end: 0;
+}
+
+.drawer-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.drawer-tab-btn:hover {
+  color: var(--color-text);
+  background: #f8fafc;
+}
+
+.drawer-tab-btn.active,
+.drawer-tab-btn[aria-selected='true'] {
+  color: var(--color-primary);
+}
+
+.drawer-tab-btn.active::after,
+.drawer-tab-btn[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -2px;
+  border-block-end: 3px solid var(--color-primary);
+}
+
+.data-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.5rem 0.65rem;
+  text-align: start;
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.data-table thead th {
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 700;
 }

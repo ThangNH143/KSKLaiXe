@@ -234,4 +234,167 @@ describe('loadConfig', () => {
     expect(serialized).not.toContain('super-long-random-session-secret');
     expect(serialized).not.toContain('localhost');
   });
+
+  // =========================================================================
+  // CSLT-S1: Cấu hình tùy chọn HIS_* & CSLT_* (không ảnh hưởng GKSK khi trống)
+  // =========================================================================
+
+  it('khi để trống toàn bộ biến HIS_* và CSLT_*, GKSK khởi động bình thường với giá trị mặc định an toàn', () => {
+    const cfg = loadConfig(makeValidEnv());
+
+    expect(cfg.his).toEqual({
+      timeoutMs: 60000,
+    });
+    expect(cfg.his.apiServerUrl).toBeUndefined();
+    expect(cfg.his.apiKey).toBeUndefined();
+
+    expect(cfg.cslt).toEqual({
+      env: 'demo',
+      baseUrl: 'https://api-kbtt.ai-vlab.com',
+      timeoutMs: 30000,
+      tokenRefreshBufferSec: 60,
+      batchSize: 50,
+      catalogTtlMs: 21_600_000,
+      sessionIdleTtlMs: 7_200_000,
+    });
+    expect(cfg.cslt.basicAuthToken).toBeUndefined();
+    expect(cfg.cslt.basicAuthRefresh).toBeUndefined();
+  });
+
+  it('đọc HIS_API_SERVER_URL / alias API_SERVER_URL và HIS_API_KEY / alias CSHARP_API_KEY đúng thứ tự ưu tiên', () => {
+    const cfgAlias = loadConfig(
+      makeValidEnv({
+        API_SERVER_URL: 'http://192.168.1.140:3870///',
+        CSHARP_API_KEY: 'ALIAS_KEY_123',
+        HIS_TIMEOUT_MS: '45000',
+      }),
+    );
+    expect(cfgAlias.his).toEqual({
+      apiServerUrl: 'http://192.168.1.140:3870',
+      timeoutMs: 45000,
+      apiKey: 'ALIAS_KEY_123',
+    });
+
+    const cfgPrimary = loadConfig(
+      makeValidEnv({
+        HIS_API_SERVER_URL: 'http://192.168.1.150:3870/',
+        API_SERVER_URL: 'http://192.168.1.140:3870',
+        HIS_API_KEY: 'PRIMARY_KEY_456',
+        CSHARP_API_KEY: 'ALIAS_KEY_123',
+      }),
+    );
+    expect(cfgPrimary.his.apiServerUrl).toBe('http://192.168.1.150:3870');
+    expect(cfgPrimary.his.apiKey).toBe('PRIMARY_KEY_456');
+  });
+
+  it('tự suy CSLT_BASE_URL theo CSLT_ENV=production và đọc đủ tham số CSLT_*', () => {
+    const cfg = loadConfig(
+      makeValidEnv({
+        CSLT_ENV: 'production',
+        CSLT_BASE_URL: '',
+        CSLT_BASIC_AUTH_TOKEN: 'Basic TOKEN_API1_FAKE',
+        CSLT_BASIC_AUTH_REFRESH: 'Basic REFRESH_API23_FAKE',
+        CSLT_TIMEOUT_MS: '25000',
+        CSLT_TOKEN_REFRESH_BUFFER_SEC: '90',
+        CSLT_BATCH_SIZE: '100',
+        CSLT_CATALOG_TTL_MS: '3600000',
+        CSLT_SESSION_IDLE_TTL_MS: '1800000',
+      }),
+    );
+    expect(cfg.cslt).toEqual({
+      env: 'production',
+      baseUrl: 'https://api-tbltkbtt.bocongan.gov.vn',
+      basicAuthToken: 'Basic TOKEN_API1_FAKE',
+      basicAuthRefresh: 'Basic REFRESH_API23_FAKE',
+      timeoutMs: 25000,
+      tokenRefreshBufferSec: 90,
+      batchSize: 100,
+      catalogTtlMs: 3600000,
+      sessionIdleTtlMs: 1800000,
+    });
+  });
+
+  it('CSLT_ENV=production bắt buộc https://; ngoại lệ http:// loopback CHỈ hợp lệ khi APP_ENV=test (Q26)', () => {
+    // 1. Non-loopback http:// luôn bị chặn kể cả khi APP_ENV=test
+    expect(() =>
+      loadConfig(
+        makeValidEnv({
+          APP_ENV: 'test',
+          CSLT_ENV: 'production',
+          CSLT_BASE_URL: 'http://api-tbltkbtt.bocongan.gov.vn',
+        }),
+      ),
+    ).toThrow(ConfigError);
+
+    // 2. Loopback http:// (127.0.0.1, localhost, ::1) hợp lệ khi APP_ENV=test
+    for (const loopbackUrl of [
+      'http://127.0.0.1:4010/',
+      'http://localhost:4010',
+      'http://[::1]:4010',
+    ]) {
+      const cfg = loadConfig(
+        makeValidEnv({
+          APP_ENV: 'test',
+          CSLT_ENV: 'production',
+          CSLT_BASE_URL: loopbackUrl,
+        }),
+      );
+      expect(cfg.cslt.env).toBe('production');
+      expect(cfg.cslt.baseUrl).toBe(loopbackUrl.replace(/\/+$/, ''));
+    }
+
+    // 3. Loopback http:// bị TỪ CHỐI khi APP_ENV=production
+    for (const loopbackUrl of [
+      'http://127.0.0.1:4010',
+      'http://localhost:4010',
+      'http://[::1]:4010',
+    ]) {
+      expect(() =>
+        loadConfig(
+          makeValidEnv({
+            APP_ENV: 'production',
+            GKSK_BASE_URL: 'https://ksktd.dongnai.gov.vn',
+            CSLT_ENV: 'production',
+            CSLT_BASE_URL: loopbackUrl,
+          }),
+        ),
+      ).toThrow(ConfigError);
+    }
+
+    // 4. https:// luôn hợp lệ kể cả khi APP_ENV=production
+    const prodCfg = loadConfig(
+      makeValidEnv({
+        APP_ENV: 'production',
+        GKSK_BASE_URL: 'https://ksktd.dongnai.gov.vn',
+        CSLT_ENV: 'production',
+        CSLT_BASE_URL: 'https://api-tbltkbtt.bocongan.gov.vn/',
+      }),
+    );
+    expect(prodCfg.cslt.baseUrl).toBe('https://api-tbltkbtt.bocongan.gov.vn');
+  });
+
+  it('kiểm tra biên CSLT_BATCH_SIZE, CSLT_ENV, HIS_API_SERVER_URL và không lộ secret HIS/CSLT trong ConfigError', () => {
+    const env = makeValidEnv({
+      HIS_API_SERVER_URL: 'not-a-valid-url',
+      HIS_API_KEY: 'TOP_SECRET_HIS_API_KEY_999',
+      CSLT_ENV: 'staging',
+      CSLT_BATCH_SIZE: '201',
+      CSLT_BASIC_AUTH_TOKEN: 'Basic SECRET_TOKEN_KEY_888',
+      CSLT_BASIC_AUTH_REFRESH: 'Basic SECRET_REFRESH_KEY_777',
+    });
+
+    try {
+      loadConfig(env);
+      expect.unreachable('Phải ném ConfigError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const configErr = err as ConfigError;
+      const vars = configErr.issues.map((i) => i.variable);
+      expect(vars).toContain('CSLT_ENV');
+      expect(vars).toContain('CSLT_BATCH_SIZE');
+      expect(configErr.message).not.toContain('TOP_SECRET_HIS_API_KEY_999');
+      expect(configErr.message).not.toContain('SECRET_TOKEN_KEY_888');
+      expect(configErr.message).not.toContain('SECRET_REFRESH_KEY_777');
+    }
+  });
 });

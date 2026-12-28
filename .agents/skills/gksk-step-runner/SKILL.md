@@ -1,21 +1,21 @@
 ---
 name: gksk-step-runner
 description: >-
-  Standardized execution and verification workflow for completing any step (S0-S19)
-  in the GKSKLaiXe project. Activate this skill whenever starting, verifying, or
-  reporting completion of a step from docs/IMPLEMENTATION-PLAN.md.
+  Standardized execution and verification workflow for completing any step (S0-S19
+  and CSLT-S1 to CSLT-S7) in the GKSKLaiXe project. Activate this skill whenever
+  starting, verifying, or reporting completion of a step from docs/IMPLEMENTATION-PLAN.md.
 ---
 
-# GKSKLaiXe Step Runner & Evidence Generator (`S0`–`S19`)
+# GKSKLaiXe Step Runner & Evidence Generator (`S0`–`S19`, `CSLT-S1`–`CSLT-S7`)
 
-Use this skill whenever executing a step `S<n>` in `docs/IMPLEMENTATION-PLAN.md` to ensure strict compliance with the single-step rule, mandatory evidence generation (`docs/evidence/S<n>/`), and the 5-part completion report.
+Use this skill whenever executing a step `S<n>` or `CSLT-S<n>` in `docs/IMPLEMENTATION-PLAN.md` to ensure strict compliance with the single-step rule, mandatory evidence generation (`docs/evidence/<STEP>/`), and the 5-part completion report.
 
 ## Step-by-Step Procedure
 
 ### 1. Pre-Flight Check
-1. Read `CHANGELOG.md` to confirm which step was last completed and identify the exact single next step `S<n>`.
-2. Read the section for `S<n>` in `docs/IMPLEMENTATION-PLAN.md` (including `📦`, `🧪`, `📸`, and `🚦`).
-3. If `S<n>` involves XML, `msg_id`, envelope signing, validation rules, or Excel parsing, also read `.agents/skills/gksk-protocol-guard/SKILL.md`.
+1. Read `CHANGELOG.md` to confirm which step was last completed and identify the exact single next step (`S<n>` or `CSLT-S<n>`).
+2. Read the section for that step in `docs/IMPLEMENTATION-PLAN.md` (including `📦`, `🧪`, `📸`, and `🚦`).
+3. If the step involves GKSK XML/`msg_id`/signature/Excel or CSLT API/Excel/validation (`S2`–`S11`, `CSLT-S1`–`CSLT-S5`), also read `.agents/skills/gksk-protocol-guard/SKILL.md` (and `docs/CSLT-SPEC.md` for CSLT steps).
 
 ### 2. Implementation & Automated Quality Gate
 1. Implement only the files and features scoped to `S<n>`.
@@ -27,18 +27,18 @@ Use this skill whenever executing a step `S<n>` in `docs/IMPLEMENTATION-PLAN.md`
    - Ensure `npm test` uses `InMemoryRepositories` by default and never touches the live MSSQL server.
    - Fix all warnings/errors without using `.skip` or `.only`.
 
-### 3. Mandatory Verification Script & Evidence Generation (`docs/evidence/S<n>/`)
-1. Create or update the standalone verification script `scripts/verify-S<n>.ts` (or `.mjs`).
-2. Run the script so that it writes real verifiable outputs into `docs/evidence/S<n>/`:
-   - Always generate `docs/evidence/S<n>/verify-output.txt` (or `.md` report).
-   - For data/file steps (`S2`–`S11`), save real sample outputs into `docs/evidence/S<n>/` (e.g., `.xml`, `.json`, `.xlsx`, `.zip`) so the user can open and inspect them directly.
-3. For steps with UI or web servers (`S0`, `S13`, `S14`, `S15`, `S16`, `S17`, `S18`, `S19`):
+### 3. Mandatory Verification Script & Evidence Generation (`docs/evidence/<STEP>/`)
+1. Create or update the standalone verification script `scripts/verify-<STEP>.ts` (or `.mjs`) — e.g. `scripts/verify-S4.ts` or `scripts/verify-CSLT-S4.ts`.
+2. Run the script so that it writes real verifiable outputs into `docs/evidence/<STEP>/`:
+   - Always generate `docs/evidence/<STEP>/verify-output.txt` (or `.md` report).
+   - For data/file steps (`S2`–`S11`, `CSLT-S1`–`CSLT-S5`), save real sample outputs into `docs/evidence/<STEP>/` (e.g., `.xml`, `.json`, `.xlsx`, `.zip`) so the user can open and inspect them directly.
+3. For steps with UI or web servers (`S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`):
    - Start the development or mock server (`npm run dev` or `npm run dev:mock`).
-   - Delegate to the `browser` subagent (or run Playwright) to navigate through every required UI state for `S<n>`, verify there are 0 console errors and no leaked CSYT tokens in network responses, and save screenshots to `docs/evidence/S<n>/*.png` as specified in `docs/IMPLEMENTATION-PLAN.md`.
+   - Delegate to the `browser` subagent (or run Playwright) to navigate through every required UI state for `<STEP>`, verify there are 0 console errors and no leaked CSYT/CSLT tokens or query-string tokens in logs/network responses, and save screenshots to `docs/evidence/<STEP>/*.png` as specified in `docs/IMPLEMENTATION-PLAN.md`.
 
 ### 4. Update `CHANGELOG.md`
-1. Prepend a new section at the top of `## Nhật ký bước` in `CHANGELOG.md` following the project template (`Đã làm`, `Đầu ra`, `Bằng chứng bàn giao (docs/evidence/S<n>/)`, `Kiểm thử`, `Cổng qua bước`, `Ghi chú cho Agent sau`).
-2. Update `## Trạng thái hiện tại` in `CHANGELOG.md` to mark `S<n>` completed and set `S<n+1>` as the next step.
+1. Prepend a new section at the top of `## Nhật ký bước` in `CHANGELOG.md` following the project template (`Đã làm`, `Đầu ra`, `Bằng chứng bàn giao (docs/evidence/<STEP>/)`, `Kiểm thử`, `Cổng qua bước`, `Ghi chú cho Agent sau`).
+2. Update `## Trạng thái hiện tại` in `CHANGELOG.md` to mark `<STEP>` completed and set the next step.
 
 ### 5. Mandatory 5-Part Completion Report to User
 Never reply with a bare "Đã hoàn thành bước S<n>". Always format the final response to the user with these 5 sections:

@@ -22,7 +22,7 @@ function startMockServer(): void {
 
   app.listen(port, '127.0.0.1', () => {
     process.stdout.write(
-      `[mock-gksk-api] Listening on http://127.0.0.1:${port} (verifySignature=${verifySignature})\n`,
+      `[mock-gksk-api] Listening on http://127.0.0.1:${port} (verifySignature=${verifySignature}, GKSK + HIS + 13 CSLT APIs)\n`,
     );
   });
 }

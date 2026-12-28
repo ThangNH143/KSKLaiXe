@@ -3,7 +3,7 @@
 ## 1. Nguyên tắc
 
 1. **Một bước một lần.** Làm đúng bước trong `IMPLEMENTATION-PLAN.md`. Không làm trước, không "tiện tay" thêm tính năng.
-2. **Tài liệu là hợp đồng.** `DATA-SPEC.md`, `API-CONTRACT.md`, `ARCHITECTURE.md` quyết định hành vi. Muốn khác → hỏi người dùng, sửa tài liệu **trước**, ghi CHANGELOG, rồi mới code.
+2. **Tài liệu là hợp đồng.** `DATA-SPEC.md`, `API-CONTRACT.md`, `ARCHITECTURE.md`, `CSLT-SPEC.md` quyết định hành vi. Muốn khác → hỏi người dùng, sửa tài liệu **trước**, ghi CHANGELOG, rồi mới code.
 3. **Không đoán.** Thiếu/mâu thuẫn → `docs/OPEN-QUESTIONS.md` + dừng hỏi. Có thể làm tiếp phần không bị ảnh hưởng.
 4. **Bằng chứng trước lời khẳng định.** "Xong" nghĩa là test đã chạy và xanh, kèm lệnh + kết quả tóm tắt trong CHANGELOG. Không viết "đã hoạt động" nếu chưa chạy.
 5. **Trung thực về giới hạn.** Chưa thử trên máy chủ thật thì nói rõ "mới thử trên mock".
@@ -13,7 +13,7 @@
 Một bước `S<n>` chỉ được coi là **Xong** khi thỏa mãn toàn bộ các mục sau:
 - [ ] Mọi mục "Việc làm" đã thực hiện, mọi "Đầu ra" (`📦`) tồn tại.
 - [ ] Test của bước viết đủ và **xanh**; cổng chung (`npm run lint && npm run typecheck && npm test`) xanh.
-- [ ] Đã viết và chạy **Script kiểm chứng độc lập** (`scripts/verify-S<n>.ts` hoặc `.mjs`), lưu kết quả thực tế cùng các file mẫu sinh ra (`.xml`, `.json`, `.xlsx`, `.zip`) và **ảnh chụp màn hình trình duyệt** (với mọi bước có web/UI: `S0`, `S13`–`S19`) vào `docs/evidence/S<n>/` theo đúng mục `📸` trong `IMPLEMENTATION-PLAN.md`.
+- [ ] Đã viết và chạy **Script kiểm chứng độc lập** (`scripts/verify-S<n>.ts` hoặc `.mjs`), lưu kết quả thực tế cùng các file mẫu sinh ra (`.xml`, `.json`, `.xlsx`, `.zip`) và **ảnh chụp màn hình trình duyệt** (với mọi bước có web/UI: `S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`) vào `docs/evidence/<STEP>/` theo đúng mục `📸` trong `IMPLEMENTATION-PLAN.md`.
 - [ ] Mọi ô "Cổng qua bước" (`🚦`) đã tick (ghi từng ô vào CHANGELOG).
 - [ ] Không có `console.log`, `debugger`, `TODO` mồ côi, mã chết, file tạm.
 - [ ] Không có dữ liệu cá nhân thật, bí mật, `.env` trong git.
@@ -39,13 +39,16 @@ Một bước `S<n>` chỉ được coi là **Xong** khi thỏa mãn toàn bộ 
 | 8 | Dùng `Date`/múi giờ máy để tính `YYMMDD` của `msg_id` | Phải là UTC+7 cố định |
 | 9 | Dùng gói `xlsx` (SheetJS) từ npm; dùng `eval`, `new Function`, `child_process` với dữ liệu người dùng | Lỗ hổng/an toàn |
 | 10 | Ghép chuỗi vào SQL; dùng `innerHTML`/`dangerouslySetInnerHTML` với dữ liệu giấy | SQL injection / XSS |
-| 11 | Tạo bảng MSSQL không có tiền tố `gksk_`; chạy `DROP TABLE`/`TRUNCATE` hoặc cho `npm test` kết nối vào MSSQL đang vận hành | Bảo vệ tuyệt đối CSDL MSSQL hiện tại của đơn vị |
-| 12 | Thêm thẻ XML ngoài 25 thẻ; thêm `DOCTYPE`/entity vào XML | `GKSK_UNKNOWN_TAG` / bị từ chối |
-| 13 | Tự ý làm màn hình nhập liệu/sửa trực tiếp trên web ở v1, hoặc thêm thư viện lớn, framework UI nặng, ORM | Phạm vi v1 chỉ làm Import Excel → Xuất XML → Đẩy cổng & Đối soát; mỗi thư viện mới phải ghi lý do trong CHANGELOG |
+| 11 | Tạo bảng MSSQL không có tiền tố `gksk_` (toàn bộ 8 bảng đều bắt đầu bằng `gksk_`); chạy `DROP TABLE`/`TRUNCATE` hoặc cho `npm test` kết nối vào MSSQL đang vận hành | Bảo vệ tuyệt đối CSDL MSSQL hiện tại của đơn vị |
+| 12 | Thêm thẻ XML ngoài 25 thẻ; thêm `DOCTYPE`/entity vào XML (GKSK); hoặc đưa `SoBenhAn`/`PortalStatus` vào payload API CSLT và file Excel mẫu Cổng BCA (`tblt_vn_import` / `tblt_nn_import`) | `GKSK_UNKNOWN_TAG` / lệch biểu mẫu chuẩn Bộ Công An |
+| 13 | Tự ý làm màn hình nhập liệu/sửa trực tiếp trên web cho **GKSK Lái xe** (GKSK bắt buộc sửa qua Excel rồi import đè theo `SO`; riêng phân hệ **Lưu trú CSLT** chỉ mở sửa nhanh trong Drawer đối với HSBA CSLT chưa đẩy thành công theo `docs/CSLT-SPEC.md §4.3`), hoặc thêm thư viện lớn, framework UI nặng, ORM | Giữ đúng phạm vi kiến trúc đã chốt; mỗi thư viện mới phải ghi lý do trong CHANGELOG |
 | 14 | `skip`/`only`/xóa test/hạ ngưỡng để "xanh" | Che lỗi |
 | 15 | Sửa nhiều bước trong một commit; commit file build, `node_modules` | |
-| 16 | Tự "sửa" dữ liệu người dùng một cách âm thầm (đổi ngày, bù số 0, đổi họ tên) | Chỉ chuẩn hóa theo DATA-SPEC §3 và **hiển thị** thay đổi; còn lại để người dùng sửa trên Excel rồi import lại |
-| 17 | Giả sử hành vi server thật từ mock | Mock chỉ là bản đọc tài liệu; S18 mới là bằng chứng |
+| 16 | Tự "sửa" dữ liệu người dùng một cách âm thầm (đổi ngày, bù số 0, đổi họ tên, tự bịa `DenNgay` khi kéo HIS) | Chỉ chuẩn hóa theo đặc tả và **hiển thị** thay đổi; còn lại để người dùng sửa trên Excel hoặc chỉnh chủ động trong Drawer / đặt hàng loạt |
+| 17 | Giả sử hành vi server thật từ mock | Mock chỉ là bản đọc tài liệu; S18 / CSLT-S7 mới là bằng chứng |
+| 18 | Hardcode khóa `CSLT_BASIC_AUTH_*` / `HIS_API_KEY` trong mã nguồn, hoặc tự động retry / tách lẻ API CSLT Bộ Công An khi gặp timeout / lỗi mạng / `5xx` | Bảo mật bí mật tích hợp & tránh khai báo lưu trú trùng lặp trên cổng BCA |
+| 19 | Gửi dữ liệu bệnh nhân thật lên `CSLT_ENV=demo` (`api-kbtt.ai-vlab.com`), hoặc cho banner/hộp xác nhận production của `/cslt` phụ thuộc `APP_ENV` thay vì `CSLT_ENV` | Bảo vệ dữ liệu bệnh nhân & chống gửi nhầm môi trường |
+| 20 | Log full URL / query string của API 2 (`refresh_token`) & API 3 (`access_token`), hoặc gắn router `/api/cslt/*` phía sau `adminOnlyApi` trong `server/src/app.ts` | Lộ token qua URL log & chặn nhầm nhân viên thường (`403 FORBIDDEN_SYSTEM_ADMIN`) |
 
 ## 4. Quy ước mã
 

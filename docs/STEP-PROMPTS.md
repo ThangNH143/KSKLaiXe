@@ -1,6 +1,6 @@
-# STEP-PROMPTS.md — Bộ Prompt Copy-Paste & Khuyến nghị Model cho từng bước (S0 – S19)
+# STEP-PROMPTS.md — Bộ Prompt Copy-Paste & Khuyến nghị Model cho từng bước (`S0`–`S19` & `CSLT-S1`–`CSLT-S7`)
 
-> Tài liệu này chứa trọn bộ **20 prompt chuẩn** (từ `S0` đến `S19`) để bạn copy-paste vào từng phiên chat mới.
+> Tài liệu này chứa trọn bộ prompt chuẩn cho **Phân hệ 1 (`S0`–`S19`)**, **Phân hệ 2 — Lưu trú CSLT (`CSLT-S1`–`CSLT-S7`)** và bộ prompt bảo trì sau go-live để bạn copy-paste vào từng phiên chat mới.
 > Mỗi bước đã được gán sẵn **Model Gemini 4 khuyên dùng** (chỉ dùng dòng **Argon** và **Neon**, không dùng Carbon) tối ưu giữa độ chính xác nghiệp vụ và tốc độ/chi phí.
 
 ---
@@ -423,11 +423,162 @@ Thực hiện DUY NHẤT bước **S19 — Đóng gói và hướng dẫn vận 
 
 ---
 
+## PHẦN 1B — Bộ Prompt Copy-Paste Phân Hệ 2: Lưu Trú & Tạm Trú CSLT (`CSLT-S1` → `CSLT-S7`)
+
+### Bảng tổng hợp Model Gemini 4 khuyên dùng cho Phân hệ 2 (CSLT)
+
+| Bước | Tên bước | Model khuyên dùng | Lý do chọn Model |
+|---|---|---|---|
+| **CSLT-S1** | Cấu hình (`HIS_*`, `CSLT_*`), Logger redact & Shared core CSLT | **Gemini 4 Neon (High)** | Nhiều ca biên chuẩn hóa (giới tính BHXH `0=Nam/1=Nữ`, 31 khoa, 63→34 tỉnh, mốc 30 ngày dương lịch `GH`, `thoiHanTamTruVnStr`, 2 múi giờ `TZ`) |
+| **CSLT-S2** | CSDL MSSQL `003_cslt.sql` (3 bảng `gksk_cslt_*`) & Đồng bộ Repo | **Gemini 4 Neon (High)** | Đảm bảo 100% SQL `.input()` tham số hóa, đồng bộ `InMemory`/`Mssql`, `recoverCsltOnStartup()`, cập nhật đúng test tĩnh `repo.test.ts` |
+| **CSLT-S3** | Mock HIS/CSLT, `hisClient`, `csltSessionStore` & `csltClient` (13 API) | **Gemini 4 Neon (High)** | Nhiều bẫy giao thức & concurrency: 2 Basic Auth, `soHoChieu` vs `soHc`, Refresh Mutex, Auto Revoke, `fallbackSingleOn400`, dừng ngay timeout/5xx, cấm log URL query token |
+| **CSLT-S4** | Excel Templates CSLT (chống OOM `1048576→2000`) & `csltSyncService` | **Gemini 4 Neon (High)** | Xử lý bẫy `exceljs` 8,38M DataValidation, đọc/xuất 2 mẫu BCA (sheet `KBTT` ở vị trí 2, 653 dòng style sẵn) + Đối soát, Non-empty Merge `Q18` |
+| **CSLT-S5** | `csltPortalService`, Routes `/api/cslt/*` & `/api/system/cslt-config` | **Gemini 4 Neon (High)** | Thứ tự gắn router trước `adminOnlyApi`, giữ nguyên 4 khóa `/api/config`, tách VN/NNN khi `declare`/`TS` & chặn trộn `GH`, khóa `DELETE 409`, dọn phiên/cache khi đổi nóng cấu hình |
+| **CSLT-S6** | Frontend phân hệ Lưu trú (`/cslt`) & Cấu hình nóng HIS/CSLT | **Gemini 4 Neon (High)** | Giao diện đa trạng thái (6 tab, banner theo `CSLT_ENV`, Drawer sửa nhanh/`manual_confirm`, đặt ngày đi hàng loạt, hộp xác nhận 2 bước, chụp đủ 7 ảnh UI) |
+| **CSLT-S7** | Kiểm thử toàn trình trên Mock, Quét bảo mật & Nghiệm thu (`Q14`) | **Gemini 4 Neon (High)** | Kiểm thử E2E toàn trình, quét 0 rò rỉ PII/token/URL query, đối chiếu API 7 thật (`Q14`), chạy `test:mssql` 8 bảng |
+
+---
+
+### Bước CSLT-S1 — Cấu hình (`HIS_*`, `CSLT_*`), Logger redact & Shared core CSLT
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `project_context.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md` (§2–§3, §5.1, §5.3, §8), `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S1) và `docs/TEST-PLAN.md` (§8.2).
+
+Thực hiện DUY NHẤT bước **CSLT-S1 — Cấu hình (`HIS_*`, `CSLT_*`), Logger redact & Shared core CSLT**:
+1. Mở rộng `server/src/config.ts` đọc các biến tùy chọn `HIS_*` (`HIS_API_SERVER_URL` / alias `API_SERVER_URL`, `HIS_TIMEOUT_MS`, `HIS_API_KEY` / alias `CSHARP_API_KEY`) và `CSLT_*` (`CSLT_ENV`, `CSLT_BASE_URL` — khi `CSLT_ENV=production` bắt buộc `https://`, ngoại lệ duy nhất chỉ cho phép `http://` khi host là loopback `127.0.0.1`/`localhost`/`::1` VÀ `APP_ENV=test` để chạy `dev:mock` chụp banner production `Q26`, `CSLT_BASIC_AUTH_TOKEN`, `CSLT_BASIC_AUTH_REFRESH`, `CSLT_TIMEOUT_MS`, `CSLT_TOKEN_REFRESH_BUFFER_SEC`, `CSLT_BATCH_SIZE`, `CSLT_CATALOG_TTL_MS`, `CSLT_SESSION_IDLE_TTL_MS`). Đảm bảo khi để trống toàn bộ biến HIS/CSLT, Phân hệ 1 (GKSK) vẫn khởi động & pass 100% test cũ.
+2. Mở rộng `REDACT_PATHS` trong `server/src/logger.ts` che toàn bộ bí mật & PII CSLT theo `docs/CSLT-SPEC.md §8 #1` (gồm cả `x-api-key`, `X-Api-Key`, `refresh_token`, `access_token`, `hoTen`, `soGiayTo`, `soHoChieu`, `soHc`, `soDienThoai`, `diaChi`).
+3. Tạo `packages/shared/src/cslt/{types,catalogs,normalize,validate,index}.ts` và re-export tại `packages/shared/src/index.ts`:
+   - `catalogs.ts`: đủ 31 Khoa/Phòng (`DEPARTMENT_LIST` + `0 = Tất cả khoa` = 32 mục), đủ 63→34 tỉnh `GSO2_TO_MATT` khớp `CSLT-SPEC.md §3.3`, loại giấy tờ `1..9`, nơi cư trú `1..3`, lý do cư trú mặc định `18 - Chữa bệnh`.
+   - `normalize.ts`: giới tính HIS theo **chuẩn BHXH (`0`/`"0"` = Nam, `1`/`"1"` = Nữ, `Q15`)**; chuẩn hóa ngày/giờ `UTC+7` (giữ `HH:mm:ss`, không tự bịa ngày khi trống; NNN `NgaySinhDungDen = "M"` → `"Y"` + `"<YYYY>-01-01"` cho API 4); sinh `recordKey`; `isDemoSafeCsltRecord` (không phân biệt hoa/thường: `SoBenhAn` bắt đầu `TESTBA` hoặc `HoTen` bắt đầu `TEST` / `[TEST]`); hàm `Non-empty Merge` (`Q18`).
+   - `validate.ts`: kiểm tra tĩnh (giấy tờ `1..8` chặn `9`, `soPhong` bắt buộc, `lyDoCuTru === 20` bắt buộc `lyDoChiTiet` & khác `20` bỏ trống, `thoiHanTamTruStr` NNN, `ngayDi >= ngayDen`), kiểm tra tương đối `UTC+7` (`CSLT_ARRIVAL_EXPIRED`), luật gia hạn `GH` (VN `<= 30` **ngày dương lịch** từ ngày đến `Q22`, NNN `thoiHanTamTruVnStr >= hôm nay` & `>= hạn cũ`), chống trùng lô.
+4. Viết ≥ 40 unit test phủ trọn ma trận `TEST-PLAN.md §8.2` (kiểm xanh ở cả 2 múi giờ `TZ`), viết & chạy `scripts/verify-CSLT-S1.ts` lưu bằng chứng tại `docs/evidence/CSLT-S1/verify-output.txt`.
+5. Chạy `npm run lint && npm run typecheck && npm test` xanh 100%, cập nhật `CHANGELOG.md` và báo cáo đúng **Mẫu Báo cáo bàn giao 5 mục bắt buộc**. Không làm sang `CSLT-S2`.
+```
+
+---
+
+### Bước CSLT-S2 — CSDL MSSQL (`003_cslt.sql`) & Đồng bộ Repository
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md` (§4), `docs/ARCHITECTURE.md` (§5), `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S2) và `server/src/db/repo.test.ts`.
+
+Thực hiện DUY NHẤT bước **CSLT-S2 — CSDL MSSQL (`003_cslt.sql`) & Đồng bộ Repository**:
+1. Tạo `server/src/db/migrations/003_cslt.sql` (`IF OBJECT_ID(..., N'U') IS NULL`, tuyệt đối không `DROP`/`TRUNCATE`) cho 3 bảng `dbo.gksk_cslt_batches`, `dbo.gksk_cslt_cases` (đủ cột `manual_edited`, `previous_status`, `UNIQUE (cslt_env, record_key)`), `dbo.gksk_cslt_submissions` (`ON DELETE CASCADE`) và 4 chỉ mục `ix_gksk_cslt_*`.
+2. Mở rộng `server/src/db/types.ts` (`GKSK_TABLE_NAMES` đủ 8 bảng, thêm `csltBatches`, `csltCases`, `csltSubmissions`) và cài đặt đồng bộ 100% trên cả `InMemoryRepositories` lẫn `MssqlRepositories` (100% truy vấn dùng `.input()` tham số hóa), gồm `recoverCsltOnStartup()`.
+3. Gọi `repos.csltCases.recoverCsltOnStartup()` trong `server/src/index.ts` lúc khởi động và cập nhật log khởi động thành `8 bảng gksk_*`.
+4. Cập nhật `server/src/db/repo.test.ts` (đọc động toàn bộ `migrations/*.sql` thay vì chỉ 2 file, kiểm tra `deleteMatches.length >= 2` và mọi `DELETE` đều có `WHERE id = @id`) cùng contract test cho 3 repo CSLT và cập nhật `scripts/test-mssql.ts` hỗ trợ kiểm tra đủ 8 bảng `gksk_*`.
+5. Viết & chạy `scripts/verify-CSLT-S2.ts` quét tĩnh SQL + chạy contract test lưu `docs/evidence/CSLT-S2/verify-output.txt`.
+6. Chạy `npm run lint && npm run typecheck && npm test` xanh 100% (chỉ chạy `InMemoryRepositories`, không chạm MSSQL thật), cập nhật `CHANGELOG.md` và báo cáo 5 mục bắt buộc. Không làm sang `CSLT-S3`.
+```
+
+---
+
+### Bước CSLT-S3 — Mock HIS/CSLT, `hisClient`, `csltSessionStore` & `csltClient` (13 API)
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md` (§2.1, §5, §8), `docs/reference/huong_dan_tich_hop_api_cslt_v1_3_v1_5.md`, `docs/reference/his_soluutru_sample.json`, `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S3) và `docs/TEST-PLAN.md` (§8.3).
+
+Thực hiện DUY NHẤT bước **CSLT-S3 — Mock HIS/CSLT, `hisClient`, `csltSessionStore` & `csltClient` (13 API)**:
+1. Mở rộng `tools/mock-gksk-api` giả lập đầy đủ `POST /api/baocaobv/soluutru` (`khoa_id=0|null`, `qt=291|0`, giới tính `0=Nam/1=Nữ`, dữ liệu giả `TESTBA*`) và đủ **13 API CSLT v1.5** (kiểm riêng 2 khóa Basic Auth, hỗ trợ HTTP 200 kèm `code:"400"`, tách lẻ 400, giả lập timeout/5xx, kiểm đúng `soHc` ở API 13 & `soHoChieu` ở API 4).
+2. Tạo `server/src/cslt/hisClient.ts` (dùng `fetch` Node 20, `HIS_TIMEOUT_MS`, header `X-Api-Key` / `X-Report-User`, hàm kiểm tra thông mạng HIS).
+3. Tạo `server/src/cslt/csltSessionStore.ts` (RAM theo `ownerKey = "u:<username>"`, không lưu mật khẩu, **Refresh Mutex** theo từng user khi `Exp - nowSec <= 60`, kiểm quyền `kbtt:create-3th`, tự Revoke API 3 khi ngắt kết nối/đổi tài khoản/logout/idle/shutdown, hỗ trợ `clearAllWithRevoke()` khi đổi nóng cấu hình).
+4. Tạo `server/src/cslt/csltClient.ts`: đủ 13 API, chuẩn hóa tiền tố `"Basic "` nếu thiếu, kiểm tra đồng thời `res.ok && String(body.code) === "200"`, cache TTL API 6–11 + tách cache API 8 theo `maTT` + `clearCatalogCache()`, chia lô `batchSize=50` + `fallbackSingleOn400`, **tuyệt đối KHÔNG retry/tách lẻ khi timeout hoặc `5xx`**, và **TUYỆT ĐỐI không log full URL / query string ở API 2 & API 3**.
+5. Tạo `scripts/dev-mock.mjs` (chạy chuẩn Windows) và cập nhật `package.json` `"dev:mock": "node scripts/dev-mock.mjs"` để tự động ghi đè biến môi trường: `APP_ENV=test`, `GKSK_USE_IN_MEMORY_DB=1`, `GKSK_BASE_URL`/`HIS_API_SERVER_URL`/`CSLT_BASE_URL` = `http://127.0.0.1:4010`, `CSLT_ENV` mặc định `demo` (cho phép ghi đè `CSLT_ENV=production` khi chụp ảnh S6), và 2 khóa Basic Auth giả — đảm bảo `dev:mock` tuyệt đối không chạm HIS/CSLT/MSSQL thật dù `.env` đang trỏ thật. Mọi bằng chứng trong `docs/evidence/CSLT-*` chỉ được chứa dữ liệu giả `TEST*`/`TESTBA*`.
+6. Viết integration test phủ toàn bộ `TEST-PLAN.md §8.3` (kèm quét log xác nhận 0 `refresh_token=`, 0 `access_token=`, 0 `AccessToken`/`RefreshToken`/`Basic `), viết & chạy `scripts/verify-CSLT-S3.ts` lưu `docs/evidence/CSLT-S3/verify-output.txt`.
+7. Chạy `npm run lint && npm run typecheck && npm test` xanh 100%, cập nhật `CHANGELOG.md` và báo cáo 5 mục bắt buộc. Không làm sang `CSLT-S4`.
+```
+
+---
+
+### Bước CSLT-S4 — Excel Templates CSLT & `csltSyncService`
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md` (§2.2, §4, §6), `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S4) và `docs/TEST-PLAN.md` (§8.4).
+
+Thực hiện DUY NHẤT bước **CSLT-S4 — Excel Templates CSLT & `csltSyncService`**:
+1. Tạo `server/src/cslt/excelTemplate.ts` dùng `exceljs` nạp 2 mẫu gốc qua `resolveCsltTemplatesDir()` (tương thích cả `src/` lẫn `dist/`) tại `server/assets/cslt-templates/{tblt_vn_import,tblt_nn_import}.xlsx`:
+   - **Bắt buộc cài hàm `sanitizeXlsxDataValidations(buffer)` (`Q25`)**: thu gọn mọi dải `<dataValidation sqref="...1048576">` → `...2000` trong `xl/worksheets/sheet*.xml` trên buffer ZIP trong RAM trước khi nạp vào `exceljs` (cho cả Export lẫn Import) để không bị OOM/treo 8,38 triệu mục của `exceljs` (đọc/xuất `< 2s`).
+   - Xuất mẫu Cổng BCA VN (19 cột, 4 sheet, ghi đè dòng chỉ số `"1".."19"` ở dòng 4, dữ liệu từ dòng 5) & NNN (12 cột, 2 sheet: **chọn theo tên `'KBTT'`** vì sheet 1 là `Lookup`, ghi đè `"1".."12"` ở dòng 3, ghi dữ liệu từ dòng 4 bằng `getRow(r)` — **KHÔNG dùng `addRow()`** vì `KBTT` có sẵn 653 dòng style rỗng). Tuyệt đối không có `SoBenhAn`/`PortalStatus`.
+   - Xuất mẫu Excel Đối soát (`CSLT_DOI_SOAT_VN` / `CSLT_DOI_SOAT_NNN`) giữ đủ `SO_BENH_AN` và giờ gốc `HH:mm:ss`.
+   - Đọc & tự nhận diện cả 2 biểu mẫu + tự suy `qt` khi Import (≤ 5 MB, ≤ 2.000 dòng, magic bytes `PK`; mẫu BCA quét từ dòng 4 VN / dòng 3 NNN, tự bỏ qua dòng chỉ số hoặc `[EXAMPLE]`/`[TEST]` — `Q21`).
+2. Tạo `server/src/services/csltSyncService.ts`: `previewFromHis` (`khoaId=0|null`), `previewFromExcel`, `commitSync` (4 chế độ tránh lấy lại, **Non-empty Merge** bảo vệ `manual_edited`, tùy chọn `overwriteEmpty`, chặn ghi đè `sending`), `updateCase` & `deleteCase` (chỉ mở cho `invalid|unsent|failed`, khóa `409 CSLT_CASE_LOCKED` cho `sending|sent|checked_out|extended` — `Q24`), `bulkSetExpectedDeparture` (`Q17`).
+3. Viết đầy đủ unit/integration test (gồm đo thời gian sanitize `tblt_vn_import.xlsx`, **unit test tự động đối chiếu 100% 34 `maTT` đích trong `GSO2_TO_MATT` khớp sheet `TINH_THANH` của `server/assets/cslt-templates/tblt_vn_import.xlsx`**, round-trip cả 2 mẫu, kiểm tra 0 `SoBenhAn`/`PortalStatus` trong mẫu BCA, Non-empty Merge, khóa `409`).
+4. Viết & chạy `scripts/verify-CSLT-S4.ts` sinh 3 file Excel thật (`tblt_vn_import_sample.xlsx`, `tblt_nn_import_sample.xlsx`, `CSLT_doi_soat_sample.xlsx`) và `verify-output.txt` tại `docs/evidence/CSLT-S4/`.
+5. Chạy `npm run lint && npm run typecheck && npm test` xanh 100%, cập nhật `CHANGELOG.md` và báo cáo 5 mục bắt buộc. Không làm sang `CSLT-S5`.
+```
+
+---
+
+### Bước CSLT-S5 — `csltPortalService`, Routes `/api/cslt/*` & `/api/system/cslt-config`
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md` (§4, §5.4, §7, §8), `docs/ARCHITECTURE.md` (§4), `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S5), `server/src/app.ts` và `server/src/routes/auth.ts`.
+
+Thực hiện DUY NHẤT bước **CSLT-S5 — `csltPortalService`, Routes `/api/cslt/*` & `/api/system/cslt-config`**:
+1. Tạo `server/src/services/csltPortalService.ts`:
+   - `submitCases`: `dryRun: true|false`, `in-flight lock 409`, bắt buộc `confirmProduction === true` khi `CSLT_ENV === 'production'`, **chặn cứng dữ liệu thật lên `CSLT_ENV=demo` (`400 CSLT_DEMO_REAL_DATA_BLOCKED`)**, `TS`/`GH` chỉ cho `sent`/`extended` (`400 CSLT_INVALID_STATUS_FOR_CHECKOUT`), tự tách VN/NNN khi `declare`/`checkout` nhưng trả `400 CSLT_MIXED_QT_NOT_ALLOWED` khi `extend` trộn lẫn (`Q23`), chuyển `previous_status` → `sending` trước HTTP, cập nhật đồng bộ `ngay_di_date` + `case_fields_json.ngayDiDuKienStr` (+ `thoiHanTamTruStr` NNN) khi `GH` thành công (`Q22`), bảo toàn trạng thái thành công khi thao tác lặp/gia hạn lỗi.
+   - `manualConfirmCase`: chỉ cho `unsent|invalid|failed`, bắt buộc `note ≥ 5` ký tự, ghi audit vào `gksk_cslt_submissions`.
+2. Tạo `server/src/routes/cslt.ts` đủ toàn bộ endpoint `CSLT-SPEC.md §7`:
+   - `GET /api/cslt/session` trả `{ csltEnv, csltBaseUrlHost, hisConfigured, csltConfigured, authenticated, session }` (**TUYỆT ĐỐI giữ nguyên 4 khóa của `GET /api/config`**).
+   - `DELETE /api/cslt/cases/:id` khóa `409 CSLT_CASE_LOCKED` cho `sending|sent|checked_out|extended`.
+   - `GET /api/cslt/export/bca-excel` bắt buộc `qt=291|0`.
+   - `POST /api/cslt/check-connection` mở cho **mọi user đã đăng nhập**.
+3. Cập nhật `server/src/routes/system.ts` thêm `GET / PUT /api/system/cslt-config` (cập nhật nóng RAM + `.env`, ép `https://` khi `production` — chỉ cho `http://` loopback khi `APP_ENV=test`, khi đổi `csltEnv`/`csltBaseUrl`/`BasicAuth` tự thu hồi & xóa toàn bộ phiên trong `csltSessionStore` + xóa cache danh mục API 6–11).
+4. Cập nhật `server/src/routes/auth.ts`: trong `POST /api/auth/logout`, đọc `sessionStore.getSessionFromRequest(req)` **TRƯỚC** `sessionStore.revokeSignedToken(existingToken)` rồi gọi `csltSessionStore.revokeByOwner('u:' + username)` (best-effort `try/catch`).
+5. Cập nhật `server/src/app.ts` **BẮT BUỘC gắn `protectedApi.use(createCsltRouter(...))` TRƯỚC `protectedApi.use(adminOnlyApi)`**; gắn shutdown hook `SIGINT`/`SIGTERM` revoke phiên CSLT trên `server/src/index.ts`.
+6. Viết Supertest integration test cho toàn bộ ca ở `CSLT-S5` & `TEST-PLAN.md §8.4`, chạy `scripts/verify-CSLT-S5.ts` lưu `docs/evidence/CSLT-S5/verify-output.txt`.
+7. Chạy `npm run lint && npm run typecheck && npm test` xanh 100%, cập nhật `CHANGELOG.md` và báo cáo 5 mục bắt buộc. Không làm sang `CSLT-S6`.
+```
+
+---
+
+### Bước CSLT-S6 — Frontend Phân Hệ Lưu Trú (`/cslt`) & Cấu Hình Nóng HIS/CSLT
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/CSLT-SPEC.md`, `docs/USER-GUIDE.md` (Phần II), `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S6) và `client/src/App.tsx`.
+
+Thực hiện DUY NHẤT bước **CSLT-S6 — Frontend Phân Hệ Lưu Trú (`/cslt`) & Cấu Hình Nóng HIS/CSLT**:
+1. Tạo `client/src/api/cslt.ts` (mọi request qua `http.ts` gắn `X-Requested-With: gksk`), cập nhật `client/src/api/system.ts` và thêm mục điều hướng **`Lưu trú (CSLT)`** (`/cslt`) trên `client/src/App.tsx`.
+2. Xây dựng `client/src/pages/CsltPage.tsx` và các component trong `client/src/components/cslt/` (nhất quán giao diện GKSK, không dùng `alert()`/`confirm()`):
+   - `CsltConnectionBar.tsx`: lấy `csltEnv` từ `GET /api/cslt/session`, hiển thị badge `[DEMO]`/`[PRODUCTION]`, banner đỏ cảnh báo khi `CSLT_ENV === 'production'` (độc lập `APP_ENV`), form đăng nhập/đổi tài khoản/ngắt kết nối CSLT cá nhân (xóa trắng ô mật khẩu sau submit), nút **🔌 Kiểm tra kết nối HIS & CSLT** mở cho **mọi user**.
+   - `CsltSyncModal.tsx`: 2 tab (Kéo từ HIS có `Tất cả khoa (Toàn viện)` & Import Excel 2 mẫu), bảng Preview mặc định chỉ chọn HSBA mới, nút chọn hồ sơ có cập nhật, checkbox *"Ghi đè toàn bộ theo nguồn"*.
+   - `CsltPage.tsx`: 6 tab trạng thái kèm bộ đếm, lọc theo Quốc tịch (`VN`/`NNN`), Khoa, ngày đến, đợt lấy, tìm kiếm; nút **📅 Đặt ngày đi dự kiến hàng loạt**; nút **📄 Xuất mẫu Cổng BCA** (theo `qt`) & **📊 Xuất Excel Đối soát**; nút `TS`/`GH` chỉ bật khi các dòng đã chọn đều `sent`/`extended` (và `GH` khóa nếu chọn trộn VN + NNN); nút Xóa chỉ hiện cho `invalid|unsent|failed`.
+   - `CsltCaseDrawer.tsx`: xem đủ trường + payload JSON đã cô lập `SoBenhAn` + lịch sử gửi; sửa nhanh khi `invalid|unsent|failed` (khóa khi đã đẩy/`sending`); nút **✅ Xác nhận đã có trên cổng (`manual_confirm`)** bắt buộc nhập lý do ≥ 5 ký tự.
+   - `CsltSubmitModal.tsx`: quy trình 2 bước (`dryRun` → gửi thật, checkbox xác nhận bắt buộc theo `CSLT_ENV === 'production'`, cảnh báo rõ ở `demo`).
+3. Cập nhật `client/src/components/SystemAdminModal.tsx`: thêm khung **Cấu hình nóng HIS & Cổng CSLT Bộ Công An** (chỉ hiển thị cho `admin`, `thangnh`, `kienvd`).
+4. Viết component test (Vitest + Testing Library), khởi chạy `npm run dev:mock` (và chạy `$env:CSLT_ENV='production'; npm run dev:mock` cho ảnh `06-cslt-prod-env-banner.png` — vẫn trỏ mock `http://127.0.0.1:4010`, không chạm cổng thật), dùng **Browser Subagent** thao tác thực tế và chụp đủ 7 ảnh tại `docs/evidence/CSLT-S6/` (`01-cslt-main-list.png` .. `07-system-admin-cslt-config.png`, xác nhận 0 lỗi console, 0 lộ token, **100% ảnh & log chỉ chứa dữ liệu giả `TEST*`/`TESTBA*`**).
+5. Chạy `npm run lint && npm run typecheck && npm test && npm run build` xanh 100%, cập nhật `CHANGELOG.md` và báo cáo 5 mục bắt buộc. Không làm sang `CSLT-S7`.
+```
+
+---
+
+### Bước CSLT-S7 — Kiểm Thử Toàn Trình Trên Mock, Quét Bảo Mật & Nghiệm Thu
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+
+```text
+Hãy kích hoạt skill `gksk-step-runner` và `gksk-protocol-guard`, đọc `AGENTS.md`, `CHANGELOG.md`, `docs/IMPLEMENTATION-PLAN.md` (mục CSLT-S7), `docs/TEST-PLAN.md` (§8) và `docs/OPEN-QUESTIONS.md` (`Q14`).
+
+Thực hiện DUY NHẤT bước **CSLT-S7 — Kiểm Thử Toàn Trình Trên Mock, Quét Bảo Mật & Nghiệm Thu**:
+1. Viết & chạy kịch bản kiểm thử toàn trình `scripts/verify-CSLT-S7.mjs` trên `dev:mock` (và `npm run test:mssql` nếu cấu hình `TEST_MSSQL_*`): đăng nhập user thường → Kiểm tra kết nối → Đăng nhập CSLT → Kéo HIS (`khoa_id=0`) → Lưu HSBA mới → Kéo lại xác nhận bỏ qua trùng → Đặt ngày đi dự kiến hàng loạt / sửa nhanh Drawer → Đẩy cổng 2 bước (`fallbackSingleOn400`) → `TS`/`GH` trên `sent`/`extended` → `manual_confirm` → Xuất mẫu Cổng BCA & Xuất Excel Đối soát → Đăng xuất app xác nhận tự Revoke API 3.
+2. Quét toàn bộ file log lượt chạy khẳng định **0** kết quả chứa họ tên/CCCD/hộ chiếu giả, `AccessToken`, `RefreshToken`, `refresh_token=`, `access_token=`, `CSLT_BASIC_AUTH`, `HIS_API_KEY`.
+3. Phối hợp người dùng đối chiếu thực tế trước khi go-live production: (a) mã tỉnh TP. Hà Nội trên API 7 thật (`/cms-backend/public/dm-tinh-tp/get-all`) để chốt `Q14`, và (b) 1 mẫu phản hồi JSON thật từ API HIS `/api/baocaobv/soluutru` để xác nhận lại quy ước giới tính `Q15` (`0=Nam, 1=Nữ`) — tuyệt đối không lưu dữ liệu bệnh nhân thật vào repo hay `docs/evidence/CSLT-S7/`.
+4. Lưu biên bản `docs/evidence/CSLT-S7/CSLT-S7-report.md` (chỉ chứa dữ liệu giả `TEST*`), log quét bảo mật và ảnh chụp màn hình luồng toàn trình vào `docs/evidence/CSLT-S7/`.
+5. Chạy `npm run lint && npm run typecheck && npm test && npm run build` xanh 100% (0 hồi quy GKSK), cập nhật `CHANGELOG.md` và báo cáo theo đúng **Mẫu Báo cáo bàn giao 5 mục bắt buộc**.
+```
+
+---
+
 ## PHẦN 2 — Bộ Prompt Thêm / Sửa Chức năng, Sửa Lỗi & Bảo trì Code (Sau v1.0.0)
 
 > Khi dự án đã hoàn thành `v1.0.0`, mọi chỉnh sửa hoặc bổ sung tính năng mới đều phải đi qua **Quy trình Thay đổi An toàn 6 bước (Safe Change Loop)** để đảm bảo:
 > 1. **Không sửa lan man** sang các file/chức năng đang chạy ổn định ngoài phạm vi yêu cầu.
-> 2. **Không phá vỡ 265+ bài kiểm thử hiện có** và không vi phạm 17 điều cấm trong `docs/PROJECT-RULES.md`.
+> 2. **Không phá vỡ 274+ bài kiểm thử hiện có** và không vi phạm 20 điều cấm trong `docs/PROJECT-RULES.md`.
 > 3. **Luôn có bằng chứng thực tế** (ảnh chụp màn hình trình duyệt hoặc file mẫu `.xml`/`.xlsx`/`.zip` + báo cáo 5 mục).
 
 ### 1. Bảng chọn Model Gemini 4 (Không dùng Carbon) theo loại thay đổi

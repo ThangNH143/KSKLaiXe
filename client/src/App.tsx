@@ -19,6 +19,7 @@ import {
 } from './api';
 import { EnvBanner } from './components/EnvBanner';
 import { SystemAdminModal } from './components/SystemAdminModal';
+import { CsltPage } from './pages/CsltPage';
 import { ImportPage } from './pages/ImportPage';
 import { ListPage } from './pages/ListPage';
 import { LoginPage } from './pages/LoginPage';
@@ -95,6 +96,11 @@ function AuthenticatedShell({
                   Import Excel
                 </NavLink>
               </li>
+              <li>
+                <NavLink to="/cslt" className="nav-link" data-testid="nav-link-cslt">
+                  Lưu trú (CSLT)
+                </NavLink>
+              </li>
             </ul>
           </nav>
 
@@ -135,6 +141,7 @@ function AuthenticatedShell({
         <Routes>
           <Route path="/" element={<ListPage config={config} />} />
           <Route path="/import" element={<ImportPage />} />
+          <Route path="/cslt" element={<CsltPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -202,6 +209,8 @@ export function App() {
       document.title = 'Đăng nhập | GKSKLaiXe';
     } else if (location.pathname === '/import') {
       document.title = 'Import Excel | GKSKLaiXe';
+    } else if (location.pathname === '/cslt') {
+      document.title = 'Lưu trú (CSLT) | GKSKLaiXe';
     } else {
       document.title = 'Danh sách & Đối soát | GKSKLaiXe';
     }

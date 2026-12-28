@@ -1,0 +1,40 @@
+========================================================================
+BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP — BƯỚC CSLT-S3
+Mock HIS/CSLT, hisClient, csltSessionStore, csltClient (13 API) & dev-mock.mjs
+Thời gian chạy: 2026-12-26T13:53:28.672Z
+Dữ liệu sử dụng: 100% dữ liệu giả TEST* / TESTBA* trên mock loopback
+========================================================================
+
+[1/6] hisClient (POST /api/baocaobv/soluutru): PASS
+  - VN khoa_id=0: 3 dòng TESTBA* (GioiTinh 0=Nam, 1=Nữ)
+  - NNN khoa_id=null: 2 dòng TESTBANN*
+  - checkConnection(): HTTP 200, reachable=true
+
+[2/6] API 1–3 & 2 khóa Basic Auth tách biệt: PASS
+  - Tự chuẩn hóa tiền tố "Basic ": OK
+  - Đảo nhầm khóa API 1 / API 2-3: HTTP 401 bị từ chối
+  - Chu trình Get Token -> Refresh -> Revoke: HTTP 200 (code="200")
+
+[3/6] API 6–11 danh mục công khai & cache TTL: PASS
+  - API 6, 7, 9, 10, 11: HTTP 200 OK
+  - API 8 tách cache theo maTT (101 vs 713): hit/miss chính xác
+  - clearCatalogCache(): xóa sạch toàn bộ cache
+
+[4/6] csltSessionStore (Refresh Mutex + Auto Revoke) & API 4, 5, 12, 13: PASS
+  - Refresh Mutex (4 request đồng thời): API 2 gọi đúng 1 lần
+  - HTTP 200 kèm body.code="400": phát hiện đúng PORTAL_VALIDATION
+  - fallbackSingleOn400: sent=2, failed=1, singleFallbacks=2
+  - API 4 dùng soHoChieu / API 13 dùng soHc: OK
+  - Lỗi 500: halted=true, batchesAttempted=1, singleFallbacks=0, skipped=1 (KHÔNG retry/tách lẻ)
+
+[5/6] Cô lập scripts/dev-mock.mjs (Q26): PASS
+  - Mặc định: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1
+  - Cả 3 URL bị cưỡng bức về: http://127.0.0.1:4010 (kể cả khi ghi đè CSLT_ENV=production)
+  - Kiểm chứng nạp thử .env trỏ máy chủ thật: dotenv KHÔNG ghi đè được biến dev-mock.mjs
+  - 2 khóa Basic Auth giả tách biệt & HIS_API_KEY giả: OK
+
+[6/6] QUÉT BẢO MẬT LOG (0 RÒ RỈ): PASS
+  - Số mẫu cấm đã quét: 16 (0 khớp)
+  - Xác nhận 0 refresh_token=, 0 access_token=, 0 AccessToken, 0 RefreshToken, 0 "Basic ", 0 HIS_API_KEY, 0 PII
+
+KẾT LUẬN: CSLT-S3 ĐẠT 100% CỔNG KIỂM CHỨNG.

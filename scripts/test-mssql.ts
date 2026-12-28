@@ -6,7 +6,9 @@ import type sql from 'mssql';
 import {
   createEmptyRecord,
   FIELD_ORDER,
+  normalizeHisRowToCsltCase,
   type CertificateStatus,
+  type CsltCaseStatus,
   type GkskRecord,
 } from '../packages/shared/src/index.js';
 import type { AppConfig } from '../server/src/config.js';
@@ -18,7 +20,11 @@ import {
   runMigrations,
 } from '../server/src/db/connection.js';
 import { MssqlRepositories } from '../server/src/db/mssqlRepo.js';
-import { GKSK_TABLE_NAMES } from '../server/src/db/types.js';
+import {
+  CSLT_RECOVER_DECLARE_MESSAGE,
+  CSLT_RECOVER_TS_GH_MESSAGE,
+  GKSK_TABLE_NAMES,
+} from '../server/src/db/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,6 +103,62 @@ export interface MssqlEmulatorState {
     created_at: Date;
     finished_at: Date | null;
   }>;
+  csltBatches: Array<{
+    id: number;
+    cslt_env: string;
+    source_type: string;
+    source_label: string;
+    qt: number;
+    fetched_count: number;
+    inserted_count: number;
+    updated_count: number;
+    skipped_count: number;
+    created_by: string;
+    created_at: Date;
+  }>;
+  csltCases: Array<{
+    id: number;
+    cslt_env: string;
+    record_key: string;
+    so_benh_an: string | null;
+    qt: number;
+    ho_ten: string;
+    so_giay_to: string;
+    khoa_id: number | null;
+    ten_khoa: string;
+    ngay_den_date: string | null;
+    ngay_di_date: string | null;
+    case_fields_json: string;
+    data_sha256: string;
+    status: CsltCaseStatus;
+    previous_status: CsltCaseStatus | null;
+    manual_edited: boolean;
+    last_action: string | null;
+    last_extended_to: string | null;
+    last_message: string | null;
+    cslt_id: string | null;
+    batch_id: number | null;
+    first_sent_at: Date | null;
+    updated_by: string;
+    created_at: Date;
+    updated_at: Date;
+  }>;
+  csltSubmissions: Array<{
+    id: number;
+    case_id: number;
+    cslt_env: string;
+    action: string;
+    operation: string;
+    http_status: number | null;
+    api_code: string | null;
+    result_status: string;
+    cslt_id: string | null;
+    cslt_username: string | null;
+    actor_username: string;
+    extended_to: string | null;
+    response_message: string | null;
+    created_at: Date;
+  }>;
   sqlCallLog: Array<{
     sqlText: string;
     params: Record<string, unknown>;
@@ -104,7 +166,7 @@ export interface MssqlEmulatorState {
 }
 
 /**
- * Tạo `sql.ConnectionPool` giả lập động cơ T-SQL cho 4 bảng `dbo.gksk_*`
+ * Tạo `sql.ConnectionPool` giả lập động cơ T-SQL cho đủ 8 bảng `dbo.gksk_*`
  * để kiểm thử 100% đường chạy `runMigrations(pool)` và `MssqlRepositories(pool)`
  * ngay cả khi máy trạm kiểm thử chưa mở cổng TCP 1433.
  */
@@ -115,6 +177,9 @@ export function createStatefulMssqlPoolEmulator(): {
   let nextBatchId = 1;
   let nextCertId = 1;
   let nextSubId = 1;
+  let nextCsltBatchId = 1;
+  let nextCsltCaseId = 1;
+  let nextCsltSubId = 1;
 
   const state: MssqlEmulatorState = {
     tablesCreated: new Set<string>(),
@@ -123,6 +188,9 @@ export function createStatefulMssqlPoolEmulator(): {
     batches: [],
     certificates: [],
     submissions: [],
+    csltBatches: [],
+    csltCases: [],
+    csltSubmissions: [],
     sqlCallLog: [],
   };
 
@@ -207,6 +275,87 @@ export function createStatefulMssqlPoolEmulator(): {
     };
   }
 
+  function joinCsltBatchLabel(
+    csltCase: MssqlEmulatorState['csltCases'][number],
+  ) {
+    const batch = state.csltBatches.find((b) => b.id === csltCase.batch_id);
+    return {
+      ...csltCase,
+      batch_label: batch ? batch.source_label : null,
+    };
+  }
+
+  function matchCsltCaseWhere(
+    row: MssqlEmulatorState['csltCases'][number],
+    params: Record<string, unknown>,
+    checkTabAndStatus: boolean,
+  ): boolean {
+    if (row.cslt_env !== String(params.csltEnv ?? '')) {
+      return false;
+    }
+    const qt = params.qt as number | null | undefined;
+    if (qt !== null && qt !== undefined && row.qt !== Number(qt)) {
+      return false;
+    }
+    const khoaId = params.khoaId as number | null | undefined;
+    if (khoaId !== null && khoaId !== undefined && row.khoa_id !== Number(khoaId)) {
+      return false;
+    }
+    const batchId = params.batchId as number | null | undefined;
+    if (batchId !== null && batchId !== undefined && row.batch_id !== Number(batchId)) {
+      return false;
+    }
+    const fromDate = params.fromDate as string | null | undefined;
+    if (typeof fromDate === 'string' && fromDate.length > 0) {
+      if (!row.ngay_den_date || row.ngay_den_date < fromDate) {
+        return false;
+      }
+    }
+    const toDate = params.toDate as string | null | undefined;
+    if (typeof toDate === 'string' && toDate.length > 0) {
+      if (!row.ngay_den_date || row.ngay_den_date > toDate) {
+        return false;
+      }
+    }
+    const qPattern = params.qPattern as string | null | undefined;
+    if (typeof qPattern === 'string' && qPattern.length > 0) {
+      const inner = qPattern
+        .replace(/^%/, '')
+        .replace(/%$/, '')
+        .replace(/\\([%_\\[])/g, '$1')
+        .toLowerCase();
+      if (
+        !(row.so_benh_an ?? '').toLowerCase().includes(inner) &&
+        !row.record_key.toLowerCase().includes(inner) &&
+        !row.ho_ten.toLowerCase().includes(inner) &&
+        !row.so_giay_to.toLowerCase().includes(inner) &&
+        !row.ten_khoa.toLowerCase().includes(inner)
+      ) {
+        return false;
+      }
+    }
+    if (checkTabAndStatus) {
+      const tab = String(params.tab ?? 'all');
+      if (tab === 'unsent' && row.status !== 'unsent') return false;
+      if (tab === 'sent' && row.status !== 'sent') return false;
+      if (tab === 'attention' && row.status !== 'invalid' && row.status !== 'failed') {
+        return false;
+      }
+      if (tab === 'checked_out' && row.status !== 'checked_out') return false;
+      if (tab === 'extended' && row.status !== 'extended') return false;
+
+      const statusFilter = params.statusFilter as string | null | undefined;
+      if (
+        statusFilter !== null &&
+        statusFilter !== undefined &&
+        row.status !== statusFilter
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   const pool = {
     request() {
       const params: Record<string, unknown> = {};
@@ -218,17 +367,22 @@ export function createStatefulMssqlPoolEmulator(): {
         async query(sqlText: string) {
           state.sqlCallLog.push({ sqlText: sqlText.trim(), params: { ...params } });
 
-          // 1. Migration 001_init.sql & 002_users.sql
-          if (
-            sqlText.includes('CREATE TABLE dbo.gksk_schema_migrations') ||
-            sqlText.includes('CREATE TABLE dbo.gksk_users')
-          ) {
-            for (const tbl of GKSK_TABLE_NAMES) {
-              state.tablesCreated.add(tbl);
+          // 1. Migrations (001_init.sql, 002_users.sql, 003_cslt.sql)
+          if (sqlText.includes('CREATE TABLE dbo.gksk_')) {
+            for (const match of sqlText.matchAll(
+              /CREATE\s+TABLE\s+dbo\.([A-Za-z0-9_]+)/gi,
+            )) {
+              if (match[1]) {
+                state.tablesCreated.add(match[1]);
+              }
             }
-            state.indexesCreated.add('ix_gksk_cert_status');
-            state.indexesCreated.add('ix_gksk_cert_batch');
-            state.indexesCreated.add('ix_gksk_sub_cert');
+            for (const match of sqlText.matchAll(
+              /CREATE\s+INDEX\s+([A-Za-z0-9_]+)\s+ON/gi,
+            )) {
+              if (match[1]) {
+                state.indexesCreated.add(match[1]);
+              }
+            }
             return { recordset: [], rowsAffected: [0] };
           }
 
@@ -443,7 +597,10 @@ export function createStatefulMssqlPoolEmulator(): {
             return { recordset: rows, rowsAffected: [rows.length] };
           }
 
-          if (sqlText.includes('GROUP BY c.status')) {
+          if (
+            sqlText.includes('FROM dbo.gksk_certificates c') &&
+            sqlText.includes('GROUP BY c.status')
+          ) {
             const grouped = new Map<string, number>();
             for (const c of state.certificates) {
               if (!matchCertWhere(c, params, false)) continue;
@@ -455,7 +612,10 @@ export function createStatefulMssqlPoolEmulator(): {
             return { recordset, rowsAffected: [recordset.length] };
           }
 
-          if (sqlText.includes('SELECT COUNT(1) AS total')) {
+          if (
+            sqlText.includes('FROM dbo.gksk_certificates c') &&
+            sqlText.includes('SELECT COUNT(1) AS total')
+          ) {
             const matched = state.certificates.filter((c) =>
               matchCertWhere(c, params, true),
             );
@@ -465,7 +625,10 @@ export function createStatefulMssqlPoolEmulator(): {
             };
           }
 
-          if (sqlText.includes('OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY')) {
+          if (
+            sqlText.includes('FROM dbo.gksk_certificates c') &&
+            sqlText.includes('OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY')
+          ) {
             const offset = Number(params.offset ?? 0);
             const pageSize = Number(params.pageSize ?? 50);
             const matched = state.certificates
@@ -653,6 +816,471 @@ export function createStatefulMssqlPoolEmulator(): {
             return { recordset: rows, rowsAffected: [rows.length] };
           }
 
+          // 6. gksk_cslt_batches
+          if (sqlText.includes('INSERT INTO dbo.gksk_cslt_batches')) {
+            const row = {
+              id: nextCsltBatchId++,
+              cslt_env: String(params.csltEnv ?? 'demo'),
+              source_type: String(params.sourceType ?? 'his'),
+              source_label: String(params.sourceLabel ?? ''),
+              qt: Number(params.qt ?? 291),
+              fetched_count: Number(params.fetchedCount ?? 0),
+              inserted_count: Number(params.insertedCount ?? 0),
+              updated_count: Number(params.updatedCount ?? 0),
+              skipped_count: Number(params.skippedCount ?? 0),
+              created_by: String(params.createdBy ?? ''),
+              created_at:
+                params.createdAt instanceof Date ? params.createdAt : new Date(),
+            };
+            state.csltBatches.push(row);
+            return { recordset: [row], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_batches') &&
+            sqlText.includes('WHERE id = @id')
+          ) {
+            const found = state.csltBatches.find((b) => b.id === Number(params.id));
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_batches') &&
+            sqlText.includes('ORDER BY id DESC')
+          ) {
+            const csltEnv = params.csltEnv as string | null | undefined;
+            const qt = params.qt as number | null | undefined;
+            const rows = [...state.csltBatches]
+              .filter(
+                (b) =>
+                  (csltEnv === null || csltEnv === undefined || b.cslt_env === csltEnv) &&
+                  (qt === null || qt === undefined || b.qt === Number(qt)),
+              )
+              .sort((a, b) => b.id - a.id);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          // 7. gksk_cslt_cases
+          if (sqlText.includes('INSERT INTO dbo.gksk_cslt_cases')) {
+            const env = String(params.csltEnv ?? 'demo');
+            const key = String(params.recordKey ?? '');
+            if (
+              state.csltCases.some(
+                (c) => c.cslt_env === env && c.record_key === key,
+              )
+            ) {
+              throw new Error(
+                `Vi phạm ràng buộc ux_gksk_cslt_case_env_key (${env}, ${key})`,
+              );
+            }
+            const row = {
+              id: nextCsltCaseId++,
+              cslt_env: env,
+              record_key: key,
+              so_benh_an:
+                params.soBenhAn !== null && params.soBenhAn !== undefined
+                  ? String(params.soBenhAn)
+                  : null,
+              qt: Number(params.qt ?? 291),
+              ho_ten: String(params.hoTen ?? ''),
+              so_giay_to: String(params.soGiayTo ?? ''),
+              khoa_id:
+                params.khoaId !== null && params.khoaId !== undefined
+                  ? Number(params.khoaId)
+                  : null,
+              ten_khoa: String(params.tenKhoa ?? ''),
+              ngay_den_date:
+                params.ngayDenDate !== null && params.ngayDenDate !== undefined
+                  ? String(params.ngayDenDate)
+                  : null,
+              ngay_di_date:
+                params.ngayDiDate !== null && params.ngayDiDate !== undefined
+                  ? String(params.ngayDiDate)
+                  : null,
+              case_fields_json: String(params.caseFieldsJson ?? '{}'),
+              data_sha256: String(params.dataSha256 ?? ''),
+              status: String(params.status ?? 'unsent') as CsltCaseStatus,
+              previous_status:
+                params.previousStatus !== null && params.previousStatus !== undefined
+                  ? (String(params.previousStatus) as CsltCaseStatus)
+                  : null,
+              manual_edited: Boolean(params.manualEdited),
+              last_action:
+                params.lastAction !== null && params.lastAction !== undefined
+                  ? String(params.lastAction)
+                  : null,
+              last_extended_to:
+                params.lastExtendedTo !== null && params.lastExtendedTo !== undefined
+                  ? String(params.lastExtendedTo)
+                  : null,
+              last_message:
+                params.lastMessage !== null && params.lastMessage !== undefined
+                  ? String(params.lastMessage)
+                  : null,
+              cslt_id:
+                params.csltId !== null && params.csltId !== undefined
+                  ? String(params.csltId)
+                  : null,
+              batch_id:
+                params.batchId !== null && params.batchId !== undefined
+                  ? Number(params.batchId)
+                  : null,
+              first_sent_at:
+                params.firstSentAt instanceof Date ? params.firstSentAt : null,
+              updated_by: String(params.updatedBy ?? ''),
+              created_at:
+                params.createdAt instanceof Date ? params.createdAt : new Date(),
+              updated_at:
+                params.updatedAt instanceof Date ? params.updatedAt : new Date(),
+            };
+            state.csltCases.push(row);
+            return { recordset: [{ id: row.id }], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_cslt_cases') &&
+            sqlText.includes('SET previous_status = status')
+          ) {
+            const ids = JSON.parse(String(params.idsJson ?? '[]')) as number[];
+            const idSet = new Set(ids.map(Number));
+            const sendingStatus = String(params.sendingStatus ?? 'sending') as CsltCaseStatus;
+            let count = 0;
+            for (const row of state.csltCases) {
+              if (idSet.has(row.id) && row.status !== sendingStatus) {
+                row.previous_status = row.status;
+                row.status = sendingStatus;
+                row.updated_by = String(params.updatedBy ?? row.updated_by);
+                row.updated_at =
+                  params.updatedAt instanceof Date ? params.updatedAt : new Date();
+                count += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [count] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_cslt_cases') &&
+            sqlText.includes('SET status = previous_status')
+          ) {
+            const sendingStatus = String(params.sendingStatus ?? 'sending');
+            const sentStatus = String(params.sentStatus ?? 'sent');
+            const extendedStatus = String(params.extendedStatus ?? 'extended');
+            let count = 0;
+            for (const row of state.csltCases) {
+              if (
+                row.status === sendingStatus &&
+                (row.previous_status === sentStatus ||
+                  row.previous_status === extendedStatus)
+              ) {
+                row.status = row.previous_status;
+                row.previous_status = null;
+                row.last_message = String(params.tsGhMessage ?? '');
+                row.updated_at =
+                  params.updatedAt instanceof Date ? params.updatedAt : new Date();
+                count += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [count] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_cslt_cases') &&
+            sqlText.includes('SET status = @failedStatus')
+          ) {
+            const sendingStatus = String(params.sendingStatus ?? 'sending');
+            const failedStatus = String(params.failedStatus ?? 'failed') as CsltCaseStatus;
+            let count = 0;
+            for (const row of state.csltCases) {
+              if (row.status === sendingStatus) {
+                row.status = failedStatus;
+                row.previous_status = null;
+                row.last_message = String(params.declareMessage ?? '');
+                row.updated_at =
+                  params.updatedAt instanceof Date ? params.updatedAt : new Date();
+                count += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [count] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_cslt_cases') &&
+            sqlText.includes('WHERE id = @id')
+          ) {
+            const target = state.csltCases.find((c) => c.id === Number(params.id));
+            if (target) {
+              target.so_benh_an =
+                params.soBenhAn !== null && params.soBenhAn !== undefined
+                  ? String(params.soBenhAn)
+                  : null;
+              if (params.qt !== undefined) {
+                target.qt = Number(params.qt);
+              }
+              target.ho_ten = String(params.hoTen ?? target.ho_ten);
+              target.so_giay_to = String(params.soGiayTo ?? target.so_giay_to);
+              target.khoa_id =
+                params.khoaId !== null && params.khoaId !== undefined
+                  ? Number(params.khoaId)
+                  : null;
+              target.ten_khoa = String(params.tenKhoa ?? target.ten_khoa);
+              target.ngay_den_date =
+                params.ngayDenDate !== null && params.ngayDenDate !== undefined
+                  ? String(params.ngayDenDate)
+                  : null;
+              target.ngay_di_date =
+                params.ngayDiDate !== null && params.ngayDiDate !== undefined
+                  ? String(params.ngayDiDate)
+                  : null;
+              target.case_fields_json = String(
+                params.caseFieldsJson ?? target.case_fields_json,
+              );
+              target.data_sha256 = String(params.dataSha256 ?? target.data_sha256);
+              target.status = String(params.status ?? target.status) as CsltCaseStatus;
+              target.previous_status =
+                params.previousStatus !== null && params.previousStatus !== undefined
+                  ? (String(params.previousStatus) as CsltCaseStatus)
+                  : null;
+              target.manual_edited = Boolean(params.manualEdited);
+              target.last_action =
+                params.lastAction !== null && params.lastAction !== undefined
+                  ? String(params.lastAction)
+                  : null;
+              target.last_extended_to =
+                params.lastExtendedTo !== null && params.lastExtendedTo !== undefined
+                  ? String(params.lastExtendedTo)
+                  : null;
+              target.last_message =
+                params.lastMessage !== null && params.lastMessage !== undefined
+                  ? String(params.lastMessage)
+                  : null;
+              target.cslt_id =
+                params.csltId !== null && params.csltId !== undefined
+                  ? String(params.csltId)
+                  : null;
+              target.batch_id =
+                params.batchId !== null && params.batchId !== undefined
+                  ? Number(params.batchId)
+                  : null;
+              target.first_sent_at =
+                params.firstSentAt instanceof Date ? params.firstSentAt : null;
+              target.updated_by = String(params.updatedBy ?? target.updated_by);
+              target.updated_at =
+                params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            }
+            return { recordset: [], rowsAffected: [target ? 1 : 0] };
+          }
+
+          if (sqlText.includes('DELETE FROM dbo.gksk_cslt_cases')) {
+            const id = Number(params.id);
+            const idx = state.csltCases.findIndex((c) => c.id === id);
+            if (idx === -1) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            state.csltCases.splice(idx, 1);
+            for (let i = state.csltSubmissions.length - 1; i >= 0; i -= 1) {
+              if (state.csltSubmissions[i]?.case_id === id) {
+                state.csltSubmissions.splice(i, 1);
+              }
+            }
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('WHERE c.id = @id')
+          ) {
+            const found = state.csltCases.find((c) => c.id === Number(params.id));
+            return {
+              recordset: found ? [joinCsltBatchLabel(found)] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('AND c.record_key = @recordKey')
+          ) {
+            const found = state.csltCases.find(
+              (c) =>
+                c.cslt_env === String(params.csltEnv ?? '') &&
+                c.record_key === String(params.recordKey ?? ''),
+            );
+            return {
+              recordset: found ? [joinCsltBatchLabel(found)] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('OPENJSON(@idsJson)')
+          ) {
+            const ids = JSON.parse(String(params.idsJson ?? '[]')) as number[];
+            const idSet = new Set(ids.map(Number));
+            const rows = state.csltCases
+              .filter((c) => idSet.has(c.id))
+              .sort((a, b) => a.id - b.id)
+              .map(joinCsltBatchLabel);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('OPENJSON(@recordKeysJson)')
+          ) {
+            const keys = JSON.parse(String(params.recordKeysJson ?? '[]')) as string[];
+            const keySet = new Set(keys);
+            const rows = state.csltCases
+              .filter(
+                (c) =>
+                  c.cslt_env === String(params.csltEnv ?? '') &&
+                  keySet.has(c.record_key),
+              )
+              .sort((a, b) => a.id - b.id)
+              .map(joinCsltBatchLabel);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('UPPER(c.so_giay_to) = @soGiayToUpper')
+          ) {
+            const rows = state.csltCases
+              .filter(
+                (c) =>
+                  c.cslt_env === String(params.csltEnv ?? '') &&
+                  c.qt === Number(params.qt) &&
+                  c.so_giay_to.trim().toUpperCase() ===
+                    String(params.soGiayToUpper ?? '') &&
+                  c.ngay_den_date === String(params.ngayDenDate ?? ''),
+              )
+              .sort((a, b) => a.id - b.id)
+              .map(joinCsltBatchLabel);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('GROUP BY c.status')
+          ) {
+            const grouped = new Map<string, number>();
+            for (const c of state.csltCases) {
+              if (!matchCsltCaseWhere(c, params, false)) continue;
+              grouped.set(c.status, (grouped.get(c.status) ?? 0) + 1);
+            }
+            const recordset = Array.from(grouped.entries()).map(
+              ([status, cnt]) => ({ status, cnt }),
+            );
+            return { recordset, rowsAffected: [recordset.length] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('SELECT COUNT(1) AS total')
+          ) {
+            const matched = state.csltCases.filter((c) =>
+              matchCsltCaseWhere(c, params, true),
+            );
+            return {
+              recordset: [{ total: matched.length }],
+              rowsAffected: [1],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_cases c') &&
+            sqlText.includes('OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY')
+          ) {
+            const offset = Number(params.offset ?? 0);
+            const pageSize = Number(params.pageSize ?? 50);
+            const matched = state.csltCases
+              .filter((c) => matchCsltCaseWhere(c, params, true))
+              .sort((a, b) => b.id - a.id)
+              .slice(offset, offset + pageSize)
+              .map(joinCsltBatchLabel);
+            return { recordset: matched, rowsAffected: [matched.length] };
+          }
+
+          // 8. gksk_cslt_submissions
+          if (sqlText.includes('INSERT INTO dbo.gksk_cslt_submissions')) {
+            const row = {
+              id: nextCsltSubId++,
+              case_id: Number(params.caseId),
+              cslt_env: String(params.csltEnv ?? 'demo'),
+              action: String(params.action ?? 'declare'),
+              operation: String(params.operation ?? 'vn-stay'),
+              http_status:
+                params.httpStatus !== null && params.httpStatus !== undefined
+                  ? Number(params.httpStatus)
+                  : null,
+              api_code:
+                params.apiCode !== null && params.apiCode !== undefined
+                  ? String(params.apiCode)
+                  : null,
+              result_status: String(params.resultStatus ?? 'sent'),
+              cslt_id:
+                params.csltId !== null && params.csltId !== undefined
+                  ? String(params.csltId)
+                  : null,
+              cslt_username:
+                params.csltUsername !== null && params.csltUsername !== undefined
+                  ? String(params.csltUsername)
+                  : null,
+              actor_username: String(params.actorUsername ?? ''),
+              extended_to:
+                params.extendedTo !== null && params.extendedTo !== undefined
+                  ? String(params.extendedTo)
+                  : null,
+              response_message:
+                params.responseMessage !== null && params.responseMessage !== undefined
+                  ? String(params.responseMessage)
+                  : null,
+              created_at:
+                params.createdAt instanceof Date ? params.createdAt : new Date(),
+            };
+            state.csltSubmissions.push(row);
+            return { recordset: [row], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_submissions') &&
+            sqlText.includes('WHERE id = @id')
+          ) {
+            const found = state.csltSubmissions.find(
+              (s) => s.id === Number(params.id),
+            );
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_submissions s') &&
+            sqlText.includes('OPENJSON(@idsJson)')
+          ) {
+            const ids = JSON.parse(String(params.idsJson ?? '[]')) as number[];
+            const idSet = new Set(ids.map(Number));
+            const rows = [...state.csltSubmissions]
+              .filter((s) => idSet.has(s.case_id))
+              .sort((a, b) => b.id - a.id);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_cslt_submissions') &&
+            sqlText.includes('WHERE case_id = @caseId')
+          ) {
+            const caseId = Number(params.caseId);
+            const rows = [...state.csltSubmissions]
+              .filter((s) => s.case_id === caseId)
+              .sort((a, b) => b.id - a.id);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
           return { recordset: [], rowsAffected: [0] };
         },
       };
@@ -683,13 +1311,14 @@ export async function runMssqlIntegrationSuite(
 }> {
   let testsPassed = 0;
 
-  // Test 1: runMigrations tạo 4 bảng gksk_* an toàn
+  // Test 1: runMigrations tạo đủ 8 bảng gksk_* an toàn (001_init, 002_users, 003_cslt)
   const applied = await runMigrations(pool);
   assert(
-    applied.includes('001_init'),
-    'runMigrations phải thực thi 001_init.sql',
+    applied.includes('001_init') &&
+      applied.includes('002_users') &&
+      applied.includes('003_cslt'),
+    'runMigrations phải thực thi đầy đủ 001_init, 002_users và 003_cslt',
   );
-  testsPassed += 1;
 
   const repo = createRepositories(pool);
   assert(
@@ -818,6 +1447,144 @@ export async function runMssqlIntegrationSuite(
   );
   testsPassed += 1;
 
+  // Test 8: Kiểm thử 3 bảng CSLT (gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions)
+  const csltBatch = await repo.csltBatches.create({
+    csltEnv: 'demo',
+    sourceType: 'his',
+    sourceLabel: `TEST_HIS_${uniqueSuffix}`,
+    qt: 291,
+    fetchedCount: 2,
+    insertedCount: 2,
+    updatedCount: 0,
+    skippedCount: 0,
+    createdBy: 'admin',
+  });
+  assert(csltBatch.id >= 1, 'Tạo đợt kéo HIS vào gksk_cslt_batches thành công');
+
+  const csltKey1 = `TESTBA_SQL_${uniqueSuffix}_1`;
+  const csltKey2 = `TESTBA_SQL_${uniqueSuffix}_2`;
+  const csltFields1 = normalizeHisRowToCsltCase(
+    {
+      SoBenhAn: csltKey1,
+      TenBenhNhan: 'TEST NGUYEN VAN CSLT 1',
+      NamSinh: '1990-05-10',
+      GioiTinh: '0',
+      QuocTich: 'VN',
+      LoaiGT: 'CCCD',
+      SoGiayTo: '075090000111',
+      TuNgay: '2026-12-25 08:00:00',
+      DenNgay: '2026-12-27 16:00:00',
+      Khoa: 'Khoa Nội tổng hợp',
+    },
+    291,
+  );
+  const csltFields2 = normalizeHisRowToCsltCase(
+    {
+      SoBenhAn: csltKey2,
+      TenBenhNhan: 'TEST TRAN THI CSLT 2',
+      NamSinh: '1992-07-15',
+      GioiTinh: '1',
+      QuocTich: 'VN',
+      LoaiGT: 'CCCD',
+      SoGiayTo: '075192000222',
+      TuNgay: '2026-12-25 09:00:00',
+      DenNgay: '2026-12-28 16:00:00',
+      Khoa: 'Khoa Ngoại tổng hợp',
+    },
+    291,
+  );
+
+  const csltCase1 = await repo.csltCases.upsertByEnvAndKey({
+    csltEnv: 'demo',
+    recordKey: csltKey1,
+    soBenhAn: csltKey1,
+    qt: 291,
+    hoTen: csltFields1.hoTen,
+    soGiayTo: csltFields1.soGiayTo,
+    khoaId: 22,
+    tenKhoa: csltFields1.soPhong,
+    ngayDenDate: '2026-12-25',
+    ngayDiDate: '2026-12-27',
+    caseFields: csltFields1,
+    dataSha256: sha('CSLT_SQL_1'),
+    status: 'sent',
+    manualEdited: true,
+    batchId: csltBatch.id,
+    updatedBy: 'admin',
+  });
+  const csltCase2 = await repo.csltCases.upsertByEnvAndKey({
+    csltEnv: 'demo',
+    recordKey: csltKey2,
+    soBenhAn: csltKey2,
+    qt: 291,
+    hoTen: csltFields2.hoTen,
+    soGiayTo: csltFields2.soGiayTo,
+    khoaId: 20,
+    tenKhoa: csltFields2.soPhong,
+    ngayDenDate: '2026-12-25',
+    ngayDiDate: '2026-12-28',
+    caseFields: csltFields2,
+    dataSha256: sha('CSLT_SQL_2'),
+    status: 'unsent',
+    batchId: csltBatch.id,
+    updatedBy: 'admin',
+  });
+  assert(
+    csltCase1.created && csltCase2.created && csltCase1.row.manualEdited,
+    'Upsert 2 bản ghi CSLT vào gksk_cslt_cases thành công và giữ manual_edited',
+  );
+  testsPassed += 1;
+
+  // Test 9: markSending + recoverCsltOnStartup() cả 2 nhánh previous_status
+  const markedSending = await repo.csltCases.markSending(
+    [csltCase1.row.id, csltCase2.row.id],
+    'admin',
+  );
+  assert(markedSending === 2, 'markSending chuyển 2 hồ sơ sang sending');
+
+  const recoveredCslt = await repo.csltCases.recoverCsltOnStartup();
+  assert(
+    recoveredCslt.restoredPreviousCount >= 1 && recoveredCslt.markedFailedCount >= 1,
+    'recoverCsltOnStartup phải xử lý đúng cả 2 nhánh previous_status',
+  );
+  const c1AfterRecover = await repo.csltCases.findById(csltCase1.row.id);
+  const c2AfterRecover = await repo.csltCases.findById(csltCase2.row.id);
+  assert(
+    c1AfterRecover?.status === 'sent' &&
+      c1AfterRecover.lastMessage === CSLT_RECOVER_TS_GH_MESSAGE,
+    'Bản ghi previous_status=sent phải khôi phục về sent kèm cảnh báo TS/GH',
+  );
+  assert(
+    c2AfterRecover?.status === 'failed' &&
+      c2AfterRecover.lastMessage === CSLT_RECOVER_DECLARE_MESSAGE,
+    'Bản ghi previous_status=unsent phải chuyển sang failed kèm cảnh báo chống trùng',
+  );
+  testsPassed += 1;
+
+  // Test 10: gksk_cslt_submissions & ON DELETE CASCADE khi dọn sạch dữ liệu kiểm thử CSLT
+  const csltSub = await repo.csltSubmissions.create({
+    caseId: csltCase1.row.id,
+    csltEnv: 'demo',
+    action: 'declare',
+    operation: 'vn-stay',
+    httpStatus: 200,
+    apiCode: '200',
+    resultStatus: 'sent',
+    actorUsername: 'admin',
+    responseMessage: 'OK',
+  });
+  assert(csltSub.id >= 1, 'Tạo bản ghi gksk_cslt_submissions thành công');
+
+  const delCslt1 = await repo.csltCases.deleteById(csltCase1.row.id);
+  const delCslt2 = await repo.csltCases.deleteById(csltCase2.row.id);
+  assert(delCslt1 && delCslt2, 'Xóa dữ liệu kiểm thử CSLT tạm thời thành công');
+  const csltSubAfterDel = await repo.csltSubmissions.findById(csltSub.id);
+  assert(
+    csltSubAfterDel === null,
+    'ON DELETE CASCADE tự động xóa bản ghi gksk_cslt_submissions khi xóa HSBA',
+  );
+  testsPassed += 1;
+
   return {
     mode: modeLabel,
     appliedMigrations: applied,
@@ -874,7 +1641,9 @@ function resolveLiveMssqlConfigFromEnv(): AppConfig['db'] | null {
 async function main(): Promise<void> {
   const migrationsDir = resolveDefaultMigrationsDir();
   const initSqlPath = path.join(migrationsDir, '001_init.sql');
+  const csltSqlPath = path.join(migrationsDir, '003_cslt.sql');
   assert(fs.existsSync(initSqlPath), 'Phải tồn tại file 001_init.sql');
+  assert(fs.existsSync(csltSqlPath), 'Phải tồn tại file 003_cslt.sql');
   assert(FIELD_ORDER.length === 25, 'Đủ 25 trường chuẩn BHXH');
 
   const liveDbConfig = resolveLiveMssqlConfigFromEnv();
@@ -890,7 +1659,7 @@ async function main(): Promise<void> {
         `LIVE_MSSQL (${safePoolCfg.server}:${safePoolCfg.port ?? 1433}/${safePoolCfg.database})`,
       );
       process.stdout.write(
-        `[test:mssql] PASS 100% trên MSSQL thật: ${summary.testsPassed}/7 nhóm kiểm thử, 4 bảng [${summary.tablesVerified.join(', ')}] hoạt động an toàn.\n`,
+        `[test:mssql] PASS 100% trên MSSQL thật: ${summary.testsPassed}/10 nhóm kiểm thử, ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}] hoạt động an toàn.\n`,
       );
     } finally {
       await pool.close();
@@ -899,23 +1668,23 @@ async function main(): Promise<void> {
   }
 
   process.stdout.write(
-    '[test:mssql] Chưa phát hiện biến môi trường TEST_MSSQL_* hoặc file .env kết nối MSSQL thật -> Chạy kiểm chứng toàn trình MssqlRepositories + 001_init.sql trên Stateful T-SQL Pool Emulator...\n',
+    '[test:mssql] Chưa phát hiện biến môi trường TEST_MSSQL_* hoặc file .env kết nối MSSQL thật -> Chạy kiểm chứng toàn trình MssqlRepositories + migrations/*.sql trên Stateful T-SQL Pool Emulator...\n',
   );
   const { pool, state } = createStatefulMssqlPoolEmulator();
   const summary = await runMssqlIntegrationSuite(
     pool,
-    'STATEFUL_TSQL_POOL_EMULATOR (001_init.sql + MssqlRepositories)',
+    'STATEFUL_TSQL_POOL_EMULATOR (001_init + 002_users + 003_cslt + MssqlRepositories)',
   );
   assert(
-    state.tablesCreated.size === 5,
-    'Phải tạo đủ 5 bảng tiền tố gksk_*',
+    state.tablesCreated.size === GKSK_TABLE_NAMES.length,
+    `Phải tạo đủ ${GKSK_TABLE_NAMES.length} bảng tiền tố gksk_* (thực tế: ${state.tablesCreated.size})`,
   );
   assert(
-    state.indexesCreated.size === 3,
-    'Phải tạo đủ 3 chỉ mục tiền tố ix_gksk_*',
+    state.indexesCreated.size === 7,
+    `Phải tạo đủ 7 chỉ mục tiền tố ix_gksk_* (thực tế: ${state.indexesCreated.size})`,
   );
   process.stdout.write(
-    `[test:mssql] PASS 100%: ${summary.testsPassed}/7 nhóm kiểm thử MssqlRepositories (${state.sqlCallLog.length} câu lệnh T-SQL tham số hóa đã thực thi trên 5 bảng [${summary.tablesVerified.join(', ')}]).\n`,
+    `[test:mssql] PASS 100%: ${summary.testsPassed}/10 nhóm kiểm thử MssqlRepositories (${state.sqlCallLog.length} câu lệnh T-SQL tham số hóa đã thực thi trên ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}]).\n`,
   );
 }
 

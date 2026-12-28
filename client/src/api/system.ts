@@ -1,3 +1,4 @@
+import type { CsltEnv } from '@gksk/shared';
 import { apiRequest } from './http';
 
 export interface GkskConfigSummary {
@@ -89,4 +90,67 @@ export function checkSystemConnection(): Promise<SystemConnectionCheckResult> {
       method: 'POST',
     },
   );
+}
+
+// =============================================================================
+// Cấu hình nóng Nguồn HIS & Cổng CSLT Bộ Công An (chỉ 3 admin: admin, thangnh, kienvd)
+// =============================================================================
+
+export interface CsltServerConfigSummary {
+  hisApiServerUrl: string;
+  hisTimeoutMs: number;
+  hasHisApiKey: boolean;
+  hisConfigured: boolean;
+  csltEnv: CsltEnv;
+  csltBaseUrl: string;
+  csltBaseUrlHost: string;
+  hasBasicAuthToken: boolean;
+  hasBasicAuthRefresh: boolean;
+  csltConfigured: boolean;
+  csltTimeoutMs: number;
+  csltBatchSize: number;
+  activeCsltSessionCount: number;
+}
+
+export interface UpdateCsltConfigPayload {
+  action?: 'update' | 'reload_env';
+  hisApiServerUrl?: string;
+  hisTimeoutMs?: number;
+  hisApiKey?: string;
+  clearHisApiKey?: boolean;
+  csltEnv?: CsltEnv;
+  csltBaseUrl?: string;
+  basicAuthToken?: string;
+  basicAuthRefresh?: string;
+  csltTimeoutMs?: number;
+  csltBatchSize?: number;
+  persistToEnv?: boolean;
+}
+
+export interface UpdateCsltConfigResponse {
+  ok: boolean;
+  reloadedFromEnv: boolean;
+  envPersisted: boolean;
+  sessionsRevokedCount: number;
+  catalogCacheCleared: boolean;
+  config: CsltServerConfigSummary;
+  message: string;
+}
+
+export function fetchCsltConfig(): Promise<{ config: CsltServerConfigSummary }> {
+  return apiRequest<{ config: CsltServerConfigSummary }>(
+    '/api/system/cslt-config',
+    {
+      method: 'GET',
+    },
+  );
+}
+
+export function updateCsltConfig(
+  payload: UpdateCsltConfigPayload,
+): Promise<UpdateCsltConfigResponse> {
+  return apiRequest<UpdateCsltConfigResponse>('/api/system/cslt-config', {
+    method: 'PUT',
+    body: payload,
+  });
 }

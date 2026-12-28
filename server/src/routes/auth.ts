@@ -9,6 +9,10 @@ import {
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { AppEnv, PublicConfig } from '../config.js';
+import {
+  buildCsltOwnerKey,
+  type CsltSessionStore,
+} from '../cslt/csltSessionStore.js';
 import type { UsersRepository } from '../db/types.js';
 import { logger as defaultLogger } from '../logger.js';
 import { sendErrorResponse } from '../middleware/errorHandler.js';
@@ -62,6 +66,7 @@ export interface AuthRouterDeps {
   loginPasswordHash: string;
   usersRepo?: UsersRepository;
   sessionStore: SessionStore;
+  csltSessionStore?: CsltSessionStore;
   rateLimiter: LoginRateLimiter;
   csrfMiddleware: RequestHandler;
   logger?: Logger;
@@ -82,6 +87,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     loginPasswordHash,
     usersRepo,
     sessionStore,
+    csltSessionStore,
     rateLimiter,
     csrfMiddleware,
   } = deps;
@@ -203,27 +209,44 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     },
   );
 
-  router.post('/auth/logout', csrfMiddleware, (req: Request, res: Response) => {
-    const existingToken = sessionStore.extractSignedTokenFromRequest(req);
-    if (existingToken) {
-      sessionStore.revokeSignedToken(existingToken);
-    }
+  router.post(
+    '/auth/logout',
+    csrfMiddleware,
+    async (req: Request, res: Response) => {
+      // BẮT BUỘC đọc session TRƯỚC khi revokeSignedToken để còn lấy được username thu hồi phiên CSLT
+      const existingSession = sessionStore.getSessionFromRequest(req);
+      const existingToken = sessionStore.extractSignedTokenFromRequest(req);
+      if (existingToken) {
+        sessionStore.revokeSignedToken(existingToken);
+      }
 
-    res.clearCookie(
-      SESSION_COOKIE_NAME,
-      sessionStore.buildClearCookieOptions(req, appEnv),
-    );
+      if (existingSession && csltSessionStore) {
+        try {
+          await csltSessionStore.revokeByOwner(
+            buildCsltOwnerKey(existingSession.username),
+            'app_logout',
+          );
+        } catch {
+          // Best-effort: lỗi thu hồi phiên CSLT không làm gián đoạn đăng xuất ứng dụng
+        }
+      }
 
-    log.info(
-      {
-        event: 'auth_logout',
-        ip: extractClientIp(req),
-      },
-      'Đăng xuất ứng dụng',
-    );
+      res.clearCookie(
+        SESSION_COOKIE_NAME,
+        sessionStore.buildClearCookieOptions(req, appEnv),
+      );
 
-    res.status(200).json({ ok: true });
-  });
+      log.info(
+        {
+          event: 'auth_logout',
+          ip: extractClientIp(req),
+        },
+        'Đăng xuất ứng dụng',
+      );
+
+      res.status(200).json({ ok: true });
+    },
+  );
 
   router.get('/auth/me', (req: Request, res: Response) => {
     const session = sessionStore.getSessionFromRequest(req);

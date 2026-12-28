@@ -1,0 +1,30 @@
+========================================================================
+BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP — BƯỚC CSLT-S2
+CSDL MSSQL (003_cslt.sql, 8 bảng gksk_*) & Đồng bộ Repository (InMemory / Mssql)
+Thời gian chạy: 2026-12-26T13:30:46.813Z
+========================================================================
+
+[1/3] QUÉT TĨNH AN TOÀN SQL & KHỞI ĐỘNG SERVER: PASS
+  - Migration files (3): 001_init.sql, 002_users.sql, 003_cslt.sql
+  - Bảng gksk_* (8/8): gksk_schema_migrations, gksk_import_batches, gksk_certificates, gksk_submissions, gksk_users, gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions
+  - Chỉ mục CSLT (4/4): ix_gksk_cslt_case_env_qt_status, ix_gksk_cslt_case_env_ngayden, ix_gksk_cslt_case_env_soba, ix_gksk_cslt_sub_case
+  - Từ khóa cấm DROP / TRUNCATE: 0
+  - Khối .query(`...`) đã kiểm toán: 53 (0 nội suy ${...}, 100% dùng .input(), 323 lượt @param)
+  - Lệnh DELETE kiểm toán: 2 (100% có WHERE id = @id)
+  - server/src/index.ts: gọi repos.csltCases.recoverCsltOnStartup() + log "8 bảng gksk_*"
+
+[2/3] CONTRACT TEST TRÊN InMemoryRepositories: PASS
+  - Tách biệt môi trường demo/production & UNIQUE (cslt_env, record_key): PASS
+  - Bảo toàn manual_edited khi upsert lại: PASS
+  - Lọc 6 tab & counts: {"all":5,"unsent":1,"sent":1,"attention":1,"checked_out":1,"extended":1,"invalid":1,"failed":0,"sending":0}
+  - Tìm kiếm q an toàn (escapeSqlLikePattern("100%_a'b") = "100\%\_a'b"): PASS
+  - recoverCsltOnStartup(): restoredPreviousCount=2 (sent/extended), markedFailedCount=1 (unsent->failed)
+  - gksk_cslt_submissions & ON DELETE CASCADE: PASS
+
+[3/3] ĐỒNG BỘ MssqlRepositories (STATEFUL T-SQL POOL EMULATOR — KHÔNG CHẠM MSSQL THẬT): PASS
+  - Migrations đã chạy: [001_init, 002_users, 003_cslt]
+  - Tổng số bảng xác minh: 8/8 (gksk_schema_migrations, gksk_import_batches, gksk_certificates, gksk_submissions, gksk_users, gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions)
+  - Tổng số chỉ mục xác minh: 7/7 (ix_gksk_cert_status, ix_gksk_cert_batch, ix_gksk_sub_cert, ix_gksk_cslt_case_env_qt_status, ix_gksk_cslt_case_env_ngayden, ix_gksk_cslt_case_env_soba, ix_gksk_cslt_sub_case)
+  - Nhóm kiểm thử tích hợp MssqlRepositories: 10/10 PASS (46 câu T-SQL tham số hóa)
+
+KẾT LUẬN: CSLT-S2 ĐẠT 100% CỔNG KIỂM CHỨNG.

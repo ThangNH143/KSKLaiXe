@@ -135,13 +135,14 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
     expect(screen.getByTestId('current-username')).toHaveTextContent('admin');
     expect(screen.queryByTestId('prod-env-banner')).not.toBeInTheDocument();
 
-    // Kiểm tra thanh điều hướng chỉ có đúng 2 mục: Danh sách & Đối soát (/) và Import Excel (/import)
+    // Kiểm tra thanh điều hướng có đúng 3 mục: Danh sách & Đối soát (/), Import Excel (/import), Lưu trú (CSLT) (/cslt) — không có Nhập liệu
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     const navLinks = Array.from(nav.querySelectorAll('a'));
-    expect(navLinks).toHaveLength(2);
+    expect(navLinks).toHaveLength(3);
     expect(navLinks[0]).toHaveTextContent('Danh sách & Đối soát');
     expect(navLinks[0]).toHaveAttribute('aria-current', 'page');
     expect(navLinks[1]).toHaveTextContent('Import Excel');
+    expect(navLinks[2]).toHaveTextContent('Lưu trú (CSLT)');
     expect(nav.textContent).not.toMatch(/Nhập liệu/i);
 
     // Chuyển sang trang Import Excel
@@ -304,6 +305,57 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
           200,
         );
       }
+      if (url === '/api/system/cslt-config' && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(
+          {
+            config: {
+              hisApiServerUrl: 'http://127.0.0.1:4010',
+              hisTimeoutMs: 60000,
+              hasHisApiKey: true,
+              hisConfigured: true,
+              csltEnv: 'demo',
+              csltBaseUrl: 'http://127.0.0.1:4010',
+              csltBaseUrlHost: '127.0.0.1:4010',
+              hasBasicAuthToken: true,
+              hasBasicAuthRefresh: true,
+              csltConfigured: true,
+              csltTimeoutMs: 30000,
+              csltBatchSize: 50,
+              activeCsltSessionCount: 1,
+            },
+          },
+          200,
+        );
+      }
+      if (url === '/api/system/cslt-config' && init?.method === 'PUT') {
+        return jsonResponse(
+          {
+            ok: true,
+            reloadedFromEnv: false,
+            envPersisted: true,
+            sessionsRevokedCount: 1,
+            catalogCacheCleared: true,
+            config: {
+              hisApiServerUrl: 'http://127.0.0.1:4010',
+              hisTimeoutMs: 60000,
+              hasHisApiKey: true,
+              hisConfigured: true,
+              csltEnv: 'demo',
+              csltBaseUrl: 'http://127.0.0.1:4010',
+              csltBaseUrlHost: '127.0.0.1:4010',
+              hasBasicAuthToken: true,
+              hasBasicAuthRefresh: true,
+              csltConfigured: true,
+              csltTimeoutMs: 30000,
+              csltBatchSize: 25,
+              activeCsltSessionCount: 0,
+            },
+            message:
+              'Đã cập nhật nóng cấu hình HIS/CSLT (CSLT_ENV=demo, batchSize=25), thu hồi 1 phiên CSLT.',
+          },
+          200,
+        );
+      }
       if (url === '/api/system/check-connection') {
         return jsonResponse(
           {
@@ -438,6 +490,16 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
       'GET /api/platform/gksk-lai-xe/status',
     );
 
+    // Khung cấu hình nóng HIS & Cổng CSLT hiện cho admin và cập nhật thành công
+    expect(screen.getByTestId('cslt-config-form')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('cslt-cfg-batch-size-input'), {
+      target: { value: '25' },
+    });
+    fireEvent.click(screen.getByTestId('save-cslt-config-btn'));
+    expect(
+      await screen.findByTestId('cslt-config-notice'),
+    ).toHaveTextContent('Đã cập nhật nóng cấu hình HIS/CSLT');
+
     // Tab 2: Quản trị người dùng -> thêm user thangnh
     fireEvent.click(screen.getByTestId('sys-tab-users'));
     await screen.findByTestId('users-table');
@@ -534,10 +596,11 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
     fireEvent.click(openBtn);
     expect(screen.getByTestId('system-admin-modal')).toBeInTheDocument();
 
-    // Ẩn hoàn toàn 2 tab Kiểm tra kết nối SYT & DB (kèm Cấu hình nóng CSYT) và Quản trị người dùng
+    // Ẩn hoàn toàn 2 tab Kiểm tra kết nối SYT & DB (kèm Cấu hình nóng CSYT + HIS/CSLT) và Quản trị người dùng
     expect(screen.queryByTestId('sys-tab-connection')).not.toBeInTheDocument();
     expect(screen.queryByTestId('sys-tab-users')).not.toBeInTheDocument();
     expect(screen.queryByTestId('csyt-config-form')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cslt-config-form')).not.toBeInTheDocument();
 
     // Chỉ hiển thị duy nhất tab & form Đổi mật khẩu cá nhân
     expect(screen.getByTestId('sys-tab-password')).toBeInTheDocument();

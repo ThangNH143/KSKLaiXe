@@ -1,0 +1,45 @@
+========================================================================
+BIÊN BẢN KIỂM CHỨNG BƯỚC CSLT-S4 — EXCEL TEMPLATES & csltSyncService
+Thời gian chạy (UTC): 2026-12-28T00:01:14.553Z
+Nguồn dữ liệu: 100% dữ liệu giả TESTBA*/TEST* (docs/reference/his_soluutru_sample.json)
+========================================================================
+
+[1/6] resolveCsltTemplatesDir() & sanitizeXlsxDataValidations() (Q25)
+- templatesDir: G:\KSKLaiXe\server\assets\cslt-templates
+- tblt_vn_import.xlsx: orig=160854B, sanitized=160691B
+- sanitizeMs=4.0ms, exceljsLoadMs=180.2ms, total=184.3ms (< 2000ms: PASS)
+- DataValidation keys sau thu gọn 1048576->2000: 15983 (thay vì 8.388.608 mục)
+
+[2/6] Đối chiếu 100% GSO2_TO_MATT (63 tỉnh cũ -> 34 maTT) với sheet TINH_THANH
+- GSO2_TO_MATT: 63 mã tỉnh cũ -> 34 maTT đích
+- Sheet TINH_THANH: 34 tỉnh/TP — KHỚP 34/34 (100% mã & tên)
+- Sheet PHUONG_XA: 3323 phường/xã/đặc khu
+- Sheet DANH_MUC: 9 loại GT, 3 nơi cư trú, 20 lý do cư trú, 205 quốc tịch
+
+[3/6] Sinh 3 file Excel mẫu thực tế tại docs/evidence/CSLT-S4/
+- Đã xuất docs\evidence\CSLT-S4\tblt_vn_import_sample.xlsx (133251B, 359.3ms)
+- Đã xuất docs\evidence\CSLT-S4\tblt_nn_import_sample.xlsx (32222B, 86.4ms)
+- Đã xuất docs\evidence\CSLT-S4\CSLT_doi_soat_sample.xlsx (8401B)
+
+[4/6] Kiểm chứng cấu trúc sheet, cô lập SoBenhAn/PortalStatus & Round-trip Import
+- VN sample: 4 sheets (DS_KHACH_VIET_NAM_LUU_TRU, TINH_THANH, PHUONG_XA, DANH_MUC), 19 cols, definedNames=40, row4="1".."19", data from row 5, 0 SoBenhAn/PortalStatus: PASS
+- NNN sample: 2 sheets (Lookup, KBTT), 12 cols, row3="1".."12", data from row 4 (không nhảy dòng 654), 0 SoBenhAn/PortalStatus: PASS
+- Round-trip BCA VN: 3 dòng (skippedSampleRows=[4]): PASS
+- Round-trip BCA NNN: 2 dòng (skippedSampleRows=[3]): PASS
+- Round-trip Đối soát VN: 3 dòng, SO_BENH_AN="TESTBA260001", ngayDen="2026-12-25 08:15:00", ngayDi="2026-12-28 16:00:00", ignoredCols=["MOI_TRUONG_CONG","TRANG_THAI_CONG","HANH_DONG_CUOI","GIA_HAN_DEN","THOI_GIAN_CAP_NHAT","NGUOI_THAO_TAC","CHI_TIET_LOI_PHAN_HOI"]: PASS
+
+[5/6] Kiểm chứng csltSyncService: 4 chế độ đối chiếu, Non-empty Merge (Q18), Bulk (Q17), Khóa 409 (Q24)
+- Preview 4 chế độ & cô lập demo/production: PASS
+- Non-empty Merge (overwriteEmpty=false bảo toàn manual_edited): PASS
+- overwriteEmpty=true reset theo nguồn & manual_edited=false: PASS
+- Bulk expected departure (Q17): updated=1, skippedLocked=2: PASS
+- Delete/Update lock 409 (CSLT_CASE_LOCKED): PASS
+
+[6/6] Quét log chống rò rỉ PII bệnh nhân
+- Đã quét 8 mẫu PII -> 0 rò rỉ: PASS
+
+[Thông tin ánh xạ mẫu] Tinh="75", Xa="26104" -> maTT="713" (713 - Đồng Nai), maPX="713926104" (713926104 - Phường Xuân Lập)
+
+========================================================================
+KẾT QUẢ TỔNG: PASS 6/6 HẠNG MỤC (CSLT-S4)
+========================================================================

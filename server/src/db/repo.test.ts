@@ -3,7 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type sql from 'mssql';
 import { describe, expect, it } from 'vitest';
-import { createEmptyRecord, type GkskRecord } from '@gksk/shared';
+import {
+  createEmptyRecord,
+  normalizeHisRowToCsltCase,
+  type CsltCaseFields,
+  type GkskRecord,
+} from '@gksk/shared';
 import {
   buildMssqlPoolConfig,
   createRepositories,
@@ -11,7 +16,11 @@ import {
   runMigrations,
 } from './connection.js';
 import { escapeSqlLikePattern, MssqlRepositories } from './mssqlRepo.js';
-import { GKSK_TABLE_NAMES } from './types.js';
+import {
+  CSLT_RECOVER_DECLARE_MESSAGE,
+  CSLT_RECOVER_TS_GH_MESSAGE,
+  GKSK_TABLE_NAMES,
+} from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +57,34 @@ function makeRecord(overrides: Partial<GkskRecord> = {}): GkskRecord {
 
 function sha(tag: string): string {
   return tag.padEnd(64, '0').slice(0, 64).toUpperCase();
+}
+
+function makeCsltFields(
+  overrides: Partial<CsltCaseFields> = {},
+): CsltCaseFields {
+  const base = normalizeHisRowToCsltCase(
+    {
+      SoBenhAn: 'TESTBA260001',
+      TenBenhNhan: 'TEST NGUYEN VAN AN',
+      NamSinh: '1985-04-12',
+      GioiTinh: '0',
+      QuocTich: 'VN',
+      LoaiGT: 'CCCD',
+      SoGiayTo: '075085000111',
+      Tinh: '75',
+      Xa: '26104',
+      DiaChiChiTiet: '123 Duong TEST',
+      TuNgay: '2026-12-25 08:15:00',
+      DenNgay: '2026-12-28 16:00:00',
+      Khoa: 'Khoa Nội tổng hợp',
+      LyDoLuuTru: 'Chữa bệnh',
+    },
+    overrides.qt ?? 291,
+  );
+  return {
+    ...base,
+    ...overrides,
+  };
 }
 
 describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety Verification', () => {
@@ -617,6 +654,114 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
                 rowsAffected: [1],
               };
             }
+            if (
+              sqlText.includes('INSERT INTO dbo.gksk_cslt_batches') ||
+              sqlText.includes('FROM dbo.gksk_cslt_batches')
+            ) {
+              return {
+                recordset: [
+                  {
+                    id: 21,
+                    cslt_env: 'demo',
+                    source_type: 'his',
+                    source_label: 'HIS Toàn viện 2026-12-25',
+                    qt: 291,
+                    fetched_count: 2,
+                    inserted_count: 2,
+                    updated_count: 0,
+                    skipped_count: 0,
+                    created_by: 'admin',
+                    created_at: new Date('2026-12-25T08:00:00.000Z'),
+                  },
+                ],
+                rowsAffected: [1],
+              };
+            }
+            if (sqlText.includes('INSERT INTO dbo.gksk_cslt_cases')) {
+              return {
+                recordset: [{ id: 31 }],
+                rowsAffected: [1],
+              };
+            }
+            if (
+              sqlText.includes('FROM dbo.gksk_cslt_cases') &&
+              sqlText.includes('GROUP BY c.status')
+            ) {
+              return {
+                recordset: [
+                  { status: 'unsent', cnt: 2 },
+                  { status: 'sent', cnt: 1 },
+                ],
+                rowsAffected: [2],
+              };
+            }
+            if (
+              sqlText.includes('FROM dbo.gksk_cslt_cases') &&
+              sqlText.includes('SELECT COUNT(1) AS total')
+            ) {
+              return {
+                recordset: [{ total: 3 }],
+                rowsAffected: [1],
+              };
+            }
+            if (sqlText.includes('FROM dbo.gksk_cslt_cases')) {
+              return {
+                recordset: [
+                  {
+                    id: 31,
+                    cslt_env: 'demo',
+                    record_key: 'TESTBA260001',
+                    so_benh_an: 'TESTBA260001',
+                    qt: 291,
+                    ho_ten: 'TEST NGUYEN VAN AN',
+                    so_giay_to: '075085000111',
+                    khoa_id: 22,
+                    ten_khoa: 'Khoa Nội tổng hợp',
+                    ngay_den_date: '2026-12-25',
+                    ngay_di_date: '2026-12-28',
+                    case_fields_json: JSON.stringify(makeCsltFields()),
+                    data_sha256: sha('CSLT1'),
+                    status: 'unsent',
+                    previous_status: null,
+                    manual_edited: 0,
+                    last_action: null,
+                    last_extended_to: null,
+                    last_message: null,
+                    cslt_id: null,
+                    batch_id: 21,
+                    batch_label: 'HIS Toàn viện 2026-12-25',
+                    first_sent_at: null,
+                    updated_by: 'admin',
+                    created_at: new Date('2026-12-25T08:00:00.000Z'),
+                    updated_at: new Date('2026-12-25T08:00:00.000Z'),
+                  },
+                ],
+                rowsAffected: [1],
+              };
+            }
+            if (sqlText.includes('dbo.gksk_cslt_submissions')) {
+              return {
+                recordset: [
+                  {
+                    id: 61,
+                    case_id: 31,
+                    cslt_env: 'demo',
+                    action: 'declare',
+                    operation: 'vn-stay',
+                    http_status: 200,
+                    api_code: '200',
+                    result_status: 'sent',
+                    cslt_id: '75001',
+                    cslt_username: 'cslt_test',
+                    actor_username: 'admin',
+                    extended_to: null,
+                    response_message: 'OK',
+                    created_at: new Date('2026-12-25T08:10:00.000Z'),
+                  },
+                ],
+                rowsAffected: [1],
+              };
+            }
             return { recordset: [], rowsAffected: [1] };
           },
         };
@@ -637,7 +782,7 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     expect(poolCfg.database).toBe('GKSKLaiXe');
 
     const applied = await runMigrations(fakePool);
-    expect(applied).toEqual(['001_init', '002_users']);
+    expect(applied).toEqual(['001_init', '002_users', '003_cslt']);
 
     const mssqlRepo = new MssqlRepositories(fakePool);
     expect(mssqlRepo.kind).toBe('mssql');
@@ -691,19 +836,97 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     await mssqlRepo.submissions.findLatestByCertificateId(1);
     await mssqlRepo.submissions.findLatestByCertificateIds([1]);
     await mssqlRepo.submissions.findPendingByCertificateAndSha(1, sha('MSSQL1'));
+
+    // Kiểm tra các phương thức CSLT trên MssqlRepositories qua fakePool
+    const csltBatch = await mssqlRepo.csltBatches.create({
+      csltEnv: 'demo',
+      sourceType: 'his',
+      sourceLabel: 'HIS Toàn viện 2026-12-25',
+      qt: 291,
+      fetchedCount: 2,
+      insertedCount: 2,
+      updatedCount: 0,
+      skippedCount: 0,
+      createdBy: 'admin',
+    });
+    expect(csltBatch.id).toBe(21);
+    await mssqlRepo.csltBatches.findById(21);
+    await mssqlRepo.csltBatches.list({ csltEnv: 'demo', qt: 291 });
+
+    await mssqlRepo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'demo',
+      recordKey: 'TESTBA260001',
+      soBenhAn: 'TESTBA260001',
+      qt: 291,
+      hoTen: 'TEST NGUYEN VAN AN',
+      soGiayTo: '075085000111',
+      khoaId: 22,
+      tenKhoa: 'Khoa Nội tổng hợp',
+      ngayDenDate: '2026-12-25',
+      ngayDiDate: '2026-12-28',
+      caseFields: makeCsltFields(),
+      dataSha256: sha('CSLT1'),
+      status: 'unsent',
+      batchId: 21,
+      updatedBy: 'admin',
+    });
+    await mssqlRepo.csltCases.findById(31);
+    await mssqlRepo.csltCases.findByIds([31]);
+    await mssqlRepo.csltCases.findByEnvAndRecordKeys('demo', ['TESTBA260001']);
+    await mssqlRepo.csltCases.findByEnvQtDocAndArrival(
+      'demo',
+      291,
+      '075085000111',
+      '2026-12-25',
+    );
+    const csltList = await mssqlRepo.csltCases.list({
+      csltEnv: 'demo',
+      tab: 'unsent',
+      q: "100%_test'quote",
+      page: 1,
+      pageSize: 20,
+    });
+    expect(csltList.items[0]?.recordKey).toBe('TESTBA260001');
+    await mssqlRepo.csltCases.updateById(31, {
+      manualEdited: true,
+      updatedBy: 'admin',
+    });
+    await mssqlRepo.csltCases.markSending([31], 'admin');
+    const csltRecover = await mssqlRepo.csltCases.recoverCsltOnStartup();
+    expect(csltRecover.totalRecovered).toBe(2);
+    await mssqlRepo.csltCases.deleteById(31);
+
+    const csltSub = await mssqlRepo.csltSubmissions.create({
+      caseId: 31,
+      csltEnv: 'demo',
+      action: 'declare',
+      operation: 'vn-stay',
+      httpStatus: 200,
+      apiCode: '200',
+      resultStatus: 'sent',
+      csltId: '75001',
+      csltUsername: 'cslt_test',
+      actorUsername: 'admin',
+    });
+    expect(csltSub.id).toBe(61);
+    await mssqlRepo.csltSubmissions.findById(61);
+    await mssqlRepo.csltSubmissions.listByCaseId(31);
+    await mssqlRepo.csltSubmissions.findLatestByCaseIds([31]);
   });
 
-  it('10. Quét tĩnh 001_init.sql, mssqlRepo.ts và connection.ts: 100% bảng gksk_*, 0 DROP/TRUNCATE, 100% truy vấn dùng @param qua .input()', () => {
+  it('10. Quét tĩnh toàn bộ migrations/*.sql, mssqlRepo.ts và connection.ts: đủ 8 bảng gksk_*, 0 DROP/TRUNCATE, 100% truy vấn dùng @param qua .input()', () => {
     const migrationsDir = resolveDefaultMigrationsDir();
-    const sqlPath = path.join(migrationsDir, '001_init.sql');
-    const sqlUsersPath = path.join(migrationsDir, '002_users.sql');
+    const migrationFiles = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort((a, b) => a.localeCompare(b));
+    expect(migrationFiles).toEqual(['001_init.sql', '002_users.sql', '003_cslt.sql']);
+
+    const sqlContent = migrationFiles
+      .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
+      .join('\n');
     const mssqlRepoPath = path.join(__dirname, 'mssqlRepo.ts');
     const connectionPath = path.join(__dirname, 'connection.ts');
-
-    const sqlContent =
-      fs.readFileSync(sqlPath, 'utf8') +
-      '\n' +
-      fs.readFileSync(sqlUsersPath, 'utf8');
     const mssqlRepoContent = fs.readFileSync(mssqlRepoPath, 'utf8');
     const connectionContent = fs.readFileSync(connectionPath, 'utf8');
 
@@ -712,16 +935,33 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     expect(/\b(DROP|TRUNCATE)\b/i.test(mssqlRepoContent)).toBe(false);
     expect(/\b(DROP|TRUNCATE)\b/i.test(connectionContent)).toBe(false);
 
-    // 2. Mọi bảng tạo trong migrations/*.sql đều thuộc đúng 5 bảng tiền tố gksk_ và có IF OBJECT_ID(...) IS NULL
+    // 2. Mọi bảng tạo trong migrations/*.sql đều thuộc đúng 8 bảng tiền tố gksk_ và có IF OBJECT_ID(...) IS NULL
     const createdTables = Array.from(
       sqlContent.matchAll(/CREATE\s+TABLE\s+(?:dbo\.)?([A-Za-z0-9_]+)/gi),
       (m) => m[1] ?? '',
     );
+    expect(GKSK_TABLE_NAMES).toHaveLength(8);
     expect(createdTables).toEqual([...GKSK_TABLE_NAMES]);
     for (const tbl of createdTables) {
       expect(tbl.startsWith('gksk_')).toBe(true);
       expect(sqlContent).toContain(`IF OBJECT_ID(N'dbo.${tbl}', N'U') IS NULL`);
     }
+
+    // 2b. Kiểm tra đủ 7 chỉ mục (3 GKSK + 4 CSLT ix_gksk_cslt_*)
+    const createdIndexes = Array.from(
+      sqlContent.matchAll(/CREATE\s+INDEX\s+([A-Za-z0-9_]+)\s+ON\s+(?:dbo\.)?([A-Za-z0-9_]+)/gi),
+      (m) => ({ name: m[1] ?? '', table: m[2] ?? '' }),
+    );
+    expect(createdIndexes).toHaveLength(7);
+    const csltIndexes = createdIndexes
+      .filter((idx) => idx.name.startsWith('ix_gksk_cslt_'))
+      .map((idx) => idx.name);
+    expect(csltIndexes).toEqual([
+      'ix_gksk_cslt_case_env_qt_status',
+      'ix_gksk_cslt_case_env_ngayden',
+      'ix_gksk_cslt_case_env_soba',
+      'ix_gksk_cslt_sub_case',
+    ]);
 
     // 3. Mọi bảng tham chiếu trong câu SQL của mssqlRepo.ts đều bắt đầu bằng gksk_
     const referencedTables = Array.from(
@@ -735,13 +975,15 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
       expect(tbl.startsWith('gksk_')).toBe(true);
     }
 
-    // 4. Mọi câu lệnh DELETE trong mssqlRepo.ts đều phải có mệnh đề WHERE @id
+    // 4. Mọi câu lệnh DELETE trong mssqlRepo.ts đều phải có mệnh đề WHERE id = @id (tối thiểu 2: certificates & cslt_cases)
     const deleteMatches = Array.from(
       mssqlRepoContent.matchAll(/DELETE\s+FROM\s+dbo\.([A-Za-z0-9_]+)[\s\S]*?;/gi),
       (m) => m[0],
     );
-    expect(deleteMatches.length).toBe(1);
-    expect(deleteMatches[0]).toMatch(/WHERE\s+id\s*=\s*@id/i);
+    expect(deleteMatches.length).toBeGreaterThanOrEqual(2);
+    for (const delSql of deleteMatches) {
+      expect(delSql).toMatch(/WHERE\s+id\s*=\s*@id/i);
+    }
 
     // 5. Tuyệt đối không có phép nội suy chuỗi ${...} bên trong bất kỳ lời gọi .query(`...`) nào của mssqlRepo.ts và connection.ts
     const mssqlQueryBlocks = Array.from(
@@ -753,7 +995,7 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
       (m) => m[1] ?? '',
     );
     const queryBlocks = [...mssqlQueryBlocks, ...connectionQueryBlocks];
-    expect(queryBlocks.length).toBeGreaterThanOrEqual(19);
+    expect(queryBlocks.length).toBeGreaterThanOrEqual(35);
     for (const sqlBlock of queryBlocks) {
       expect(sqlBlock).not.toContain('${');
     }
@@ -770,7 +1012,7 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
         Array.from(block.matchAll(/@([A-Za-z0-9_]+)/g), (m) => m[1] ?? ''),
       ),
     );
-    expect(usedSqlParams.size).toBeGreaterThanOrEqual(20);
+    expect(usedSqlParams.size).toBeGreaterThanOrEqual(35);
     for (const param of usedSqlParams) {
       expect(declaredInputs.has(param)).toBe(true);
     }
@@ -817,5 +1059,516 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     const list = await repo.users.list();
     expect(list).toHaveLength(1);
     expect(list[0]?.username).toBe('thangnh');
+  });
+
+  it('12. CSLT Batches & Cases: tách biệt demo/production, UNIQUE (cslt_env, record_key) và bảo toàn manual_edited', async () => {
+    const repo = createRepositories();
+
+    const batchDemo = await repo.csltBatches.create({
+      csltEnv: 'demo',
+      sourceType: 'his',
+      sourceLabel: 'HIS Toàn viện 2026-12-25',
+      qt: 291,
+      fetchedCount: 2,
+      insertedCount: 2,
+      updatedCount: 0,
+      skippedCount: 0,
+      createdBy: 'thangnh',
+      createdAt: '2026-12-25T08:00:00.000Z',
+    });
+    const batchProd = await repo.csltBatches.create({
+      csltEnv: 'production',
+      sourceType: 'excel_bca_nn',
+      sourceLabel: 'tblt_nn_import.xlsx',
+      qt: 0,
+      fetchedCount: 1,
+      insertedCount: 1,
+      updatedCount: 0,
+      skippedCount: 0,
+      createdBy: 'admin',
+      createdAt: '2026-12-25T09:00:00.000Z',
+    });
+
+    expect(await repo.csltBatches.findById(batchDemo.id)).toEqual(batchDemo);
+    expect((await repo.csltBatches.list({ csltEnv: 'demo' })).map((b) => b.id)).toEqual([
+      batchDemo.id,
+    ]);
+    expect((await repo.csltBatches.list({ qt: 0 })).map((b) => b.id)).toEqual([
+      batchProd.id,
+    ]);
+
+    // Cùng record_key='TESTBA260001' nhưng khác cslt_env ('demo' vs 'production') -> tạo 2 bản ghi độc lập
+    const demoUpsert = await repo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'demo',
+      recordKey: 'TESTBA260001',
+      soBenhAn: 'TESTBA260001',
+      qt: 291,
+      hoTen: 'TEST NGUYEN VAN AN',
+      soGiayTo: '075085000111',
+      khoaId: 22,
+      tenKhoa: 'Khoa Nội tổng hợp',
+      ngayDenDate: '2026-12-25',
+      ngayDiDate: '2026-12-28',
+      caseFields: makeCsltFields(),
+      dataSha256: sha('CSLT_DEMO_1'),
+      status: 'unsent',
+      manualEdited: true,
+      batchId: batchDemo.id,
+      updatedBy: 'thangnh',
+    });
+    const prodUpsert = await repo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'production',
+      recordKey: 'TESTBA260001',
+      soBenhAn: 'TESTBA260001',
+      qt: 291,
+      hoTen: 'TEST NGUYEN VAN AN PROD',
+      soGiayTo: '075085000111',
+      khoaId: 22,
+      tenKhoa: 'Khoa Nội tổng hợp',
+      ngayDenDate: '2026-12-25',
+      ngayDiDate: '2026-12-29',
+      caseFields: makeCsltFields({ hoTen: 'TEST NGUYEN VAN AN PROD' }),
+      dataSha256: sha('CSLT_PROD_1'),
+      status: 'sent',
+      batchId: batchProd.id,
+      updatedBy: 'admin',
+    });
+
+    expect(demoUpsert.created).toBe(true);
+    expect(prodUpsert.created).toBe(true);
+    expect(demoUpsert.row.id).not.toBe(prodUpsert.row.id);
+    expect(demoUpsert.row.batchLabel).toBe('HIS Toàn viện 2026-12-25');
+    expect(demoUpsert.row.manualEdited).toBe(true);
+
+    // Upsert lại cùng (demo, TESTBA260001) không truyền manualEdited -> giữ nguyên id và bảo toàn manualEdited=true
+    const demoOverwrite = await repo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'demo',
+      recordKey: 'TESTBA260001',
+      soBenhAn: 'TESTBA260001',
+      qt: 291,
+      hoTen: 'TEST NGUYEN VAN AN V2',
+      soGiayTo: '075085000111',
+      khoaId: 22,
+      tenKhoa: 'Khoa Nội tổng hợp',
+      ngayDenDate: '2026-12-25',
+      ngayDiDate: '2026-12-30',
+      caseFields: makeCsltFields({ hoTen: 'TEST NGUYEN VAN AN V2' }),
+      dataSha256: sha('CSLT_DEMO_2'),
+      status: 'unsent',
+      batchId: batchDemo.id,
+      updatedBy: 'thangnh',
+    });
+
+    expect(demoOverwrite.created).toBe(false);
+    expect(demoOverwrite.row.id).toBe(demoUpsert.row.id);
+    expect(demoOverwrite.row.manualEdited).toBe(true);
+    expect(demoOverwrite.row.ngayDiDate).toBe('2026-12-30');
+
+    // Bản ghi ở production không bị ảnh hưởng
+    const prodFetched = await repo.csltCases.findByEnvAndRecordKey(
+      'production',
+      'TESTBA260001',
+    );
+    expect(prodFetched?.status).toBe('sent');
+    expect(prodFetched?.hoTen).toBe('TEST NGUYEN VAN AN PROD');
+
+    // Tra cứu khớp theo (csltEnv, qt, soGiayTo, ngayDenDate) hỗ trợ import mẫu BCA không có SoBenhAn
+    const matchedDoc = await repo.csltCases.findByEnvQtDocAndArrival(
+      'demo',
+      291,
+      '075085000111',
+      '2026-12-25',
+    );
+    expect(matchedDoc).toHaveLength(1);
+    expect(matchedDoc[0]?.id).toBe(demoUpsert.row.id);
+
+    // updateById cho phép reset manualEdited=false khi overwriteEmpty=true
+    const resetManual = await repo.csltCases.updateById(demoUpsert.row.id, {
+      manualEdited: false,
+      updatedBy: 'admin',
+    });
+    expect(resetManual?.manualEdited).toBe(false);
+  });
+
+  it('13. CSLT Cases: lọc 6 tab, counts đủ 9 trường, tách qt/khoa/ngày đến, phân trang và tìm kiếm q an toàn %, _, \'', async () => {
+    const repo = createRepositories();
+    const b1 = await repo.csltBatches.create({
+      csltEnv: 'demo',
+      sourceType: 'his',
+      sourceLabel: 'Đợt 1',
+      qt: 291,
+      createdBy: 'admin',
+    });
+
+    await repo.csltCases.upsertManyByEnvAndKey([
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA01',
+        soBenhAn: 'TESTBA01',
+        qt: 291,
+        hoTen: 'TEST MOT',
+        soGiayTo: '075085000001',
+        khoaId: 22,
+        tenKhoa: 'Khoa Nội tổng hợp',
+        ngayDenDate: '2026-12-20',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA01', hoTen: 'TEST MOT' }),
+        dataSha256: sha('C1'),
+        status: 'unsent',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA02',
+        soBenhAn: 'TESTBA02',
+        qt: 291,
+        hoTen: 'TEST HAI',
+        soGiayTo: '075085000002',
+        khoaId: 20,
+        tenKhoa: 'Khoa Ngoại tổng hợp',
+        ngayDenDate: '2026-12-21',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA02', hoTen: 'TEST HAI' }),
+        dataSha256: sha('C2'),
+        status: 'sent',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA03',
+        soBenhAn: 'TESTBA03',
+        qt: 291,
+        hoTen: 'TEST BA',
+        soGiayTo: '075085000003',
+        khoaId: 20,
+        tenKhoa: 'Khoa Ngoại tổng hợp',
+        ngayDenDate: '2026-12-22',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA03', hoTen: 'TEST BA' }),
+        dataSha256: sha('C3'),
+        status: 'invalid',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA04',
+        soBenhAn: 'TESTBA04',
+        qt: 291,
+        hoTen: "TEST O'CONNOR_100%",
+        soGiayTo: '075085000004',
+        khoaId: 22,
+        tenKhoa: 'Khoa Nội tổng hợp',
+        ngayDenDate: '2026-12-23',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA04', hoTen: "TEST O'CONNOR_100%" }),
+        dataSha256: sha('C4'),
+        status: 'failed',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA05',
+        soBenhAn: 'TESTBA05',
+        qt: 0,
+        hoTen: 'TEST JOHN CHECKOUT',
+        soGiayTo: 'TESTP555',
+        khoaId: 286,
+        tenKhoa: 'Khoa Cấp cứu',
+        ngayDenDate: '2026-12-24',
+        caseFields: makeCsltFields({ qt: 0, soBenhAn: 'TESTBA05', hoTen: 'TEST JOHN CHECKOUT' }),
+        dataSha256: sha('C5'),
+        status: 'checked_out',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA06',
+        soBenhAn: 'TESTBA06',
+        qt: 0,
+        hoTen: 'TEST JANE EXTEND',
+        soGiayTo: 'TESTP666',
+        khoaId: 286,
+        tenKhoa: 'Khoa Cấp cứu',
+        ngayDenDate: '2026-12-25',
+        caseFields: makeCsltFields({ qt: 0, soBenhAn: 'TESTBA06', hoTen: 'TEST JANE EXTEND' }),
+        dataSha256: sha('C6'),
+        status: 'extended',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA07',
+        soBenhAn: 'TESTBA07',
+        qt: 291,
+        hoTen: 'TEST SENDING',
+        soGiayTo: '075085000007',
+        khoaId: 22,
+        tenKhoa: 'Khoa Nội tổng hợp',
+        ngayDenDate: '2026-12-25',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA07', hoTen: 'TEST SENDING' }),
+        dataSha256: sha('C7'),
+        status: 'sending',
+        previousStatus: 'unsent',
+        batchId: b1.id,
+        updatedBy: 'admin',
+      },
+      // Bản ghi khác môi trường -> tuyệt đối không lẫn vào demo
+      {
+        csltEnv: 'production',
+        recordKey: 'TESTBA_PROD_ONLY',
+        soBenhAn: 'TESTBA_PROD_ONLY',
+        qt: 291,
+        hoTen: 'TEST PROD',
+        soGiayTo: '075085000099',
+        khoaId: 22,
+        tenKhoa: 'Khoa Nội tổng hợp',
+        ngayDenDate: '2026-12-25',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_PROD_ONLY' }),
+        dataSha256: sha('C_PROD'),
+        status: 'unsent',
+        updatedBy: 'admin',
+      },
+    ]);
+
+    const counts = await repo.csltCases.countByStatus({ csltEnv: 'demo' });
+    expect(counts).toEqual({
+      all: 7,
+      unsent: 1,
+      sent: 1,
+      attention: 2, // invalid(1) + failed(1)
+      checked_out: 1,
+      extended: 1,
+      invalid: 1,
+      failed: 1,
+      sending: 1,
+    });
+
+    expect((await repo.csltCases.list({ csltEnv: 'demo', tab: 'unsent' })).total).toBe(1);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', tab: 'sent' })).total).toBe(1);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', tab: 'attention' })).total).toBe(2);
+    expect(
+      (await repo.csltCases.list({ csltEnv: 'demo', tab: 'attention', status: 'failed' })).total,
+    ).toBe(1);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', tab: 'checked_out' })).total).toBe(1);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', tab: 'extended' })).total).toBe(1);
+
+    // Lọc theo qt, khoaId, khoảng ngày đến
+    expect((await repo.csltCases.list({ csltEnv: 'demo', qt: 0 })).total).toBe(2);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', khoaId: 20 })).total).toBe(2);
+    expect(
+      (
+        await repo.csltCases.list({
+          csltEnv: 'demo',
+          fromDate: '2026-12-22',
+          toDate: '2026-12-24',
+        })
+      ).total,
+    ).toBe(3);
+
+    // Tìm kiếm an toàn với %, _, ', SQL injection
+    expect((await repo.csltCases.list({ csltEnv: 'demo', q: '100%' })).items[0]?.recordKey).toBe(
+      'TESTBA04',
+    );
+    expect((await repo.csltCases.list({ csltEnv: 'demo', q: "O'CONNOR_" })).total).toBe(1);
+    expect((await repo.csltCases.list({ csltEnv: 'demo', q: "' OR '1'='1" })).total).toBe(0);
+  });
+
+  it('14. CSLT recoverCsltOnStartup(): xử lý chuẩn cả 2 nhánh previous_status (sent/extended -> khôi phục; unsent/failed/invalid/null -> failed)', async () => {
+    const repo = createRepositories();
+
+    const { rows } = await repo.csltCases.upsertManyByEnvAndKey([
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_SENT',
+        soBenhAn: 'TESTBA_REC_SENT',
+        qt: 291,
+        hoTen: 'TEST REC SENT',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_SENT' }),
+        dataSha256: sha('RS1'),
+        status: 'sent',
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_EXT',
+        soBenhAn: 'TESTBA_REC_EXT',
+        qt: 291,
+        hoTen: 'TEST REC EXT',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_EXT' }),
+        dataSha256: sha('RS2'),
+        status: 'extended',
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_UNSENT',
+        soBenhAn: 'TESTBA_REC_UNSENT',
+        qt: 291,
+        hoTen: 'TEST REC UNSENT',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_UNSENT' }),
+        dataSha256: sha('RS3'),
+        status: 'unsent',
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_FAILED',
+        soBenhAn: 'TESTBA_REC_FAILED',
+        qt: 291,
+        hoTen: 'TEST REC FAILED',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_FAILED' }),
+        dataSha256: sha('RS4'),
+        status: 'failed',
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_NULL',
+        soBenhAn: 'TESTBA_REC_NULL',
+        qt: 291,
+        hoTen: 'TEST REC NULL',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_NULL' }),
+        dataSha256: sha('RS5'),
+        status: 'sending',
+        previousStatus: null,
+        updatedBy: 'admin',
+      },
+      {
+        csltEnv: 'demo',
+        recordKey: 'TESTBA_REC_SAFE',
+        soBenhAn: 'TESTBA_REC_SAFE',
+        qt: 291,
+        hoTen: 'TEST REC SAFE',
+        caseFields: makeCsltFields({ soBenhAn: 'TESTBA_REC_SAFE' }),
+        dataSha256: sha('RS6'),
+        status: 'checked_out',
+        updatedBy: 'admin',
+      },
+    ]);
+
+    // Chuyển 4 bản ghi đầu sang sending qua markSending (tự lưu previous_status)
+    const marked = await repo.csltCases.markSending(
+      rows.slice(0, 4).map((r) => r.id),
+      'thangnh',
+      '2026-12-25T10:00:00.000Z',
+    );
+    expect(marked).toBe(4);
+
+    // Gọi markSending lần 2 cho cùng các ID đang sending -> không ghi đè previous_status
+    expect(
+      await repo.csltCases.markSending(
+        rows.slice(0, 4).map((r) => r.id),
+        'thangnh',
+      ),
+    ).toBe(0);
+
+    const recovered = await repo.csltCases.recoverCsltOnStartup(
+      '2026-12-25T10:05:00.000Z',
+    );
+    expect(recovered).toEqual({
+      restoredPreviousCount: 2,
+      markedFailedCount: 3,
+      totalRecovered: 5,
+    });
+
+    const afterSent = await repo.csltCases.findByEnvAndRecordKey('demo', 'TESTBA_REC_SENT');
+    expect(afterSent?.status).toBe('sent');
+    expect(afterSent?.previousStatus).toBeNull();
+    expect(afterSent?.lastMessage).toBe(CSLT_RECOVER_TS_GH_MESSAGE);
+
+    const afterExt = await repo.csltCases.findByEnvAndRecordKey('demo', 'TESTBA_REC_EXT');
+    expect(afterExt?.status).toBe('extended');
+    expect(afterExt?.previousStatus).toBeNull();
+    expect(afterExt?.lastMessage).toBe(CSLT_RECOVER_TS_GH_MESSAGE);
+
+    for (const key of ['TESTBA_REC_UNSENT', 'TESTBA_REC_FAILED', 'TESTBA_REC_NULL']) {
+      const row = await repo.csltCases.findByEnvAndRecordKey('demo', key);
+      expect(row?.status).toBe('failed');
+      expect(row?.previousStatus).toBeNull();
+      expect(row?.lastMessage).toBe(CSLT_RECOVER_DECLARE_MESSAGE);
+    }
+
+    // Bản ghi checked_out không bị tác động
+    const safeRow = await repo.csltCases.findByEnvAndRecordKey('demo', 'TESTBA_REC_SAFE');
+    expect(safeRow?.status).toBe('checked_out');
+    expect(safeRow?.lastMessage).toBeNull();
+  });
+
+  it('15. CSLT Submissions & ON DELETE CASCADE: tạo/liệt kê lịch sử gửi và xóa dây chuyền khi xóa HSBA', async () => {
+    const repo = createRepositories();
+
+    const c1 = await repo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'demo',
+      recordKey: 'TESTBA_DEL_1',
+      soBenhAn: 'TESTBA_DEL_1',
+      qt: 291,
+      hoTen: 'TEST DEL 1',
+      caseFields: makeCsltFields({ soBenhAn: 'TESTBA_DEL_1' }),
+      dataSha256: sha('CD1'),
+      status: 'failed',
+      updatedBy: 'admin',
+    });
+    const c2 = await repo.csltCases.upsertByEnvAndKey({
+      csltEnv: 'demo',
+      recordKey: 'TESTBA_DEL_2',
+      soBenhAn: 'TESTBA_DEL_2',
+      qt: 291,
+      hoTen: 'TEST DEL 2',
+      caseFields: makeCsltFields({ soBenhAn: 'TESTBA_DEL_2' }),
+      dataSha256: sha('CD2'),
+      status: 'sent',
+      updatedBy: 'admin',
+    });
+
+    const s1 = await repo.csltSubmissions.create({
+      caseId: c1.row.id,
+      csltEnv: 'demo',
+      action: 'declare',
+      operation: 'vn-stay',
+      httpStatus: 400,
+      apiCode: '400',
+      resultStatus: 'failed',
+      actorUsername: 'thangnh',
+      responseMessage: 'Thiếu số phòng',
+    });
+    const s2 = await repo.csltSubmissions.create({
+      caseId: c1.row.id,
+      csltEnv: 'demo',
+      action: 'manual_confirm',
+      operation: 'manual-sync',
+      resultStatus: 'sent',
+      actorUsername: 'thangnh',
+      responseMessage: 'Đã nộp Excel trên cổng BCA',
+    });
+    const sOther = await repo.csltSubmissions.create({
+      caseId: c2.row.id,
+      csltEnv: 'demo',
+      action: 'declare',
+      operation: 'vn-stay',
+      httpStatus: 200,
+      apiCode: '200',
+      resultStatus: 'sent',
+      csltId: '75001',
+      csltUsername: 'cslt_nv',
+      actorUsername: 'thangnh',
+      responseMessage: 'Thành công',
+    });
+
+    const listC1 = await repo.csltSubmissions.listByCaseId(c1.row.id);
+    expect(listC1.map((s) => s.id)).toEqual([s2.id, s1.id]);
+
+    const latestMap = await repo.csltSubmissions.findLatestByCaseIds([c1.row.id, c2.row.id]);
+    expect(latestMap.get(c1.row.id)?.id).toBe(s2.id);
+    expect(latestMap.get(c2.row.id)?.id).toBe(sOther.id);
+
+    // Xóa c1 -> xóa dây chuyền s1 & s2, giữ nguyên sOther của c2
+    expect(await repo.csltCases.deleteById(c1.row.id)).toBe(true);
+    expect(await repo.csltCases.deleteById(c1.row.id)).toBe(false);
+    expect(await repo.csltCases.findById(c1.row.id)).toBeNull();
+    expect(await repo.csltSubmissions.listByCaseId(c1.row.id)).toEqual([]);
+    expect(await repo.csltSubmissions.findById(s1.id)).toBeNull();
+    expect(await repo.csltSubmissions.findById(sOther.id)).not.toBeNull();
   });
 });

@@ -4,7 +4,31 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 
 export type AppEnv = 'test' | 'production';
+export type CsltEnv = 'demo' | 'production';
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+
+export const CSLT_DEFAULT_BASE_URLS: Readonly<Record<CsltEnv, string>> = {
+  demo: 'https://api-kbtt.ai-vlab.com',
+  production: 'https://api-tbltkbtt.bocongan.gov.vn',
+};
+
+export interface HisConfig {
+  apiServerUrl?: string;
+  timeoutMs: number;
+  apiKey?: string;
+}
+
+export interface CsltConfig {
+  env: CsltEnv;
+  baseUrl: string;
+  basicAuthToken?: string;
+  basicAuthRefresh?: string;
+  timeoutMs: number;
+  tokenRefreshBufferSec: number;
+  batchSize: number;
+  catalogTtlMs: number;
+  sessionIdleTtlMs: number;
+}
 
 export interface AppConfig {
   appEnv: AppEnv;
@@ -35,6 +59,13 @@ export interface AppConfig {
     sessionSecret: string;
     allowInsecureCookie?: boolean;
   };
+  his?: HisConfig;
+  cslt?: CsltConfig;
+}
+
+export interface LoadedAppConfig extends AppConfig {
+  his: HisConfig;
+  cslt: CsltConfig;
 }
 
 export interface PublicConfig {
@@ -133,6 +164,44 @@ function optionalBoolean(varName: string, defaultValue: boolean) {
   );
 }
 
+/**
+ * Kiểm tra hostname có phải loopback nội bộ (`127.0.0.1`, `localhost`, `::1`) hay không.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
+/**
+ * Kiểm tra tính hợp lệ của `CSLT_BASE_URL` theo `CSLT_ENV` và `APP_ENV` (Q26).
+ * Trả `null` nếu hợp lệ, hoặc chuỗi thông báo lỗi tiếng Việt nếu vi phạm.
+ */
+export function validateCsltBaseUrl(
+  rawUrl: string,
+  csltEnv: CsltEnv,
+  appEnv: AppEnv,
+): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return 'CSLT_BASE_URL phải là URL hợp lệ (bắt đầu bằng http:// hoặc https://)';
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return 'CSLT_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://';
+  }
+
+  if (csltEnv === 'production' && parsed.protocol !== 'https:') {
+    if (appEnv === 'test' && isLoopbackHost(parsed.hostname)) {
+      return null;
+    }
+    return 'Khi CSLT_ENV=production, CSLT_BASE_URL bắt buộc phải dùng https:// (chỉ cho phép http:// loopback khi APP_ENV=test)';
+  }
+
+  return null;
+}
+
 const envSchema = z
   .object({
     APP_ENV: z.preprocess(
@@ -184,6 +253,66 @@ const envSchema = z
     ),
     SESSION_SECRET: requiredString('SESSION_SECRET', 16),
     ALLOW_INSECURE_COOKIE: optionalBoolean('ALLOW_INSECURE_COOKIE', false),
+
+    // Phân hệ 2 (Tùy chọn) — Nguồn HIS/C# & Cổng CSLT Bộ Công An
+    HIS_API_SERVER_URL: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .transform((raw) => raw.replace(/\/+$/, ''))
+        .optional(),
+    ),
+    API_SERVER_URL: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .transform((raw) => raw.replace(/\/+$/, ''))
+        .optional(),
+    ),
+    HIS_TIMEOUT_MS: optionalPositiveInt('HIS_TIMEOUT_MS', 60000, 1000, 600000),
+    HIS_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    CSHARP_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+
+    CSLT_ENV: z.preprocess(
+      emptyToUndefined,
+      z
+        .enum(['demo', 'production'], {
+          error: 'CSLT_ENV chỉ chấp nhận "demo" hoặc "production"',
+        })
+        .default('demo'),
+    ),
+    CSLT_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .transform((raw) => raw.replace(/\/+$/, ''))
+        .optional(),
+    ),
+    CSLT_BASIC_AUTH_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    CSLT_BASIC_AUTH_REFRESH: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    CSLT_TIMEOUT_MS: optionalPositiveInt('CSLT_TIMEOUT_MS', 30000, 1000, 300000),
+    CSLT_TOKEN_REFRESH_BUFFER_SEC: optionalPositiveInt(
+      'CSLT_TOKEN_REFRESH_BUFFER_SEC',
+      60,
+      0,
+      3600,
+    ),
+    CSLT_BATCH_SIZE: optionalPositiveInt('CSLT_BATCH_SIZE', 50, 1, 200),
+    CSLT_CATALOG_TTL_MS: optionalPositiveInt(
+      'CSLT_CATALOG_TTL_MS',
+      21_600_000,
+      1000,
+      604_800_000,
+    ),
+    CSLT_SESSION_IDLE_TTL_MS: optionalPositiveInt(
+      'CSLT_SESSION_IDLE_TTL_MS',
+      7_200_000,
+      1000,
+      86_400_000,
+    ),
   })
   .superRefine((data, ctx) => {
     if (!data.APP_LOGIN_PASSWORD_HASH && !data.APP_LOGIN_PASSWORD) {
@@ -195,32 +324,70 @@ const envSchema = z
       });
     }
 
-    let parsedUrl: URL | null = null;
+    // Kiểm tra GKSK_BASE_URL
+    let parsedGkskUrl: URL | null = null;
     try {
-      parsedUrl = new URL(data.GKSK_BASE_URL);
+      parsedGkskUrl = new URL(data.GKSK_BASE_URL);
     } catch {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['GKSK_BASE_URL'],
         message: 'GKSK_BASE_URL phải là URL hợp lệ (bắt đầu bằng http:// hoặc https://)',
       });
-      return;
     }
 
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['GKSK_BASE_URL'],
-        message: 'GKSK_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://',
-      });
-      return;
+    if (parsedGkskUrl) {
+      if (parsedGkskUrl.protocol !== 'http:' && parsedGkskUrl.protocol !== 'https:') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['GKSK_BASE_URL'],
+          message: 'GKSK_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://',
+        });
+      } else if (data.APP_ENV === 'production' && parsedGkskUrl.protocol !== 'https:') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['GKSK_BASE_URL'],
+          message: 'Khi APP_ENV=production, GKSK_BASE_URL bắt buộc phải dùng https://',
+        });
+      }
     }
 
-    if (data.APP_ENV === 'production' && parsedUrl.protocol !== 'https:') {
+    // Kiểm tra HIS_API_SERVER_URL / API_SERVER_URL (tùy chọn)
+    const effectiveHisUrl = data.HIS_API_SERVER_URL ?? data.API_SERVER_URL;
+    if (effectiveHisUrl !== undefined) {
+      const hisVarName =
+        data.HIS_API_SERVER_URL !== undefined ? 'HIS_API_SERVER_URL' : 'API_SERVER_URL';
+      let parsedHisUrl: URL | null = null;
+      try {
+        parsedHisUrl = new URL(effectiveHisUrl);
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [hisVarName],
+          message: `${hisVarName} phải là URL hợp lệ (bắt đầu bằng http:// hoặc https://)`,
+        });
+      }
+      if (
+        parsedHisUrl &&
+        parsedHisUrl.protocol !== 'http:' &&
+        parsedHisUrl.protocol !== 'https:'
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [hisVarName],
+          message: `${hisVarName} chỉ hỗ trợ giao thức http:// hoặc https://`,
+        });
+      }
+    }
+
+    // Kiểm tra CSLT_BASE_URL (tự suy theo CSLT_ENV nếu để trống; ép HTTPS khi CSLT_ENV=production trừ loopback ở APP_ENV=test)
+    const effectiveCsltUrl = data.CSLT_BASE_URL ?? CSLT_DEFAULT_BASE_URLS[data.CSLT_ENV];
+    const csltUrlError = validateCsltBaseUrl(effectiveCsltUrl, data.CSLT_ENV, data.APP_ENV);
+    if (csltUrlError) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['GKSK_BASE_URL'],
-        message: 'Khi APP_ENV=production, GKSK_BASE_URL bắt buộc phải dùng https://',
+        path: ['CSLT_BASE_URL'],
+        message: csltUrlError,
       });
     }
   });
@@ -229,7 +396,7 @@ const envSchema = z
  * Đọc và kiểm tra cấu hình từ đối tượng biến môi trường theo cơ chế fail-fast.
  * Không bao giờ in giá trị bí mật trong thông báo lỗi.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): LoadedAppConfig {
   const result = envSchema.safeParse(env);
   if (!result.success) {
     const issues: ConfigIssue[] = result.error.issues.map((issue) => {
@@ -243,6 +410,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const d = result.data;
+  const effectiveHisUrl = d.HIS_API_SERVER_URL ?? d.API_SERVER_URL;
+  const effectiveHisApiKey = d.HIS_API_KEY ?? d.CSHARP_API_KEY;
+  const effectiveCsltUrl = d.CSLT_BASE_URL ?? CSLT_DEFAULT_BASE_URLS[d.CSLT_ENV];
+
   return {
     appEnv: d.APP_ENV,
     port: d.PORT,
@@ -276,13 +447,33 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       sessionSecret: d.SESSION_SECRET,
       allowInsecureCookie: d.ALLOW_INSECURE_COOKIE,
     },
+    his: {
+      ...(effectiveHisUrl !== undefined ? { apiServerUrl: effectiveHisUrl } : {}),
+      timeoutMs: d.HIS_TIMEOUT_MS,
+      ...(effectiveHisApiKey !== undefined ? { apiKey: effectiveHisApiKey } : {}),
+    },
+    cslt: {
+      env: d.CSLT_ENV,
+      baseUrl: effectiveCsltUrl,
+      ...(d.CSLT_BASIC_AUTH_TOKEN !== undefined
+        ? { basicAuthToken: d.CSLT_BASIC_AUTH_TOKEN }
+        : {}),
+      ...(d.CSLT_BASIC_AUTH_REFRESH !== undefined
+        ? { basicAuthRefresh: d.CSLT_BASIC_AUTH_REFRESH }
+        : {}),
+      timeoutMs: d.CSLT_TIMEOUT_MS,
+      tokenRefreshBufferSec: d.CSLT_TOKEN_REFRESH_BUFFER_SEC,
+      batchSize: d.CSLT_BATCH_SIZE,
+      catalogTtlMs: d.CSLT_CATALOG_TTL_MS,
+      sessionIdleTtlMs: d.CSLT_SESSION_IDLE_TTL_MS,
+    },
   };
 }
 
 /**
  * Nạp file `.env` (mặc định tìm ở thư mục hiện tại và thư mục cha cho monorepo) rồi kiểm tra cấu hình.
  */
-export function loadConfigFromEnvFile(envPath?: string): AppConfig {
+export function loadConfigFromEnvFile(envPath?: string): LoadedAppConfig {
   if (envPath) {
     dotenv.config({ path: envPath });
   } else {

@@ -9,6 +9,19 @@ import {
   type FieldTag,
 } from '@gksk/shared';
 
+import {
+  DEFAULT_MOCK_CSLT_BASIC_AUTH_REFRESH,
+  DEFAULT_MOCK_CSLT_BASIC_AUTH_TOKEN,
+  mountCsltAndHisMockRoutes,
+  type CsltMockOptions,
+} from './csltMock.js';
+
+export {
+  DEFAULT_MOCK_CSLT_BASIC_AUTH_REFRESH,
+  DEFAULT_MOCK_CSLT_BASIC_AUTH_TOKEN,
+  type CsltMockOptions,
+};
+
 /** Giới hạn kích thước tối đa của payload XML sau khi giải mã Base64 (1 MB — API-CONTRACT.md §3 & §9). */
 export const MOCK_MAX_DECODED_BYTES = 1024 * 1024;
 
@@ -93,6 +106,8 @@ export interface MockGkskAppOptions {
   defaultTimeoutMs?: number;
   /** Năm hiện tại dùng để kiểm tra giới hạn năm sinh 1900..currentYear (mặc định tính theo UTC+7). */
   currentYear?: number;
+  /** Tùy chọn riêng cho Mock HIS (/api/baocaobv/soluutru) và 13 API CSLT Bộ Công An v1.5. */
+  cslt?: CsltMockOptions;
 }
 
 interface TokenSession {
@@ -312,6 +327,10 @@ export function createMockGkskApp(options: MockGkskAppOptions = {}): Express {
   const certificatesByKey = new Map<string, MockStoredCertificate>();
   const requestLog: MockRequestLogEntry[] = [];
   let activeFail: MockFailConfig | null = null;
+  const csltMock = mountCsltAndHisMockRoutes(app, {
+    defaultTimeoutMs,
+    ...options.cslt,
+  });
 
   function recordRequest(entry: MockRequestLogEntry): void {
     requestLog.push(entry);
@@ -399,6 +418,7 @@ export function createMockGkskApp(options: MockGkskAppOptions = {}): Express {
     certificatesByKey.clear();
     requestLog.length = 0;
     activeFail = null;
+    csltMock.reset();
     res.status(200).json({ ok: true });
   });
 

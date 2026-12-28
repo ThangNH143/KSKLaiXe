@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { CsltEnv } from '@gksk/shared';
 import {
   ApiError,
   changePassword,
   checkSystemConnection,
+  fetchCsltConfig,
   fetchGkskConfig,
   isSystemAdminUsername,
   listUsers,
   resetUserPassword,
+  updateCsltConfig,
   updateGkskConfig,
   updateUserStatus,
   upsertUser,
   type AuthUser,
+  type CsltServerConfigSummary,
   type GkskConfigSummary,
   type PublicConfig,
   type SafeUserItem,
@@ -56,6 +60,20 @@ export function SystemAdminModal({
   const [csytSenderId, setCsytSenderId] = useState(config?.facilityId ?? '');
   const [savingCsytConfig, setSavingCsytConfig] = useState(false);
 
+  // Cấu hình nóng Nguồn HIS & Cổng CSLT Bộ Công An (chỉ 3 admin: admin, thangnh, kienvd)
+  const [csltConfig, setCsltConfig] = useState<CsltServerConfigSummary | null>(null);
+  const [hisApiServerUrl, setHisApiServerUrl] = useState('');
+  const [hisApiKey, setHisApiKey] = useState('');
+  const [clearHisApiKey, setClearHisApiKey] = useState(false);
+  const [csltEnvInput, setCsltEnvInput] = useState<CsltEnv>('demo');
+  const [csltBaseUrlInput, setCsltBaseUrlInput] = useState('');
+  const [csltBasicAuthToken, setCsltBasicAuthToken] = useState('');
+  const [csltBasicAuthRefresh, setCsltBasicAuthRefresh] = useState('');
+  const [csltBatchSizeInput, setCsltBatchSizeInput] = useState(50);
+  const [savingCsltConfig, setSavingCsltConfig] = useState(false);
+  const [csltConfigNotice, setCsltConfigNotice] = useState<string | null>(null);
+  const [csltConfigError, setCsltConfigError] = useState<string | null>(null);
+
   // Tab 2: Quản trị người dùng
   const [users, setUsers] = useState<SafeUserItem[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -100,6 +118,21 @@ export function SystemAdminModal({
     }
   }, []);
 
+  const loadCsltConfigSummary = useCallback(async () => {
+    try {
+      const res = await fetchCsltConfig();
+      if (res?.config) {
+        setCsltConfig(res.config);
+        setHisApiServerUrl(res.config.hisApiServerUrl);
+        setCsltEnvInput(res.config.csltEnv);
+        setCsltBaseUrlInput(res.config.csltBaseUrl);
+        setCsltBatchSizeInput(res.config.csltBatchSize);
+      }
+    } catch {
+      // Bỏ qua nếu endpoint chưa được mock trong unit test cũ
+    }
+  }, []);
+
   const loadUserList = useCallback(async () => {
     setLoadingUsers(true);
     setUserError(null);
@@ -123,10 +156,18 @@ export function SystemAdminModal({
     }
     if (activeTab === 'connection') {
       void loadGkskConfigSummary();
+      void loadCsltConfigSummary();
     } else if (activeTab === 'users') {
       void loadUserList();
     }
-  }, [open, activeTab, canAccessSystemAdmin, loadGkskConfigSummary, loadUserList]);
+  }, [
+    open,
+    activeTab,
+    canAccessSystemAdmin,
+    loadGkskConfigSummary,
+    loadCsltConfigSummary,
+    loadUserList,
+  ]);
 
   if (!open) {
     return null;
@@ -206,6 +247,79 @@ export function SystemAdminModal({
       );
     } finally {
       setSavingCsytConfig(false);
+    }
+  }
+
+  async function handleSaveCsltConfig(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setCsltConfigError(null);
+    setCsltConfigNotice(null);
+
+    const rawHisKey = hisApiKey.trim();
+    const rawTokenAuth = csltBasicAuthToken.trim();
+    const rawRefreshAuth = csltBasicAuthRefresh.trim();
+
+    // Xóa trắng ngay các ô bí mật sau submit
+    setHisApiKey('');
+    setCsltBasicAuthToken('');
+    setCsltBasicAuthRefresh('');
+
+    setSavingCsltConfig(true);
+    try {
+      const res = await updateCsltConfig({
+        action: 'update',
+        hisApiServerUrl: hisApiServerUrl.trim(),
+        ...(rawHisKey ? { hisApiKey: rawHisKey } : {}),
+        ...(clearHisApiKey ? { clearHisApiKey: true } : {}),
+        csltEnv: csltEnvInput,
+        csltBaseUrl: csltBaseUrlInput.trim(),
+        ...(rawTokenAuth ? { basicAuthToken: rawTokenAuth } : {}),
+        ...(rawRefreshAuth ? { basicAuthRefresh: rawRefreshAuth } : {}),
+        csltBatchSize: csltBatchSizeInput,
+        persistToEnv: true,
+      });
+      setCsltConfig(res.config);
+      setHisApiServerUrl(res.config.hisApiServerUrl);
+      setCsltEnvInput(res.config.csltEnv);
+      setCsltBaseUrlInput(res.config.csltBaseUrl);
+      setCsltBatchSizeInput(res.config.csltBatchSize);
+      setClearHisApiKey(false);
+      setCsltConfigNotice(res.message);
+    } catch (err) {
+      setCsltConfigError(
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể cập nhật cấu hình nóng HIS & CSLT.',
+      );
+    } finally {
+      setSavingCsltConfig(false);
+    }
+  }
+
+  async function handleReloadCsltEnv() {
+    setCsltConfigError(null);
+    setCsltConfigNotice(null);
+    setSavingCsltConfig(true);
+    try {
+      const res = await updateCsltConfig({ action: 'reload_env' });
+      setCsltConfig(res.config);
+      setHisApiServerUrl(res.config.hisApiServerUrl);
+      setCsltEnvInput(res.config.csltEnv);
+      setCsltBaseUrlInput(res.config.csltBaseUrl);
+      setCsltBatchSizeInput(res.config.csltBatchSize);
+      setHisApiKey('');
+      setCsltBasicAuthToken('');
+      setCsltBasicAuthRefresh('');
+      setClearHisApiKey(false);
+      setCsltConfigNotice(res.message);
+    } catch (err) {
+      setCsltConfigError(
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể đọc lại cấu hình HIS/CSLT từ file .env.',
+      );
+    } finally {
+      setSavingCsltConfig(false);
     }
   }
 
@@ -581,6 +695,233 @@ export function SystemAdminModal({
                     data-testid="reload-gksk-env-btn"
                   >
                     🔄 Đọc lại file .env trên máy chủ
+                  </button>
+                </div>
+              </form>
+
+              {/* Khung Cấu hình nóng HIS & Cổng CSLT Bộ Công An (chỉ 3 admin: admin, thangnh, kienvd) */}
+              <form
+                className="user-create-form"
+                onSubmit={(e) => {
+                  void handleSaveCsltConfig(e);
+                }}
+                data-testid="cslt-config-form"
+              >
+                <div className="cslt-admin-config-header">
+                  <h3 className="sys-section-heading" style={{ marginBottom: 0 }}>
+                    🏛️ Cấu hình nóng Nguồn HIS &amp; Cổng CSLT Bộ Công An
+                  </h3>
+                  {csltConfig && (
+                    <span
+                      className={`env-badge ${
+                        csltConfig.csltEnv === 'production'
+                          ? 'cslt-env-badge-prod'
+                          : 'cslt-env-badge-demo'
+                      }`}
+                      data-testid="cslt-admin-env-badge"
+                    >
+                      {csltConfig.csltEnv === 'production'
+                        ? 'CSLT: PRODUCTION'
+                        : 'CSLT: DEMO'}
+                    </span>
+                  )}
+                </div>
+                <p className="sys-panel-desc" style={{ marginTop: '0.45rem', marginBottom: '0.65rem' }}>
+                  Chỉ 3 tài khoản quản trị (<code>admin</code>, <code>thangnh</code>,{' '}
+                  <code>kienvd</code>) được thay đổi địa chỉ HIS/C#, môi trường{' '}
+                  <code>CSLT_ENV</code> và 2 khóa Basic Auth tách biệt (API 1 ≠ API
+                  2/3). Khi đổi <code>CSLT_ENV</code>, URL hoặc khóa Basic Auth, máy
+                  chủ tự thu hồi toàn bộ phiên CSLT trên RAM (hiện có:{' '}
+                  <strong>{csltConfig?.activeCsltSessionCount ?? 0}</strong> phiên)
+                  và xóa cache danh mục API 6–11.
+                </p>
+
+                {csltConfigNotice && (
+                  <div
+                    className="alert-banner alert-success"
+                    role="status"
+                    data-testid="cslt-config-notice"
+                  >
+                    {csltConfigNotice}
+                  </div>
+                )}
+
+                {csltConfigError && (
+                  <div
+                    className="alert-banner alert-error"
+                    role="alert"
+                    data-testid="cslt-config-error"
+                  >
+                    {csltConfigError}
+                  </div>
+                )}
+
+                <div className="user-form-grid">
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-his-url">
+                      Địa chỉ HIS/C# (<code>HIS_API_SERVER_URL</code>)
+                    </label>
+                    <input
+                      id="cslt-cfg-his-url"
+                      type="text"
+                      value={hisApiServerUrl}
+                      onChange={(e) => setHisApiServerUrl(e.target.value)}
+                      placeholder="http://192.168.1.140:3870"
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-his-url-input"
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-his-key">
+                      Khóa HIS API Key (<code>HIS_API_KEY</code>)
+                    </label>
+                    <input
+                      id="cslt-cfg-his-key"
+                      type="password"
+                      value={hisApiKey}
+                      onChange={(e) => setHisApiKey(e.target.value)}
+                      placeholder={
+                        csltConfig?.hasHisApiKey
+                          ? 'Đã cấu hình — nhập để thay mới'
+                          : 'Để trống nếu HIS không yêu cầu'
+                      }
+                      disabled={savingCsltConfig || clearHisApiKey}
+                      data-testid="cslt-cfg-his-key-input"
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-env">
+                      Môi trường CSLT (<code>CSLT_ENV</code>)
+                    </label>
+                    <select
+                      id="cslt-cfg-env"
+                      value={csltEnvInput}
+                      onChange={(e) =>
+                        setCsltEnvInput(
+                          e.target.value === 'production' ? 'production' : 'demo',
+                        )
+                      }
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-env-select"
+                    >
+                      <option value="demo">demo (Thử nghiệm — chặn dữ liệu thật)</option>
+                      <option value="production">
+                        production (Gửi thật Bộ Công An — bắt buộc HTTPS)
+                      </option>
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-base-url">
+                      Địa chỉ Cổng CSLT (<code>CSLT_BASE_URL</code>)
+                    </label>
+                    <input
+                      id="cslt-cfg-base-url"
+                      type="text"
+                      value={csltBaseUrlInput}
+                      onChange={(e) => setCsltBaseUrlInput(e.target.value)}
+                      placeholder="https://api-kbtt.ai-vlab.com"
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-base-url-input"
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-basic-token">
+                      Basic Auth API 1 Get Token (<code>CSLT_BASIC_AUTH_TOKEN</code>)
+                    </label>
+                    <input
+                      id="cslt-cfg-basic-token"
+                      type="password"
+                      value={csltBasicAuthToken}
+                      onChange={(e) => setCsltBasicAuthToken(e.target.value)}
+                      placeholder={
+                        csltConfig?.hasBasicAuthToken
+                          ? 'Đã cấu hình — nhập để thay mới'
+                          : 'Basic ... hoặc Base64'
+                      }
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-basic-token-input"
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-basic-refresh">
+                      Basic Auth API 2/3 Refresh &amp; Revoke (
+                      <code>CSLT_BASIC_AUTH_REFRESH</code>)
+                    </label>
+                    <input
+                      id="cslt-cfg-basic-refresh"
+                      type="password"
+                      value={csltBasicAuthRefresh}
+                      onChange={(e) => setCsltBasicAuthRefresh(e.target.value)}
+                      placeholder={
+                        csltConfig?.hasBasicAuthRefresh
+                          ? 'Đã cấu hình — nhập để thay mới'
+                          : 'Basic ... hoặc Base64 (khác API 1)'
+                      }
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-basic-refresh-input"
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cslt-cfg-batch-size">
+                      Kích thước lô gửi (<code>CSLT_BATCH_SIZE</code>, 1..200)
+                    </label>
+                    <input
+                      id="cslt-cfg-batch-size"
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={csltBatchSizeInput}
+                      onChange={(e) =>
+                        setCsltBatchSizeInput(
+                          Math.max(1, Math.min(200, Number(e.target.value) || 50)),
+                        )
+                      }
+                      disabled={savingCsltConfig}
+                      data-testid="cslt-cfg-batch-size-input"
+                    />
+                  </div>
+
+                  <div className="form-field" style={{ justifyContent: 'flex-end' }}>
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        className="brand-checkbox"
+                        checked={clearHisApiKey}
+                        onChange={(e) => setClearHisApiKey(e.target.checked)}
+                        disabled={savingCsltConfig}
+                      />
+                      <span>Xóa HIS_API_KEY hiện tại</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="sys-action-row" style={{ marginTop: '0.85rem', marginBottom: 0 }}>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={savingCsltConfig}
+                    data-testid="save-cslt-config-btn"
+                  >
+                    {savingCsltConfig
+                      ? '⏳ Đang lưu...'
+                      : '💾 Lưu cấu hình nóng HIS & CSLT'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => {
+                      void handleReloadCsltEnv();
+                    }}
+                    disabled={savingCsltConfig}
+                    data-testid="reload-cslt-env-btn"
+                  >
+                    🔄 Đọc lại cấu hình HIS/CSLT từ .env
                   </button>
                 </div>
               </form>

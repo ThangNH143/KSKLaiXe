@@ -1,0 +1,30 @@
+======================================================================
+GKSKLaiXe — KIỂM CHỨNG BƯỚC CSLT-S1: CẤU HÌNH, LOGGER REDACT & SHARED CORE
+Thời điểm chạy: 2026-12-26T11:37:24.111Z
+======================================================================
+
+[1] Kiểm chứng cấu hình tùy chọn HIS_* & CSLT_* (không ảnh hưởng GKSK khi để trống)
+- Thiếu biến HIS/CSLT -> PASS: GKSK vẫn nạp OK, CSLT mặc định env=demo, baseUrl=https://api-kbtt.ai-vlab.com, batchSize=50
+- Alias HIS & Q26 loopback (APP_ENV=test + CSLT_ENV=production + http://127.0.0.1:4010) -> PASS
+- CSLT_ENV=production chặn http:// non-loopback và chặn loopback khi APP_ENV=production -> PASS
+
+[2] Kiểm chứng Logger REDACT_PATHS che sạch bí mật & PII CSLT
+Dòng JSON log sau redact:
+{"level":30,"time":"2026-12-26T11:37:24.120Z","service":"gksk-server","actorUsername":"test_staff","csltId":"1000227","env":"demo","action":"declare","AccessToken":"[Redacted]","RefreshToken":"[Redacted]","refresh_token":"[Redacted]","access_token":"[Redacted]","basicAuthToken":"[Redacted]","basicAuthRefresh":"[Redacted]","hisApiKey":"[Redacted]","x-api-key":"[Redacted]","X-Api-Key":"[Redacted]","caseFields":"[Redacted]","case_fields_json":"[Redacted]","anhHoChieuB64":"[Redacted]","anhTruocB64":"[Redacted]","anhSauB64":"[Redacted]","nested":{"hoTen":"[Redacted]","TenBenhNhan":"[Redacted]","soGiayTo":"[Redacted]","soHoChieu":"[Redacted]","soHc":"[Redacted]","soDienThoai":"[Redacted]","diaChi":"[Redacted]","DiaChiChiTiet":"[Redacted]"},"msg":"Kiểm chứng redact CSLT-S1"}
+PASS: 0/22 giá trị bí mật/PII lọt ra log.
+
+[3] Kiểm chứng Danh mục CSLT (31 Khoa/Phòng, 63->34 Tỉnh GSO2_TO_MATT, Giấy tờ 1..9)
+- DEPARTMENT_LIST: 32 mục (0 = Toàn viện + 31 Khoa/Phòng)
+- GSO2_TO_MATT: 63 tỉnh cũ -> 34 maTT mới (vd: 01->101 TP. Hà Nội, 75->713 Đồng Nai, 79->701 TP. Hồ Chí Minh)
+PASS: Toàn bộ danh mục khớp 100% docs/CSLT-SPEC.md §3.3.
+
+[4] Kiểm chứng Chuẩn hóa HIS, Giới tính BHXH (Q15), Non-empty Merge (Q18) & Payload API 4/5/12/13
+- Giới tính BHXH: 0->M, 1->F · Non-empty Merge: giữ 2026-12-29 23:59:59 · HashKey: hash:0b2f050040dec2d6add8
+- Payload API 4 dùng soHoChieu, API 13 dùng soHc, 0 rò rỉ SoBenhAn/PortalStatus -> PASS
+
+[5] Kiểm chứng Pre-validate UTC+7, Luật Gia hạn 30 ngày VN (Q22) & Gia hạn NNN
+- Static validate, CSLT_ARRIVAL_EXPIRED, VN GH 30 ngày (Q22), NNN GH & batch dedup -> PASS
+
+======================================================================
+KẾT LUẬN: TOÀN BỘ 5 MỤC KIỂM CHỨNG BƯỚC CSLT-S1 ĐỀU ĐẠT (PASS)
+======================================================================

@@ -1,0 +1,64 @@
+========================================================================
+QUET BAO MAT LOG TOAN TRINH CSLT-S7 (docs/evidence/CSLT-S7/e2e-server.log)
+Thoi diem: 2026-12-28T01:19:14.097Z
+Che do quet: KHONG phan biet hoa/thuong (case-insensitive)
+Tong so dong log da quet: 78
+Tong so mau kiem tra: 50
+Tong so ket qua ro ri: 0
+========================================================================
+  PASS (0)  TEST NGUYEN VAN AN
+  PASS (0)  TEST TRAN THI BINH
+  PASS (0)  TEST LE MINH CUONG
+  PASS (0)  TEST JOHN SAMPLE
+  PASS (0)  TEST MARIA EXAMPLE
+  PASS (0)  TESTBA260001
+  PASS (0)  TESTBA260002
+  PASS (0)  TESTBA260003
+  PASS (0)  TESTBANN0001
+  PASS (0)  TESTBANN0002
+  PASS (0)  BLK999
+  PASS (0)  075085000111
+  PASS (0)  075192000222
+  PASS (0)  075078000333
+  PASS (0)  TESTP88123
+  PASS (0)  TESTC12345
+  PASS (0)  0900000111
+  PASS (0)  0900000222
+  PASS (0)  0900000333
+  PASS (0)  123 Duong Mau TEST
+  PASS (0)  456 Duong Mau TEST
+  PASS (0)  789 Duong Mau TEST
+  PASS (0)  CHECK_DEMO_BLOCK
+  PASS (0)  000000000999
+  PASS (0)  AccessToken
+  PASS (0)  RefreshToken
+  PASS (0)  refresh_token=
+  PASS (0)  access_token=
+  PASS (0)  refresh_token
+  PASS (0)  access_token
+  PASS (0)  mock-cslt-at-
+  PASS (0)  mock-cslt-rt-
+  PASS (0)  mock-cslt-
+  PASS (0)  CSLT_BASIC_AUTH
+  PASS (0)  HIS_API_KEY
+  PASS (0)  x-api-key
+  PASS (0)  MOCK_CSLT_TOKEN_CLIENT
+  PASS (0)  MOCK_CSLT_REFRESH_CLIENT
+  PASS (0)  Basic TU9DS19DU0xUX1RPS0VOX0NMSUVOVDptb2NrLXRva2VuLXNlY3JldA==
+  PASS (0)  Basic TU9DS19DU0xUX1JFRlJFU0hfQ0xJRU5UOm1vY2stcmVmcmVzaC1zZWNyZXQ=
+  PASS (0)  TU9DS19DU0xUX1RPS0VOX0NMSUVOVDptb2NrLXRva2VuLXNlY3JldA==
+  PASS (0)  TU9DS19DU0xUX1JFRlJFU0hfQ0xJRU5UOm1vY2stcmVmcmVzaC1zZWNyZXQ=
+  PASS (0)  Basic 
+  PASS (0)  mock-his-api-key-test-only
+  PASS (0)  Demo@#$12345
+  PASS (0)  staff1234
+  PASS (0)  mock1234
+  PASS (0)  Bearer 
+  PASS (0)  eyJ
+  PASS (0)  DB_PASSWORD
+
+Loi browser console ngoai du kien: 0
+Thong bao 401 bootstrap GET /api/auth/me (React StrictMode truoc login): 2
+Loi browser pageerror: 0
+Ro ri bi mat trong JSON API response (/api/cslt, /api/config, /api/system, /api/auth): 0
+KET QUA QUET BAO MAT: PASS (0 RO RI)

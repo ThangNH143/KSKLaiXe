@@ -157,3 +157,62 @@ Kết quả điền vào `docs/evidence/S18/S18-report.md` (chỉ mã, `msg_id`,
 - Độ phủ dòng: `shared` ≥ 95%, `server/src/gksk` ≥ 90%, phần còn lại ≥ 80%.
 - Không test nào `skip`/`only`; E2E xanh 3 lần liên tiếp.
 - Hồi quy: mỗi lỗi phát hiện sau này → thêm test tái hiện **trước** khi sửa.
+
+---
+
+## 8. Kế hoạch kiểm thử Phân hệ 2 — Lưu trú CSLT (`CSLT-S1`–`CSLT-S7`)
+
+Toàn bộ test tự động (`npm test`) chạy trên **`InMemoryRepositories`** + **Mock HIS / Mock CSLT** (`tools/mock-gksk-api`), chỉ dùng dữ liệu giả (`SoBenhAn` bắt đầu bằng `TESTBA`, `HoTen` bắt đầu bằng `TEST`).
+
+### 8.1 Fixtures giả cho CSLT
+- **JSON HIS mẫu (`docs/reference/his_soluutru_sample.json`)**:
+  - `vnSample`: `TESTBA260001` (`GioiTinh: "0"` → Nam, đầy đủ giờ `08:15:00`–`16:00:00`), `TESTBA260002` (`GioiTinh: "1"` → Nữ, trống `DenNgay`, trống `LyDoLuuTru` → mặc định `18 - Chữa bệnh`).
+  - `foreignSample`: `TESTBANN0001` (đầy đủ `TamTruDen`), `TESTBANN0002` (chỉ năm sinh `1985` → `Y` + `1985-01-01`, trống `TamTruDen`).
+- **Excel mẫu**: `tblt_vn_sample.xlsx` (19 cột, có dòng chỉ số `4`), `tblt_nn_sample.xlsx` (12 cột, sheet `KBTT` ở vị trí 2, có dòng chỉ số `3`), `reconcile_vn_sample.xlsx` (có `SO_BENH_AN` & giờ gốc `HH:mm:ss`), `not_xlsx.xlsx` (sai magic bytes).
+
+### 8.2 Ma trận ca kiểm thử Pre-validate & Chuẩn hóa (`CSLT-S1`)
+
+| Hạng mục | Ca kích hoạt lỗi / chuyển đổi | Ca hợp lệ / sát biên |
+|---|---|---|
+| Giới tính HIS (`Q15`) | `0`/`"0"` → `M - Nam`, `1`/`"1"` → `F - Nữ`; `"X"` → `invalid` | `"Nam"`, `"M"`, `"Male"` → `M`; `"Nữ"`, `"F"`, `"Female"` → `F` |
+| Loại giấy tờ VN (`1..8`) | Mã `9` → chặn API; CCCD 11/13 số; có khoảng trắng / dấu gạch | CCCD/Căn cước đúng 12 số; CMND 9 hoặc 12 số; GPLX/BHYT ≤ 20; HC ≤ 10 |
+| Lý do cư trú VN (`lyDoCuTru = 20`) | `lyDoCuTru = 20` nhưng `lyDoChiTiet = ""` → chặn | `lyDoCuTru = 20` có `lyDoChiTiet`; `lyDoCuTru = 18` tự bỏ trống `lyDoChiTiet` |
+| Tên trường NNN & `NgaySinhDungDen` | API 4 dùng `soHoChieu`; API 13 dùng `soHc`; `"M - Tháng"` → `"Y"` + `YYYY-01-01` khi gửi API 4 | Khẳng định payload API 13 không dùng `soHoChieu`, API 4 không dùng `soHc` |
+| Ngày giờ đến (`UTC+7`) | Ngày đến `< hôm qua UTC+7` → lỗi chặn `CSLT_ARRIVAL_EXPIRED` | Hôm nay hoặc hôm qua `UTC+7`; giữ nguyên `HH:mm:ss` nếu nguồn có giờ |
+| Ngày đi & `soPhong` | Trống `soPhong` → chặn; trống `DenNgay` → giữ `""` (không tự bịa) | `ngayDiDuKienStr >= ngayDenCsltStr` và `>= hôm qua UTC+7` |
+| Thời hạn tạm trú NNN (API 4) | Trống hoặc `< hôm nay UTC+7` → chặn | `>= hôm nay UTC+7` |
+| Gia hạn VN (API 12 `GH` — `Q22`) | `thoiGianStr <= ngayDi` hiện tại; hoặc ngày dương lịch `> ngày đến + 30 ngày` | `ngayDi < thoiGianStr` và `YYYY-MM-DD <= ngày đến + 30 ngày` (vd đến `01/12 08:00`, gia hạn `31/12 23:59:59` là hợp lệ) |
+| Gia hạn NNN (API 13 `GH`) | Hồ sơ chưa có `thoiHanTamTruStr` mà thiếu `thoiHanTamTruVnStr`; `thoiHanTamTruVnStr < hôm nay` hoặc `< giá trị đã khai trước đó` | Đủ `thoiGianStr > ngayDi` và `thoiHanTamTruVnStr >= max(hôm nay, giá trị đã khai)` |
+| Chống trùng lô | 2 dòng trùng `soGiayTo` (VN) hoặc `soHoChieu\|quocTich` / `soHc\|quocTich` (NNN) | Các giấy tờ khác nhau (hoặc cùng hộ chiếu khác quốc tịch) |
+| `CSLT_BASE_URL` (`CSLT_ENV=production`) | `http://api-tbltkbtt.bocongan.gov.vn` (không phải loopback) hoặc `http://127.0.0.1:4010` khi `APP_ENV=production` → từ chối | `https://...` luôn hợp lệ; `http://127.0.0.1:4010` / `http://localhost:4010` / `http://[::1]:4010` **chỉ** hợp lệ khi `APP_ENV=test` (`Q26`) |
+| Kiểm tra dữ liệu giả `demo` | `SoBenhAn="BA260001"` + `HoTen="Nguyen Van A"` → chặn gửi `demo` | `SoBenhAn="TESTBA01"` hoặc `HoTen="TEST A"` / `"[TEST] NGUYEN"` → cho phép |
+
+### 8.3 `csltClient`, `csltSessionStore` & Chống rò rỉ URL (`CSLT-S3`)
+- API 1 gửi đúng `CSLT_BASIC_AUTH_TOKEN` + `grant-type=api_cslt`; API 2/3 gửi đúng `CSLT_BASIC_AUTH_REFRESH` (khác API 1; tự chuẩn hóa tiền tố `"Basic "` nếu thiếu).
+- HTTP `200` nhưng body `{ "code": "400", "message": "..." }` phải được nhận diện là lỗi `400 PORTAL_VALIDATION` (không coi là thành công).
+- Danh mục API 6–11 hit cache TTL; API 8 tách cache theo từng `maTT`; `clearCatalogCache()` xóa sạch cache.
+- Chia lô `batchSize=50`; lô có 1 ca lỗi `400` (`fallbackSingleOn400`) tự tách gửi lẻ để các ca hợp lệ khác vẫn lên cổng `sent`.
+- Timeout / lỗi mạng / `5xx`: **không retry và không tách lẻ**; dừng ngay các lô tiếp theo và đánh dấu `skipped`.
+- Refresh Mutex: 2 request đồng thời khi `Exp - nowSec <= 60` chỉ gọi API 2 đúng **1 lần**.
+- Tự động gọi API 3 Revoke khi: ngắt kết nối, đổi tài khoản CSLT, đăng xuất webapp (`POST /api/auth/logout`), idle, và shutdown.
+- **Cô lập `scripts/dev-mock.mjs` (`Q26`):** chạy launcher trên máy đã có `.env` trỏ HIS/CSLT thật vẫn ghi đè `GKSK_BASE_URL`/`HIS_API_SERVER_URL`/`CSLT_BASE_URL` = `http://127.0.0.1:4010`, `GKSK_USE_IN_MEMORY_DB=1`, `APP_ENV=test`, `CSLT_ENV=demo` (mặc định) và 2 khóa Basic Auth giả.
+- **Quét log bắt buộc:** sau khi gọi API 2, API 3 và lỗi timeout/401/500 giả lập, kiểm tra log đầu ra chứa **0** lần `refresh_token=`, `access_token=`, `AccessToken`, `RefreshToken`, `Basic `, hay `HIS_API_KEY`.
+
+### 8.4 Sync, Excel, DB, Phân quyền & Hồi quy cô lập (`CSLT-S2`, `S4`, `S5`, `S6`)
+- `recoverCsltOnStartup()`: bản ghi `sending` có `previous_status='sent'`/`'extended'` trả về đúng `previous_status`; bản ghi `sending` có `previous_status='unsent'`/`'failed'`/`null` chuyển sang `'failed'` kèm cảnh báo.
+- **Chống OOM Excel (`Q25`), Đối chiếu `GSO2_TO_MATT` & Import mẫu BCA (`Q21`)**: đọc/xuất trực tiếp `tblt_vn_import.xlsx` hoàn tất `< 2s` không OOM (`sqref 1048576→2000`); unit test tự động đối chiếu 100% 34 `maTT` đích trong `GSO2_TO_MATT` khớp sheet `TINH_THANH` của `tblt_vn_import.xlsx`; xuất NNN ghi đúng vào sheet `'KBTT'` từ dòng 4 (không nhảy dòng 654); Import mẫu BCA đọc được cả file có dòng chỉ số `"1".."19"`/`[EXAMPLE]` lẫn file có bệnh nhân ngay dòng 4/3.
+- Đối chiếu 4 chế độ "tránh lấy lại": `new` (`defaultSelected=true`), `existing_pending_unchanged` (`false`), `existing_pending_modified` (`false`), `already_sent` (`false`); từ chối ghi đè dòng `sending`.
+- **Non-empty Merge (`Q18`)**: hồ sơ có `manual_edited=true` đã bổ sung `ngayDiDuKienStr` trong Drawer khi kéo lại HIS có `DenNgay=""` vẫn giữ nguyên giá trị sửa tay; chỉ xóa về rỗng khi người dùng chủ động bật `overwriteEmpty=true`.
+- **Đặt ngày đi dự kiến hàng loạt (`Q17`)**: mặc định chỉ điền vào hồ sơ trống `ngayDiDuKienStr`, bật `manual_edited=true`.
+- **Quyền `TS`/`GH` (`Q16`), Trộn VN/NNN (`Q23`) & Đồng bộ sau `GH` (`Q22`)**:
+  - Bấm `TS`/`GH` trên `unsent`/`failed`/`invalid`/`checked_out`/`sending` trả `400 CSLT_INVALID_STATUS_FOR_CHECKOUT`; sau `manual_confirm` (ghi audit) chuyển `sent` thì gọi `TS`/`GH` thành công.
+  - Chọn lẫn VN & NNN: `declare`/`checkout` tự tách 2 nhóm chạy đúng API 4/5 & 12/13; `extend` trả `400 CSLT_MIXED_QT_NOT_ALLOWED`.
+  - Sau khi `GH` thành công, `ngay_di_date`, `case_fields_json.ngayDiDuKienStr` (và `thoiHanTamTruStr` NNN nếu gửi) được cập nhật đồng bộ để lần `GH` kế tiếp validate đúng mốc mới.
+- **Khóa xóa cục bộ (`Q24`) & Bảo toàn trạng thái thành công**: `DELETE /api/cslt/cases/:id` trả `409 CSLT_CASE_LOCKED` cho `sending`/`sent`/`checked_out`/`extended`, chỉ cho xóa `invalid`/`unsent`/`failed`. Hồ sơ đã `sent` gọi `GH` bị cổng từ chối `400` vẫn giữ nguyên `status='sent'` và `first_sent_at`.
+- **Cô lập `SoBenhAn` & `PortalStatus`**: khẳng định không xuất hiện trong payload API 4/5/12/13 và không có trong file `tblt_vn_import_*.xlsx` (19 cột, 4 sheet) / `tblt_nn_import_*.xlsx` (12 cột, 2 sheet).
+- **Chặn gửi thật lên `demo`, `GET /api/config` & Đổi nóng cấu hình (`Q19`)**:
+  - `GET /api/config` giữ nguyên đúng 4 khóa; `GET /api/cslt/session` trả `csltEnv`/`csltBaseUrlHost`.
+  - Khi `CSLT_ENV=demo`, gửi thật hồ sơ không phải `TESTBA*`/`TEST*`/`[TEST]*` trả `400 CSLT_DEMO_REAL_DATA_BLOCKED` (`dryRun=true` vẫn chạy được); khi `APP_ENV=test` nhưng `CSLT_ENV=production`, giao diện `/cslt` vẫn hiện banner đỏ và bắt tick xác nhận.
+  - Khi admin gọi `PUT /api/system/cslt-config` đổi `csltEnv`/`csltBaseUrl`/`BasicAuth`, toàn bộ phiên CSLT đang mở trong `csltSessionStore` và cache danh mục API 6–11 đều bị xóa sạch.
+- **Phân quyền API**: nhân viên thường gọi `/api/cslt/check-connection` → `200`, `/api/cslt/cases` → `200` *(chứng minh gắn trước `adminOnlyApi`)*, gọi `/api/system/cslt-config` → `403 FORBIDDEN_SYSTEM_ADMIN`; 3 admin (`admin`, `thangnh`, `kienvd`) gọi được cả hai.
+- **Không hồi quy Phân hệ 1 (GKSK Lái xe)**: toàn bộ test cũ (GKSK XML, Golden Vector, Excel 29 cột, auth, users) vẫn xanh 100%.

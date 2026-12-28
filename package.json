@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev -w @gksk/server\" \"npm run dev -w @gksk/client\"",
-    "dev:mock": "concurrently -n mock,server,client -c yellow,cyan,magenta \"npm run dev -w @gksk/mock-gksk-api\" \"npm run dev -w @gksk/server\" \"npm run dev -w @gksk/client\"",
+    "dev:mock": "node scripts/dev-mock.mjs",
     "lint": "eslint .",
     "typecheck": "npm run build -w @gksk/shared && npm run build -w @gksk/mock-gksk-api && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @gksk/shared && npm run build -w @gksk/mock-gksk-api && npm run test --workspaces --if-present",

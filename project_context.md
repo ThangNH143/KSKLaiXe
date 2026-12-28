@@ -1,7 +1,7 @@
 # project_context.md — Webapp GKSK Lái xe (GKSKLaiXe)
 
-> **Đây là file Agent phải đọc ĐẦU TIÊN, mỗi phiên làm việc.** Sau đó đọc `docs/IMPLEMENTATION-PLAN.md` để biết đang ở bước nào.
-> Cập nhật lần cuối: 23/11/2026 · Phiên bản tài liệu: 1.1
+> **Đây là file Agent phải đọc ĐẦU TIÊN, mỗi phiên làm việc.** Sau đó đọc `docs/IMPLEMENTATION-PLAN.md` (và `docs/CSLT-SPEC.md` khi làm việc với phân hệ Lưu trú CSLT).
+> Cập nhật lần cuối: 25/12/2026 · Phiên bản tài liệu: 1.2
 
 ---
 
@@ -14,7 +14,12 @@ Xây dựng webapp (NodeJS + ReactJS) giúp cơ sở y tế (CSYT) xử lý và 
 3. **Đẩy cổng**: dựng envelope + chữ ký gói tin, gọi API, hiển thị kết quả (`accepted`/`rejected`, lỗi, cảnh báo), tra lại trạng thái theo `msg_id`, gửi lại khi lỗi mạng.
 4. **Kiểm tra và Đối soát**: màn hình danh sách chia tab rõ ràng (**Tất cả** / **Chưa đẩy** / **Đã đẩy thành công** / **Cần xử lý**: Lỗi Excel, Sở từ chối, Lỗi mạng), lọc theo **Đợt import (file Excel)** và ngày, xem chi tiết chỉ đọc (Drawer 25 trường + XML + lịch sử gửi), và **Xuất file Excel đối soát** (kèm trạng thái đẩy, `msg_id`, `certificate_id`, mã lỗi/cảnh báo tiếng Việt).
 
-> **Lưu ý phạm vi giai đoạn hiện tại:** **KHÔNG làm màn hình nhập liệu / chỉnh sửa trực tiếp trên web.** Mọi thao tác thêm mới hoặc sửa dữ liệu lỗi đều thực hiện trên file Excel rồi Import lại vào hệ thống.
+> **Lưu ý phạm vi Phân hệ 1 (GKSK Lái xe):** **KHÔNG làm màn hình nhập liệu / chỉnh sửa giấy GKSK trực tiếp trên web.** Mọi thao tác thêm mới hoặc sửa dữ liệu lỗi của GKSK đều thực hiện trên file Excel rồi Import lại vào hệ thống.
+
+### Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`/cslt`, bổ sung v1.2 — chi tiết tại `docs/CSLT-SPEC.md`)
+
+5. **Kéo HSBA từ API HIS/C# & Import Excel tránh lấy lại**: gọi `POST /api/baocaobv/soluutru` (hỗ trợ `khoa_id = 0 | null` lấy toàn viện trong 1 lần gọi, hoặc từng khoa, cho cả công dân VN `qt = 291` và người nước ngoài `qt = 0`) hoặc nạp file Excel; xem trước đối chiếu theo `(cslt_env, record_key)` — mặc định **chỉ chọn lưu các HSBA mới** để tránh lấy lại các `SoBenhAn` đã có, và lưu bền vững vào MSSQL (`dbo.gksk_cslt_*`) để mở phần mềm lên là tìm kiếm/đối soát ngay.
+6. **Đẩy cổng CSLT Bộ Công An (13 API v1.5) theo phiên từng nhân viên**: mỗi người dùng đăng nhập tài khoản CSLT của mình trên giao diện (lưu token trong RAM server, tự Refresh có mutex, tự Revoke khi thoát); thực hiện quy trình gửi 2 bước (`dryRun` pre-validate `UTC+7` → gửi thật có chia lô + `fallbackSingleOn400`, dừng ngay không retry khi timeout/5xx) cho **Khai báo mới** (API 4/5), **Trả sớm `TS`** & **Gia hạn `GH`** (API 12/13). Cho phép **sửa nhanh trong Drawer** đối với HSBA CSLT chưa đẩy thành công (`invalid | unsent | failed`), nút **Xác nhận đã có trên cổng**, nút **Kiểm tra kết nối HIS & CSLT** cho mọi user, và **Xuất Excel mẫu Cổng BCA (19/12 cột)** + **Xuất Excel Đối soát**.
 
 Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0_1_md.md` (v1.0.1 – **Dự thảo**). Các tài liệu trong `docs/` là bản chắt lọc để Agent làm việc nhanh; nếu có mâu thuẫn thì **bản gốc trong `docs/reference/` thắng**, và Agent phải ghi lại vào `docs/OPEN-QUESTIONS.md`.
 
@@ -43,9 +48,9 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 | D2 | **TypeScript** toàn bộ; Node ≥ 20 LTS | Giảm sai sót kiểu dữ liệu |
 | D3 | Backend: Express 4.x; Frontend: React 18 + Vite + React Router | Phổ biến, đơn giản |
 | D4 | Kiểm tra dữ liệu & cấu hình: hàm thuần `validateRecord` ở `shared` + `zod` cho cấu hình/API (bỏ `react-hook-form` vì không làm màn hình nhập liệu) | Một nguồn luật, gọn nhẹ |
-| D5 | DB: **MSSQL** (`mssql` package) trên SQL Server hiện tại, dùng tiền tố bảng **`gksk_`** (`gksk_certificates`, `gksk_submissions`, `gksk_import_batches`, `gksk_schema_migrations`) và tự chạy migration tạo bảng nếu chưa có. Tách **Repository Interface**: khi chạy `npm test` mặc định dùng bộ lưu trữ trong bộ nhớ (`InMemoryRepository`) để test nhanh và tuyệt đối không đụng vào MSSQL đang vận hành; có `npm run test:mssql` riêng cho DB test | Tận dụng hạ tầng MSSQL sẵn có của đơn vị, an toàn cho cả DB dùng chung lẫn DB riêng |
-| D6 | Excel: **`exceljs`** (không dùng gói `xlsx`/SheetJS trên npm) cho cả đọc file import, tạo file mẫu và xuất file Excel đối soát | `xlsx` trên npm bản cũ, có lỗ hổng đã biết |
-| D7 | Thông tin đăng nhập CSYT chỉ nằm ở **server `.env`**, trình duyệt **không bao giờ** thấy token/mật khẩu | Bảo mật |
+| D5 | DB: **MSSQL** (`mssql` package) trên SQL Server hiện tại, dùng tiền tố bảng **`gksk_`** (8 bảng: `gksk_schema_migrations`, `gksk_users`, `gksk_import_batches`, `gksk_certificates`, `gksk_submissions`, `gksk_cslt_batches`, `gksk_cslt_cases`, `gksk_cslt_submissions`) và tự chạy migration tạo bảng nếu chưa có. Tách **Repository Interface**: khi chạy `npm test` mặc định dùng bộ lưu trữ trong bộ nhớ (`InMemoryRepository`) để test nhanh và tuyệt đối không đụng vào MSSQL đang vận hành; có `npm run test:mssql` riêng cho DB test | Tận dụng hạ tầng MSSQL sẵn có của đơn vị, an toàn cho cả DB dùng chung lẫn DB riêng |
+| D6 | Excel: **`exceljs`** (không dùng gói `xlsx`/SheetJS trên npm) cho toàn bộ đọc/ghi Excel GKSK và 2 biểu mẫu Excel Lưu trú CSLT (mẫu Cổng BCA 19/12 cột & mẫu Đối soát) | `xlsx` trên npm bản cũ, có lỗ hổng đã biết |
+| D7 | Thông tin đăng nhập CSYT Sở Y tế và khóa `CSLT_BASIC_AUTH_*` / `HIS_API_KEY` chỉ nằm ở **server `.env`** (chỉ 3 tài khoản quản trị `admin`, `thangnh`, `kienvd` được cấu hình nóng); phiên tài khoản CSLT Bộ Công An do từng nhân viên đăng nhập giữ trên RAM server — trình duyệt **không bao giờ** thấy token/mật khẩu/API key; mọi user đã đăng nhập đều có nút kiểm tra kết nối trên màn hình Lưu trú | Bảo mật & thuận tiện vận hành |
 | D8 | App có đăng nhập riêng (một tài khoản nội bộ cấu hình trong `.env`) | Tránh người lạ trong mạng nội bộ gửi giấy bằng tài khoản CSYT |
 | D9 | XML: tự dựng bằng code với escape chặt, **không** có DOCTYPE/comment/`Signature`; hỗ trợ tải lẻ `.xml` và đóng gói `.zip` | API từ chối DOCTYPE; tiện xuất hàng loạt |
 | D10 | Test: Vitest (+ Supertest cho API, Playwright cho E2E ở S17) | |
@@ -71,7 +76,10 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 14. **Token hết hạn sau 12 giờ** → đăng nhập lại; gặp 403 thì đăng nhập lại **đúng một lần** rồi thử lại, vẫn 403 thì báo lỗi.
 15. **Độ dài thẻ theo bảng BHXH** (DATA-SPEC §1): `SOCMND_PASSPORT` ≤ 12, `NOICAP` ≤ 30, `HANGBANGLAI` ≤ 10, mã tỉnh/huyện/xã ≤ 10… Vượt → server chỉ cảnh báo `GKSK_FIELD_TOO_LONG`. `SO`: BHXH quy định 20 nhưng ví dụ của BHXH dài 21 (`00001/GKSKLX/34001/20`); Sở từ chối khi > 30.
 16. **Thứ tự thẻ XML theo bảng BHXH** (bắt đầu `SO`, `NGAYKHAM`, `HOTEN`… kết thúc `STATE`), không theo bảng của Sở. Thẻ giới tính: app xuất `GIOITINHVAL`; Excel chấp nhận cả `GIOITINH`.
-17. **An toàn MSSQL:** mọi bảng phải có tiền tố `gksk_`; truy vấn bắt buộc dùng tham số (`request.input(...)`), tuyệt đối cấm ghép chuỗi SQL; `npm test` mặc định chỉ chạy trên `InMemoryRepository` để không bao giờ tác động lên MSSQL đang vận hành.
+17. **An toàn MSSQL:** mọi bảng phải có tiền tố `gksk_` (đủ 8 bảng); truy vấn bắt buộc dùng tham số (`request.input(...)`), tuyệt đối cấm ghép chuỗi SQL; `npm test` mặc định chỉ chạy trên `InMemoryRepository` để không bao giờ tác động lên MSSQL đang vận hành.
+18. **Bẫy giao thức CSLT Bộ Công An (`docs/CSLT-SPEC.md`):** API 4 dùng `soHoChieu` nhưng API 13 dùng **`soHc`**; 2 khóa Basic Auth tách biệt (API 1 ≠ API 2/3); mã giới tính số từ HIS `/api/baocaobv/soluutru` theo chuẩn BHXH (`0 = Nam`, `1 = Nữ`, **khác** `BVLK_Report`); kiểm tra đồng thời `res.ok` và `String(body.code) === "200"`; **cấm log full URL / query string** của API 2 & 3 (chứa token).
+19. **An toàn môi trường & dữ liệu CSLT:** `CSLT_ENV=demo` **chặn cứng gửi thật** dữ liệu bệnh nhân thật (chỉ nhận `TESTBA*` / `TEST*`); banner đỏ & hộp xác nhận production trên `/cslt` phụ thuộc độc lập vào **`CSLT_ENV === 'production'`**. `TS`/`GH` chỉ mở cho `sent`/`extended`; kéo lại HIS dùng **Non-empty Merge** bảo vệ dữ liệu sửa tay (`manual_edited`).
+20. **Thứ tự gắn router CSLT:** trong `server/src/app.ts`, **bắt buộc** gắn `createCsltRouter(...)` **trước** `adminOnlyApi` để nhân viên thường không bị `403 FORBIDDEN_SYSTEM_ADMIN`.
 
 ## 5. Bản đồ tài liệu — thứ tự đọc
 
@@ -85,6 +93,7 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 | 6 | `docs/API-CONTRACT.md` | Hợp đồng API đã chắt lọc: envelope, chữ ký, phản hồi, mã lỗi/cảnh báo, retry |
 | 7 | `docs/TEST-PLAN.md` | Chiến lược test, fixtures, ma trận ca kiểm thử, kiểm thử thủ công trên máy chủ thật |
 | 8 | `docs/OPEN-QUESTIONS.md` | Điểm chưa rõ — Agent ghi thêm vào đây thay vì tự đoán |
+| 9 | `docs/CSLT-SPEC.md` | Đặc tả toàn diện Phân hệ 2: Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (v1.5), nguồn HIS/Excel, 3 bảng `gksk_cslt_*` |
 | — | `CHANGELOG.md` | Nhật ký thay đổi — **cập nhật sau mỗi bước** |
 | — | `docs/reference/*` | Tài liệu gốc, Postman, script mẫu. **Chỉ đọc, không sửa** |
 
@@ -130,6 +139,14 @@ GKSK_HTTP_TIMEOUT_MS=30000
 APP_LOGIN_USER=admin
 APP_LOGIN_PASSWORD_HASH=...                  # bcrypt
 SESSION_SECRET=...                           # chuỗi ngẫu nhiên dài
+
+# Tùy chọn cho Phân hệ 2 — Lưu trú CSLT Bộ Công An & Nguồn HIS/C# (xem docs/CSLT-SPEC.md §5.1)
+HIS_API_SERVER_URL=http://192.168.1.140:3870
+HIS_API_KEY=
+CSLT_ENV=demo                                # demo | production
+CSLT_BASE_URL=                               # để trống tự suy theo CSLT_ENV
+CSLT_BASIC_AUTH_TOKEN=                       # Basic Auth cho API 1 Get Token
+CSLT_BASIC_AUTH_REFRESH=                     # Basic Auth cho API 2 Refresh & API 3 Revoke
 ```
 
 `.env` **không commit**. Chỉ commit `.env.example`.
@@ -147,7 +164,9 @@ SESSION_SECRET=...                           # chuỗi ngẫu nhiên dài
 
 ## 9. Trạng thái hiện tại
 
-Xem `CHANGELOG.md`. Bước bắt đầu: **S0**.
+Xem `CHANGELOG.md`:
+- **Phân hệ 1 (GKSK Lái xe — Sở Y tế Đồng Nai):** Đã hoàn tất phiên bản **`v1.0.0`** (`S0`–`S19`).
+- **Phân hệ 2 (Lưu trú & Tạm trú CSLT — Bộ Công An v1.5):** Đã chốt 100% bộ tài liệu đặc tả (`Q14`–`Q26`), kế hoạch `CSLT-S1`–`CSLT-S7`, bộ prompt copy-paste `STEP-PROMPTS.md`, tài liệu API gốc, JSON mẫu HIS & 2 biểu mẫu Excel BCA; **bước kế tiếp: `CSLT-S1`** (**sẵn sàng bắt đầu code**).
 
 ## 10. Câu hỏi mở (tóm tắt — chi tiết ở `docs/OPEN-QUESTIONS.md`)
 

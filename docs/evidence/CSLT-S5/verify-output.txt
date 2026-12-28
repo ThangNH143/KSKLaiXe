@@ -1,0 +1,47 @@
+========================================================================
+BIÊN BẢN KIỂM CHỨNG BƯỚC CSLT-S5 — csltPortalService & ROUTES /api/cslt/*
+Thời gian chạy (UTC): 2026-12-28T00:38:51.630Z
+Mock HIS/CSLT cục bộ: http://127.0.0.1:64304
+Dữ liệu sử dụng: 100% dữ liệu giả TESTBA*/TEST* (InMemoryRepositories)
+========================================================================
+
+[1/8] Kiểm tra /api/config (4 khóa), /api/cslt/session & thứ tự gắn Router trước adminOnlyApi
+- GET /api/config: 4 khóa khóa cứng [appEnv, baseUrlHost, facilityId, facilityName] (PASS)
+- Tổng số route /api/cslt/* đăng ký: 18, /api/system/cslt-config: 2 (PASS)
+- User thường -> /api/cslt/session (200), /api/cslt/cases (200), /api/cslt/check-connection (200), /api/system/cslt-config (403 FORBIDDEN_SYSTEM_ADMIN) (PASS)
+
+[2/8] Chặn cứng dữ liệu không phải TEST* lên CSLT_ENV=demo (400) & confirmProduction
+- CSLT_ENV=demo + dryRun=true -> 200 (demoUnsafeCount=1, canSubmit=false) (PASS)
+- CSLT_ENV=demo + dryRun=false -> 400 CSLT_DEMO_REAL_DATA_BLOCKED (0 gửi tới cổng) (PASS)
+
+[3/8] Tách VN/NNN (Q23), đồng bộ GH (Q22) & bảo toàn trạng thái thành công khi lỗi
+- declare trộn VN+NNN -> tự tách API 5 & API 4 thành công 2/2 (PASS)
+- extend trộn VN+NNN -> 400 CSLT_MIXED_QT_NOT_ALLOWED (PASS)
+- GH VN & GH NNN -> đồng bộ ngayDiDate, ngayDiDuKienStr, thoiHanTamTruStr (PASS)
+- GH lặp bị từ chối 400 -> bảo toàn status="extended" & ghi submission failed (PASS)
+- checkout (TS) trộn VN+NNN -> tự tách API 12 & API 13 (soHc="TESTP55001") thành công 2/2 (PASS)
+
+[4/8] TS/GH chỉ cho sent/extended (Q16) & manual_confirm (audit)
+- TS trên unsent -> 400 CSLT_INVALID_STATUS_FOR_CHECKOUT (PASS)
+- manual-confirm note < 5 -> 400; note hợp lệ -> 200 status="sent" + audit submission (PASS)
+
+[5/8] Khóa DELETE 409 (Q24), Export BCA bắt buộc qt=291|0 & In-flight lock 409
+- DELETE hồ sơ sent -> 409 CSLT_CASE_LOCKED (PASS)
+- GET /api/cslt/export/bca-excel thiếu qt -> 400 CSLT_QT_REQUIRED; qt=291 -> 200 .xlsx hợp lệ (PASS)
+- In-flight lock khi gửi đúp song song -> 409 CSLT_SUBMIT_IN_FLIGHT (PASS)
+
+[6/8] PUT /api/system/cslt-config (HTTPS/loopback Q26, thu hồi phiên & xóa cache)
+- CSLT_ENV=production + HTTP non-loopback -> 400 INVALID_CSLT_BASE_URL (PASS)
+- APP_ENV=production + CSLT_ENV=production + HTTP loopback -> 400 INVALID_CSLT_BASE_URL (PASS)
+- APP_ENV=test + CSLT_ENV=production + HTTP loopback -> 200 (Q26), revoke 1 phiên CSLT, xóa cache API 6-11 (fromCache=true->false) & lưu .env an toàn (PASS)
+- CSLT_ENV=production gửi thật thiếu confirmProduction -> 400 CSLT_PROD_CONFIRM_REQUIRED (PASS)
+
+[7/8] POST /api/auth/logout tự gọi API 3 Revoke thu hồi phiên CSLT
+- activeSessionCount: 1 -> 0; mock revokeCallCount: 1 -> 2 (PASS)
+
+[8/8] Quét log bảo mật (0 rò rỉ token/URL query/Basic Auth/HIS_API_KEY/PII)
+- Đã quét 45 dòng log trước 12 mẫu cấm -> 0 rò rỉ (PASS)
+
+========================================================================
+TỔNG KẾT CSLT-S5: PASS 8/8 HẠNG MỤC KIỂM CHỨNG
+========================================================================

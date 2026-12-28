@@ -1,0 +1,48 @@
+========================================================================
+BIEN BAN KIEM CHUNG CSLT-S6 — FRONTEND LUU TRU (/cslt) & CAU HINH NONG
+Thoi diem: 2026-12-28T00:59:37.931Z
+========================================================================
+
+[1/5] Kiem tra danh sach tep ma nguon & component tests...
+  PASS  client/src/api/cslt.ts (15973 bytes)
+  PASS  client/src/api/system.ts (3841 bytes)
+  PASS  client/src/api/index.ts (205 bytes)
+  PASS  client/src/App.tsx (7981 bytes)
+  PASS  client/src/pages/CsltPage.tsx (47044 bytes)
+  PASS  client/src/pages/CsltPage.test.tsx (27209 bytes)
+  PASS  client/src/components/cslt/CsltConnectionBar.tsx (20907 bytes)
+  PASS  client/src/components/cslt/CsltSyncModal.tsx (23965 bytes)
+  PASS  client/src/components/cslt/CsltCaseDrawer.tsx (44542 bytes)
+  PASS  client/src/components/cslt/CsltSubmitModal.tsx (22009 bytes)
+  PASS  client/src/components/cslt/CsltStatusBadge.tsx (2386 bytes)
+  PASS  client/src/components/cslt/csltUiHelpers.ts (340 bytes)
+  PASS  client/src/components/SystemAdminModal.tsx (53057 bytes)
+
+[2/5] Kiem toan khong dung alert()/confirm() & 100% request qua http.ts...
+  PASS  0 lan goi alert()/confirm() tren toan bo UI CSLT & SystemAdminModal.
+  PASS  client/src/api/cslt.ts di 100% qua http.ts (gan X-Requested-With: gksk).
+
+[3/5] Kiem toan dieu huong /cslt, phan quyen SystemAdminModal & doc lap CSLT_ENV...
+  PASS  App.tsx gan route /cslt & link dieu huong Luu tru (CSLT).
+  PASS  SystemAdminModal.tsx chi hien thi cslt-config-form cho 3 admin (admin, thangnh, kienvd).
+  PASS  Banner do & checkbox xac nhan gui that phu thuoc doc lap vao CSLT_ENV.
+
+[4/5] Kiem tra du 7 anh chup man hinh PNG tai docs/evidence/CSLT-S6/...
+  PASS  docs/evidence/CSLT-S6/01-cslt-main-list.png (78614 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/02-cslt-check-connection.png (92515 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/03-cslt-sync-his-preview.png (87913 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/04-cslt-drawer-edit.png (74160 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/05-cslt-submit-2step.png (81535 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/06-cslt-prod-env-banner.png (172249 bytes, PNG valid)
+  PASS  docs/evidence/CSLT-S6/07-system-admin-cslt-config.png (95327 bytes, PNG valid)
+
+[5/5] Tong ket kiem chung Browser Subagent tren dev:mock:
+  - Demo mode (CSLT_ENV=demo, APP_ENV=test, InMemory DB, mock 127.0.0.1:4010):
+    * 01-cslt-main-list.png, 02-cslt-check-connection.png, 03-cslt-sync-his-preview.png,
+      04-cslt-drawer-edit.png, 05-cslt-submit-2step.png, 07-system-admin-cslt-config.png
+    * Da kiem tra: 0 loi console, 0 lo token, 100% du lieu gia TEST*/TESTBA*, Payload JSON co lap SoBenhAn.
+  - Production banner mode (CSLT_ENV=production, APP_ENV=test, InMemory DB, mock 127.0.0.1:4010):
+    * 06-cslt-prod-env-banner.png
+    * Da kiem tra: header GKSK van hien "Kiem thu" (APP_ENV=test), nhung /cslt hien banner do PRODUCTION & badge [PRODUCTION] + checkbox xac nhan gui that theo CSLT_ENV.
+
+KET QUA KIEM CHUNG CSLT-S6: PASS 5/5 HANG MUC.

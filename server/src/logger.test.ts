@@ -140,4 +140,132 @@ describe('logger redact', () => {
     expect(entry.cert.record.fields).toBe('[Redacted]');
     expect(entry.meta).toEqual({ facilityId: '75001', httpStatus: 200 });
   });
+
+  it('che toàn bộ bí mật và PII của Phân hệ 2 (CSLT & HIS) theo CSLT-SPEC.md §8 #1', () => {
+    const mem = createMemoryStream();
+    const log = createLogger({ level: 'info', destination: mem.stream });
+
+    const requiredCsltKeys = [
+      'AccessToken',
+      'RefreshToken',
+      'accessToken',
+      'refreshToken',
+      'refresh_token',
+      'access_token',
+      'basicAuthToken',
+      'basicAuthRefresh',
+      'hisApiKey',
+      'CSLT_BASIC_AUTH_TOKEN',
+      'CSLT_BASIC_AUTH_REFRESH',
+      'HIS_API_KEY',
+      'CSHARP_API_KEY',
+      'caseFields',
+      'case_fields_json',
+      'anhHoChieuB64',
+      'anhTruocB64',
+      'anhSauB64',
+      'hoTen',
+      'TenBenhNhan',
+      'soGiayTo',
+      'SoGiayTo',
+      'soHoChieu',
+      'SoHoChieu',
+      'soHc',
+      'soDienThoai',
+      'SoDienThoai',
+      'diaChi',
+      'DiaChiChiTiet',
+    ];
+    for (const key of requiredCsltKeys) {
+      expect(REDACT_PATHS).toContain(key);
+      expect(REDACT_PATHS).toContain(`*.${key}`);
+    }
+    expect(REDACT_PATHS).toContain('["x-api-key"]');
+    expect(REDACT_PATHS).toContain('["X-Api-Key"]');
+    expect(REDACT_PATHS).toContain('*["x-api-key"]');
+    expect(REDACT_PATHS).toContain('*["X-Api-Key"]');
+
+    log.info(
+      {
+        actorUsername: 'staff01',
+        csltId: '1000227',
+        env: 'demo',
+        action: 'declare',
+        dryRun: false,
+        AccessToken: 'SECRET_CSLT_ACCESS_001',
+        RefreshToken: 'SECRET_CSLT_REFRESH_002',
+        refresh_token: 'SECRET_QUERY_REFRESH_003',
+        access_token: 'SECRET_QUERY_ACCESS_004',
+        basicAuthToken: 'Basic SECRET_API1_005',
+        basicAuthRefresh: 'Basic SECRET_API23_006',
+        hisApiKey: 'SECRET_HIS_KEY_007',
+        'x-api-key': 'SECRET_HEADER_LOWER_008',
+        'X-Api-Key': 'SECRET_HEADER_TITLE_009',
+        caseFields: { hoTen: 'TEST SECRET PERSON', soGiayTo: '075085000999' },
+        case_fields_json: '{"hoTen":"TEST SECRET JSON"}',
+        anhHoChieuB64: 'B64_PASSPORT_IMAGE_SECRET',
+        anhTruocB64: 'B64_FRONT_IMAGE_SECRET',
+        anhSauB64: 'B64_BACK_IMAGE_SECRET',
+        nested: {
+          headers: {
+            'x-api-key': 'SECRET_NESTED_APIKEY_010',
+            'X-Api-Key': 'SECRET_NESTED_APIKEY_011',
+          },
+          patient: {
+            hoTen: 'TEST NGUYEN VAN SECRET',
+            TenBenhNhan: 'TEST HIS PATIENT SECRET',
+            soGiayTo: '075085000777',
+            soHoChieu: 'TESTP999888',
+            soHc: 'TESTHC777666',
+            soDienThoai: '0909888777',
+            diaChi: '123 Duong Bi Mat',
+            DiaChiChiTiet: '456 Duong Bi Mat HIS',
+          },
+        },
+      },
+      'test cslt redact',
+    );
+
+    const raw = mem.getRawOutput();
+    const forbidden = [
+      'SECRET_CSLT_ACCESS_001',
+      'SECRET_CSLT_REFRESH_002',
+      'SECRET_QUERY_REFRESH_003',
+      'SECRET_QUERY_ACCESS_004',
+      'SECRET_API1_005',
+      'SECRET_API23_006',
+      'SECRET_HIS_KEY_007',
+      'SECRET_HEADER_LOWER_008',
+      'SECRET_HEADER_TITLE_009',
+      'SECRET_NESTED_APIKEY_010',
+      'SECRET_NESTED_APIKEY_011',
+      'TEST SECRET PERSON',
+      '075085000999',
+      'TEST SECRET JSON',
+      'B64_PASSPORT_IMAGE_SECRET',
+      'B64_FRONT_IMAGE_SECRET',
+      'B64_BACK_IMAGE_SECRET',
+      'TEST NGUYEN VAN SECRET',
+      'TEST HIS PATIENT SECRET',
+      '075085000777',
+      'TESTP999888',
+      'TESTHC777666',
+      '0909888777',
+      '123 Duong Bi Mat',
+      '456 Duong Bi Mat HIS',
+    ];
+    for (const secret of forbidden) {
+      expect(raw).not.toContain(secret);
+    }
+
+    const entry = mem.getParsedLines()[0] as Record<string, unknown>;
+    expect(entry.actorUsername).toBe('staff01');
+    expect(entry.csltId).toBe('1000227');
+    expect(entry.env).toBe('demo');
+    expect(entry.AccessToken).toBe('[Redacted]');
+    expect(entry.RefreshToken).toBe('[Redacted]');
+    expect(entry['x-api-key']).toBe('[Redacted]');
+    expect(entry['X-Api-Key']).toBe('[Redacted]');
+    expect(entry.caseFields).toBe('[Redacted]');
+  });
 });

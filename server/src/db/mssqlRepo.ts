@@ -1,8 +1,18 @@
 import sql from 'mssql';
-import type { CertificateStatus } from '@gksk/shared';
+import type {
+  CertificateStatus,
+  CsltCaseStatus,
+  CsltEnv,
+  CsltQt,
+  CsltSourceType,
+} from '@gksk/shared';
 import {
+  cloneCsltCaseFields,
   cloneGkskRecord,
+  createEmptyCsltCaseCounts,
   createEmptyReconcileCounts,
+  normalizeDateOnlyFilter,
+  parseCsltCaseFieldsJson,
   parseDateFilterEndIso,
   parseDateFilterStartIso,
   parseFieldsJson,
@@ -10,28 +20,50 @@ import {
   toIsoTimestamp,
   toSafeUserRow,
 } from './inMemoryRepo.js';
-import type {
-  BatchesRepository,
-  CertificateCountFilter,
-  CertificateListQuery,
-  CertificateListResult,
-  CertificateRow,
-  CertificatesRepository,
-  CreateImportBatchInput,
-  CreateSubmissionInput,
-  DbRepositories,
-  ImportBatchRow,
-  ReconcileCounts,
-  SafeUserRow,
-  SubmissionRow,
-  SubmissionsRepository,
-  UpdateCertificateStatusInput,
-  UpdateSubmissionInput,
-  UpsertCertificateInput,
-  UpsertCertificateResult,
-  UpsertUserInput,
-  UserRow,
-  UsersRepository,
+import {
+  CSLT_RECOVER_DECLARE_MESSAGE,
+  CSLT_RECOVER_TS_GH_MESSAGE,
+  type BatchesRepository,
+  type CertificateCountFilter,
+  type CertificateListQuery,
+  type CertificateListResult,
+  type CertificateRow,
+  type CertificatesRepository,
+  type CreateCsltBatchInput,
+  type CreateCsltSubmissionInput,
+  type CreateImportBatchInput,
+  type CreateSubmissionInput,
+  type CsltBatchListFilter,
+  type CsltBatchRow,
+  type CsltBatchesRepository,
+  type CsltCaseCountFilter,
+  type CsltCaseCounts,
+  type CsltCaseLastAction,
+  type CsltCaseListQuery,
+  type CsltCaseListResult,
+  type CsltCaseRow,
+  type CsltCasesRepository,
+  type CsltSubmissionOperation,
+  type CsltSubmissionResultStatus,
+  type CsltSubmissionRow,
+  type CsltSubmissionsRepository,
+  type DbRepositories,
+  type ImportBatchRow,
+  type ReconcileCounts,
+  type RecoverCsltStartupResult,
+  type SafeUserRow,
+  type SubmissionRow,
+  type SubmissionsRepository,
+  type UpdateCertificateStatusInput,
+  type UpdateCsltCaseInput,
+  type UpdateSubmissionInput,
+  type UpsertCertificateInput,
+  type UpsertCertificateResult,
+  type UpsertCsltCaseInput,
+  type UpsertCsltCaseResult,
+  type UpsertUserInput,
+  type UserRow,
+  type UsersRepository,
 } from './types.js';
 
 interface RawUserRecord {
@@ -93,6 +125,66 @@ interface RawSubmissionRecord {
   last_error: string | null;
   created_at: Date | string;
   finished_at: Date | string | null;
+}
+
+interface RawCsltBatchRecord {
+  id: number;
+  cslt_env: string;
+  source_type: string;
+  source_label: string;
+  qt: number;
+  fetched_count: number;
+  inserted_count: number;
+  updated_count: number;
+  skipped_count: number;
+  created_by: string;
+  created_at: Date | string;
+}
+
+interface RawCsltCaseRecord {
+  id: number;
+  cslt_env: string;
+  record_key: string;
+  so_benh_an: string | null;
+  qt: number;
+  ho_ten: string;
+  so_giay_to: string;
+  khoa_id: number | null;
+  ten_khoa: string;
+  ngay_den_date: string | null;
+  ngay_di_date: string | null;
+  case_fields_json: string;
+  data_sha256: string;
+  status: string;
+  previous_status: string | null;
+  manual_edited: boolean | number;
+  last_action: string | null;
+  last_extended_to: string | null;
+  last_message: string | null;
+  cslt_id: string | null;
+  batch_id: number | null;
+  batch_label?: string | null;
+  first_sent_at: Date | string | null;
+  updated_by: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface RawCsltSubmissionRecord {
+  id: number;
+  case_id: number;
+  cslt_env: string;
+  action: string;
+  operation: string;
+  http_status: number | null;
+  api_code: string | null;
+  result_status: string;
+  cslt_id: string | null;
+  cslt_username: string | null;
+  actor_username: string;
+  extended_to: string | null;
+  response_message: string | null;
+  created_at: Date | string;
 }
 
 /**
@@ -180,10 +272,108 @@ function bindBaseFilterInputs(
   return request;
 }
 
+function mapRawCsltBatchRow(raw: RawCsltBatchRecord): CsltBatchRow {
+  return {
+    id: Number(raw.id),
+    csltEnv: raw.cslt_env === 'production' ? 'production' : 'demo',
+    sourceType: raw.source_type as CsltSourceType,
+    sourceLabel: raw.source_label,
+    qt: Number(raw.qt) === 0 ? 0 : 291,
+    fetchedCount: Number(raw.fetched_count),
+    insertedCount: Number(raw.inserted_count),
+    updatedCount: Number(raw.updated_count),
+    skippedCount: Number(raw.skipped_count),
+    createdBy: raw.created_by,
+    createdAt: toIsoTimestamp(raw.created_at),
+  };
+}
+
+function mapRawCsltCaseRow(raw: RawCsltCaseRecord): CsltCaseRow {
+  const qt: CsltQt = Number(raw.qt) === 0 ? 0 : 291;
+  return {
+    id: Number(raw.id),
+    csltEnv: raw.cslt_env === 'production' ? 'production' : 'demo',
+    recordKey: raw.record_key,
+    soBenhAn: raw.so_benh_an ?? null,
+    qt,
+    hoTen: raw.ho_ten,
+    soGiayTo: raw.so_giay_to ?? '',
+    khoaId:
+      raw.khoa_id !== null && raw.khoa_id !== undefined ? Number(raw.khoa_id) : null,
+    tenKhoa: raw.ten_khoa ?? '',
+    ngayDenDate: raw.ngay_den_date ? raw.ngay_den_date.trim() : null,
+    ngayDiDate: raw.ngay_di_date ? raw.ngay_di_date.trim() : null,
+    caseFields: parseCsltCaseFieldsJson(raw.case_fields_json, qt),
+    caseFieldsJson: raw.case_fields_json,
+    dataSha256: raw.data_sha256.trim(),
+    status: raw.status as CsltCaseStatus,
+    previousStatus: raw.previous_status
+      ? (raw.previous_status as CsltCaseStatus)
+      : null,
+    manualEdited: Boolean(raw.manual_edited),
+    lastAction: raw.last_action ? (raw.last_action as CsltCaseLastAction) : null,
+    lastExtendedTo: raw.last_extended_to ?? null,
+    lastMessage: raw.last_message ?? null,
+    csltId: raw.cslt_id ?? null,
+    batchId:
+      raw.batch_id !== null && raw.batch_id !== undefined ? Number(raw.batch_id) : null,
+    batchLabel: raw.batch_label ?? null,
+    firstSentAt: raw.first_sent_at ? toIsoTimestamp(raw.first_sent_at) : null,
+    updatedBy: raw.updated_by,
+    createdAt: toIsoTimestamp(raw.created_at),
+    updatedAt: toIsoTimestamp(raw.updated_at),
+  };
+}
+
+function mapRawCsltSubmissionRow(raw: RawCsltSubmissionRecord): CsltSubmissionRow {
+  return {
+    id: Number(raw.id),
+    caseId: Number(raw.case_id),
+    csltEnv: raw.cslt_env === 'production' ? 'production' : 'demo',
+    action: raw.action as CsltCaseLastAction,
+    operation: raw.operation as CsltSubmissionOperation,
+    httpStatus:
+      raw.http_status !== null && raw.http_status !== undefined
+        ? Number(raw.http_status)
+        : null,
+    apiCode: raw.api_code ?? null,
+    resultStatus: raw.result_status as CsltSubmissionResultStatus,
+    csltId: raw.cslt_id ?? null,
+    csltUsername: raw.cslt_username ?? null,
+    actorUsername: raw.actor_username,
+    extendedTo: raw.extended_to ?? null,
+    responseMessage: raw.response_message ?? null,
+    createdAt: toIsoTimestamp(raw.created_at),
+  };
+}
+
+function bindCsltBaseFilterInputs(
+  request: sql.Request,
+  filter: CsltCaseCountFilter,
+): sql.Request {
+  const qt = filter.qt !== undefined ? filter.qt : null;
+  const khoaId = filter.khoaId !== undefined ? filter.khoaId : null;
+  const batchId = filter.batchId !== undefined ? filter.batchId : null;
+  const fromDate = normalizeDateOnlyFilter(filter.fromDate);
+  const toDate = normalizeDateOnlyFilter(filter.toDate);
+  const qTrimmed = filter.q?.trim() ?? '';
+  const qPattern =
+    qTrimmed.length > 0 ? `%${escapeSqlLikePattern(qTrimmed)}%` : null;
+
+  request.input('csltEnv', sql.VarChar(16), filter.csltEnv);
+  request.input('qt', sql.Int, qt);
+  request.input('khoaId', sql.Int, khoaId);
+  request.input('batchId', sql.Int, batchId);
+  request.input('fromDate', sql.Char(10), fromDate);
+  request.input('toDate', sql.Char(10), toDate);
+  request.input('qPattern', sql.NVarChar(260), qPattern);
+  return request;
+}
+
 /**
  * Cài đặt `DbRepositories` trên Microsoft SQL Server (`MssqlRepositories`).
  * Tuân thủ nghiêm ngặt quy tắc an toàn CSDL (AGENTS.md §3 & ARCHITECTURE.md §5):
- * - 100% bảng có tiền tố `gksk_` (`gksk_import_batches`, `gksk_certificates`, `gksk_submissions`).
+ * - 100% bảng có tiền tố `gksk_` (đủ 8 bảng `gksk_*`).
  * - 100% câu truy vấn SQL dùng tham số `@param` qua `request.input('param', sql.Type, value)`.
  * - Tuyệt đối không ghép chuỗi giá trị vào SQL.
  */
@@ -193,6 +383,9 @@ export class MssqlRepositories implements DbRepositories {
   public readonly certificates: CertificatesRepository;
   public readonly submissions: SubmissionsRepository;
   public readonly users: UsersRepository;
+  public readonly csltBatches: CsltBatchesRepository;
+  public readonly csltCases: CsltCasesRepository;
+  public readonly csltSubmissions: CsltSubmissionsRepository;
 
   private readonly pool: sql.ConnectionPool;
 
@@ -1169,6 +1362,1125 @@ export class MssqlRepositories implements DbRepositories {
 
         const row = result.recordset[0];
         return row ? mapRawSubmissionRow(row) : null;
+      },
+    };
+
+    this.csltBatches = {
+      create: async (input: CreateCsltBatchInput): Promise<CsltBatchRow> => {
+        const createdAt = new Date(toIsoTimestamp(input.createdAt));
+        const result = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), input.csltEnv)
+          .input('sourceType', sql.VarChar(24), input.sourceType)
+          .input('sourceLabel', sql.NVarChar(255), input.sourceLabel.trim())
+          .input('qt', sql.Int, input.qt)
+          .input('fetchedCount', sql.Int, input.fetchedCount ?? 0)
+          .input('insertedCount', sql.Int, input.insertedCount ?? 0)
+          .input('updatedCount', sql.Int, input.updatedCount ?? 0)
+          .input('skippedCount', sql.Int, input.skippedCount ?? 0)
+          .input('createdBy', sql.NVarChar(64), input.createdBy.trim())
+          .input('createdAt', sql.DateTime2, createdAt)
+          .query<RawCsltBatchRecord>(
+            `
+            INSERT INTO dbo.gksk_cslt_batches (
+              cslt_env,
+              source_type,
+              source_label,
+              qt,
+              fetched_count,
+              inserted_count,
+              updated_count,
+              skipped_count,
+              created_by,
+              created_at
+            )
+            OUTPUT INSERTED.*
+            VALUES (
+              @csltEnv,
+              @sourceType,
+              @sourceLabel,
+              @qt,
+              @fetchedCount,
+              @insertedCount,
+              @updatedCount,
+              @skippedCount,
+              @createdBy,
+              @createdAt
+            );
+            `,
+          );
+
+        const row = result.recordset[0];
+        if (!row) {
+          throw new Error('Không thể tạo bản ghi trong dbo.gksk_cslt_batches.');
+        }
+        return mapRawCsltBatchRow(row);
+      },
+
+      findById: async (id: number): Promise<CsltBatchRow | null> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query<RawCsltBatchRecord>(
+            `
+            SELECT
+              id,
+              cslt_env,
+              source_type,
+              source_label,
+              qt,
+              fetched_count,
+              inserted_count,
+              updated_count,
+              skipped_count,
+              created_by,
+              created_at
+            FROM dbo.gksk_cslt_batches
+            WHERE id = @id;
+            `,
+          );
+
+        const row = result.recordset[0];
+        return row ? mapRawCsltBatchRow(row) : null;
+      },
+
+      list: async (filter?: CsltBatchListFilter): Promise<CsltBatchRow[]> => {
+        const result = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), filter?.csltEnv ?? null)
+          .input('qt', sql.Int, filter?.qt ?? null)
+          .query<RawCsltBatchRecord>(
+            `
+            SELECT
+              id,
+              cslt_env,
+              source_type,
+              source_label,
+              qt,
+              fetched_count,
+              inserted_count,
+              updated_count,
+              skipped_count,
+              created_by,
+              created_at
+            FROM dbo.gksk_cslt_batches
+            WHERE (@csltEnv IS NULL OR cslt_env = @csltEnv)
+              AND (@qt IS NULL OR qt = @qt)
+            ORDER BY id DESC;
+            `,
+          );
+
+        return result.recordset.map(mapRawCsltBatchRow);
+      },
+    };
+
+    this.csltCases = {
+      upsertByEnvAndKey: async (
+        input: UpsertCsltCaseInput,
+      ): Promise<UpsertCsltCaseResult> => {
+        const cleanKey = input.recordKey.trim();
+        if (cleanKey.length === 0) {
+          throw new Error('Khóa định danh HSBA (recordKey) không được để trống khi lưu CSLT.');
+        }
+
+        const nowDate = new Date(toIsoTimestamp(input.now));
+        const cleanFields = cloneCsltCaseFields(input.caseFields);
+        const caseFieldsJson = JSON.stringify(cleanFields);
+
+        const existing = await this.csltCases.findByEnvAndRecordKey(
+          input.csltEnv,
+          cleanKey,
+        );
+        if (existing) {
+          const nextSoBenhAn =
+            input.soBenhAn !== undefined
+              ? (input.soBenhAn?.trim() || null)
+              : existing.soBenhAn;
+          const nextSoGiayTo =
+            input.soGiayTo !== undefined ? input.soGiayTo.trim() : existing.soGiayTo;
+          const nextKhoaId =
+            input.khoaId !== undefined ? input.khoaId : existing.khoaId;
+          const nextTenKhoa =
+            input.tenKhoa !== undefined ? input.tenKhoa.trim() : existing.tenKhoa;
+          const nextNgayDenDate =
+            input.ngayDenDate !== undefined
+              ? normalizeDateOnlyFilter(input.ngayDenDate)
+              : existing.ngayDenDate;
+          const nextNgayDiDate =
+            input.ngayDiDate !== undefined
+              ? normalizeDateOnlyFilter(input.ngayDiDate)
+              : existing.ngayDiDate;
+          const nextPreviousStatus =
+            input.previousStatus !== undefined
+              ? input.previousStatus
+              : existing.previousStatus;
+          const nextManualEdited =
+            input.manualEdited !== undefined ? input.manualEdited : existing.manualEdited;
+          const nextLastAction =
+            input.lastAction !== undefined ? input.lastAction : existing.lastAction;
+          const nextLastExtendedTo =
+            input.lastExtendedTo !== undefined
+              ? input.lastExtendedTo
+              : existing.lastExtendedTo;
+          const nextLastMessage =
+            input.lastMessage !== undefined ? input.lastMessage : existing.lastMessage;
+          const nextCsltId =
+            input.csltId !== undefined ? input.csltId : existing.csltId;
+          const nextBatchId =
+            input.batchId !== undefined ? input.batchId : existing.batchId;
+          const nextFirstSentAt =
+            input.firstSentAt !== undefined
+              ? input.firstSentAt
+                ? new Date(toIsoTimestamp(input.firstSentAt))
+                : null
+              : existing.firstSentAt
+                ? new Date(existing.firstSentAt)
+                : null;
+
+          await this.pool
+            .request()
+            .input('id', sql.Int, existing.id)
+            .input('soBenhAn', sql.NVarChar(64), nextSoBenhAn)
+            .input('qt', sql.Int, input.qt)
+            .input('hoTen', sql.NVarChar(255), input.hoTen.trim())
+            .input('soGiayTo', sql.NVarChar(32), nextSoGiayTo)
+            .input('khoaId', sql.Int, nextKhoaId)
+            .input('tenKhoa', sql.NVarChar(255), nextTenKhoa)
+            .input('ngayDenDate', sql.Char(10), nextNgayDenDate)
+            .input('ngayDiDate', sql.Char(10), nextNgayDiDate)
+            .input('caseFieldsJson', sql.NVarChar(sql.MAX), caseFieldsJson)
+            .input('dataSha256', sql.Char(64), input.dataSha256)
+            .input('status', sql.VarChar(20), input.status)
+            .input('previousStatus', sql.VarChar(20), nextPreviousStatus)
+            .input('manualEdited', sql.Bit, nextManualEdited)
+            .input('lastAction', sql.VarChar(24), nextLastAction)
+            .input('lastExtendedTo', sql.VarChar(32), nextLastExtendedTo)
+            .input('lastMessage', sql.NVarChar(500), nextLastMessage)
+            .input('csltId', sql.NVarChar(40), nextCsltId)
+            .input('batchId', sql.Int, nextBatchId)
+            .input('firstSentAt', sql.DateTime2, nextFirstSentAt)
+            .input('updatedBy', sql.NVarChar(64), input.updatedBy.trim())
+            .input('updatedAt', sql.DateTime2, nowDate)
+            .query(
+              `
+              UPDATE dbo.gksk_cslt_cases
+              SET so_benh_an = @soBenhAn,
+                  qt = @qt,
+                  ho_ten = @hoTen,
+                  so_giay_to = @soGiayTo,
+                  khoa_id = @khoaId,
+                  ten_khoa = @tenKhoa,
+                  ngay_den_date = @ngayDenDate,
+                  ngay_di_date = @ngayDiDate,
+                  case_fields_json = @caseFieldsJson,
+                  data_sha256 = @dataSha256,
+                  status = @status,
+                  previous_status = @previousStatus,
+                  manual_edited = @manualEdited,
+                  last_action = @lastAction,
+                  last_extended_to = @lastExtendedTo,
+                  last_message = @lastMessage,
+                  cslt_id = @csltId,
+                  batch_id = @batchId,
+                  first_sent_at = @firstSentAt,
+                  updated_by = @updatedBy,
+                  updated_at = @updatedAt
+              WHERE id = @id;
+              `,
+            );
+
+          const updatedRow = await this.csltCases.findById(existing.id);
+          if (!updatedRow) {
+            throw new Error('Không tìm thấy bản ghi sau khi cập nhật dbo.gksk_cslt_cases.');
+          }
+          return {
+            row: updatedRow,
+            created: false,
+          };
+        }
+
+        const firstSentAtDate = input.firstSentAt
+          ? new Date(toIsoTimestamp(input.firstSentAt))
+          : null;
+
+        const insertResult = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), input.csltEnv)
+          .input('recordKey', sql.NVarChar(80), cleanKey)
+          .input('soBenhAn', sql.NVarChar(64), input.soBenhAn?.trim() || null)
+          .input('qt', sql.Int, input.qt)
+          .input('hoTen', sql.NVarChar(255), input.hoTen.trim())
+          .input('soGiayTo', sql.NVarChar(32), (input.soGiayTo ?? '').trim())
+          .input('khoaId', sql.Int, input.khoaId ?? null)
+          .input('tenKhoa', sql.NVarChar(255), (input.tenKhoa ?? '').trim())
+          .input('ngayDenDate', sql.Char(10), normalizeDateOnlyFilter(input.ngayDenDate))
+          .input('ngayDiDate', sql.Char(10), normalizeDateOnlyFilter(input.ngayDiDate))
+          .input('caseFieldsJson', sql.NVarChar(sql.MAX), caseFieldsJson)
+          .input('dataSha256', sql.Char(64), input.dataSha256)
+          .input('status', sql.VarChar(20), input.status)
+          .input('previousStatus', sql.VarChar(20), input.previousStatus ?? null)
+          .input('manualEdited', sql.Bit, input.manualEdited ?? false)
+          .input('lastAction', sql.VarChar(24), input.lastAction ?? null)
+          .input('lastExtendedTo', sql.VarChar(32), input.lastExtendedTo ?? null)
+          .input('lastMessage', sql.NVarChar(500), input.lastMessage ?? null)
+          .input('csltId', sql.NVarChar(40), input.csltId ?? null)
+          .input('batchId', sql.Int, input.batchId ?? null)
+          .input('firstSentAt', sql.DateTime2, firstSentAtDate)
+          .input('updatedBy', sql.NVarChar(64), input.updatedBy.trim())
+          .input('createdAt', sql.DateTime2, nowDate)
+          .input('updatedAt', sql.DateTime2, nowDate)
+          .query<{ id: number }>(
+            `
+            INSERT INTO dbo.gksk_cslt_cases (
+              cslt_env,
+              record_key,
+              so_benh_an,
+              qt,
+              ho_ten,
+              so_giay_to,
+              khoa_id,
+              ten_khoa,
+              ngay_den_date,
+              ngay_di_date,
+              case_fields_json,
+              data_sha256,
+              status,
+              previous_status,
+              manual_edited,
+              last_action,
+              last_extended_to,
+              last_message,
+              cslt_id,
+              batch_id,
+              first_sent_at,
+              updated_by,
+              created_at,
+              updated_at
+            )
+            OUTPUT INSERTED.id
+            VALUES (
+              @csltEnv,
+              @recordKey,
+              @soBenhAn,
+              @qt,
+              @hoTen,
+              @soGiayTo,
+              @khoaId,
+              @tenKhoa,
+              @ngayDenDate,
+              @ngayDiDate,
+              @caseFieldsJson,
+              @dataSha256,
+              @status,
+              @previousStatus,
+              @manualEdited,
+              @lastAction,
+              @lastExtendedTo,
+              @lastMessage,
+              @csltId,
+              @batchId,
+              @firstSentAt,
+              @updatedBy,
+              @createdAt,
+              @updatedAt
+            );
+            `,
+          );
+
+        const insertedId = insertResult.recordset[0]?.id;
+        if (insertedId === undefined) {
+          throw new Error('Không thể thêm mới bản ghi vào dbo.gksk_cslt_cases.');
+        }
+
+        const createdRow = await this.csltCases.findById(Number(insertedId));
+        if (!createdRow) {
+          throw new Error('Không tìm thấy bản ghi vừa thêm trong dbo.gksk_cslt_cases.');
+        }
+
+        return {
+          row: createdRow,
+          created: true,
+        };
+      },
+
+      upsertManyByEnvAndKey: async (inputs: readonly UpsertCsltCaseInput[]) => {
+        let inserted = 0;
+        let updated = 0;
+        const rows: CsltCaseRow[] = [];
+
+        for (const item of inputs) {
+          const res = await this.csltCases.upsertByEnvAndKey(item);
+          if (res.created) {
+            inserted += 1;
+          } else {
+            updated += 1;
+          }
+          rows.push(res.row);
+        }
+
+        return { inserted, updated, rows };
+      },
+
+      findById: async (id: number): Promise<CsltCaseRow | null> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query<RawCsltCaseRecord>(
+            `
+            SELECT
+              c.id,
+              c.cslt_env,
+              c.record_key,
+              c.so_benh_an,
+              c.qt,
+              c.ho_ten,
+              c.so_giay_to,
+              c.khoa_id,
+              c.ten_khoa,
+              c.ngay_den_date,
+              c.ngay_di_date,
+              c.case_fields_json,
+              c.data_sha256,
+              c.status,
+              c.previous_status,
+              c.manual_edited,
+              c.last_action,
+              c.last_extended_to,
+              c.last_message,
+              c.cslt_id,
+              c.batch_id,
+              b.source_label AS batch_label,
+              c.first_sent_at,
+              c.updated_by,
+              c.created_at,
+              c.updated_at
+            FROM dbo.gksk_cslt_cases c
+            LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+            WHERE c.id = @id;
+            `,
+          );
+
+        const row = result.recordset[0];
+        return row ? mapRawCsltCaseRow(row) : null;
+      },
+
+      findByIds: async (ids: readonly number[]): Promise<CsltCaseRow[]> => {
+        if (ids.length === 0) {
+          return [];
+        }
+        const idsJson = JSON.stringify(ids);
+        const result = await this.pool
+          .request()
+          .input('idsJson', sql.NVarChar(sql.MAX), idsJson)
+          .query<RawCsltCaseRecord>(
+            `
+            SELECT
+              c.id,
+              c.cslt_env,
+              c.record_key,
+              c.so_benh_an,
+              c.qt,
+              c.ho_ten,
+              c.so_giay_to,
+              c.khoa_id,
+              c.ten_khoa,
+              c.ngay_den_date,
+              c.ngay_di_date,
+              c.case_fields_json,
+              c.data_sha256,
+              c.status,
+              c.previous_status,
+              c.manual_edited,
+              c.last_action,
+              c.last_extended_to,
+              c.last_message,
+              c.cslt_id,
+              c.batch_id,
+              b.source_label AS batch_label,
+              c.first_sent_at,
+              c.updated_by,
+              c.created_at,
+              c.updated_at
+            FROM dbo.gksk_cslt_cases c
+            LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+            WHERE c.id IN (
+              SELECT CAST([value] AS INT) FROM OPENJSON(@idsJson)
+            )
+            ORDER BY c.id ASC;
+            `,
+          );
+
+        return result.recordset.map(mapRawCsltCaseRow);
+      },
+
+      findByEnvAndRecordKey: async (
+        csltEnv: CsltEnv,
+        recordKey: string,
+      ): Promise<CsltCaseRow | null> => {
+        const cleanKey = recordKey.trim();
+        if (!cleanKey) {
+          return null;
+        }
+        const result = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), csltEnv)
+          .input('recordKey', sql.NVarChar(80), cleanKey)
+          .query<RawCsltCaseRecord>(
+            `
+            SELECT
+              c.id,
+              c.cslt_env,
+              c.record_key,
+              c.so_benh_an,
+              c.qt,
+              c.ho_ten,
+              c.so_giay_to,
+              c.khoa_id,
+              c.ten_khoa,
+              c.ngay_den_date,
+              c.ngay_di_date,
+              c.case_fields_json,
+              c.data_sha256,
+              c.status,
+              c.previous_status,
+              c.manual_edited,
+              c.last_action,
+              c.last_extended_to,
+              c.last_message,
+              c.cslt_id,
+              c.batch_id,
+              b.source_label AS batch_label,
+              c.first_sent_at,
+              c.updated_by,
+              c.created_at,
+              c.updated_at
+            FROM dbo.gksk_cslt_cases c
+            LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+            WHERE c.cslt_env = @csltEnv
+              AND c.record_key = @recordKey;
+            `,
+          );
+
+        const row = result.recordset[0];
+        return row ? mapRawCsltCaseRow(row) : null;
+      },
+
+      findByEnvAndRecordKeys: async (
+        csltEnv: CsltEnv,
+        recordKeys: readonly string[],
+      ): Promise<CsltCaseRow[]> => {
+        const uniqueKeys = Array.from(
+          new Set(recordKeys.map((k) => k.trim()).filter((k) => k.length > 0)),
+        );
+        if (uniqueKeys.length === 0) {
+          return [];
+        }
+
+        const recordKeysJson = JSON.stringify(uniqueKeys);
+        const result = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), csltEnv)
+          .input('recordKeysJson', sql.NVarChar(sql.MAX), recordKeysJson)
+          .query<RawCsltCaseRecord>(
+            `
+            SELECT
+              c.id,
+              c.cslt_env,
+              c.record_key,
+              c.so_benh_an,
+              c.qt,
+              c.ho_ten,
+              c.so_giay_to,
+              c.khoa_id,
+              c.ten_khoa,
+              c.ngay_den_date,
+              c.ngay_di_date,
+              c.case_fields_json,
+              c.data_sha256,
+              c.status,
+              c.previous_status,
+              c.manual_edited,
+              c.last_action,
+              c.last_extended_to,
+              c.last_message,
+              c.cslt_id,
+              c.batch_id,
+              b.source_label AS batch_label,
+              c.first_sent_at,
+              c.updated_by,
+              c.created_at,
+              c.updated_at
+            FROM dbo.gksk_cslt_cases c
+            LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+            WHERE c.cslt_env = @csltEnv
+              AND c.record_key IN (
+                SELECT [value] FROM OPENJSON(@recordKeysJson)
+              )
+            ORDER BY c.id ASC;
+            `,
+          );
+
+        return result.recordset.map(mapRawCsltCaseRow);
+      },
+
+      findByEnvQtDocAndArrival: async (
+        csltEnv: CsltEnv,
+        qt: CsltQt,
+        soGiayTo: string,
+        ngayDenDate: string,
+      ): Promise<CsltCaseRow[]> => {
+        const docUpper = soGiayTo.trim().toUpperCase();
+        const arrival = normalizeDateOnlyFilter(ngayDenDate);
+        if (!docUpper || !arrival) {
+          return [];
+        }
+
+        const result = await this.pool
+          .request()
+          .input('csltEnv', sql.VarChar(16), csltEnv)
+          .input('qt', sql.Int, qt)
+          .input('soGiayToUpper', sql.NVarChar(32), docUpper)
+          .input('ngayDenDate', sql.Char(10), arrival)
+          .query<RawCsltCaseRecord>(
+            `
+            SELECT
+              c.id,
+              c.cslt_env,
+              c.record_key,
+              c.so_benh_an,
+              c.qt,
+              c.ho_ten,
+              c.so_giay_to,
+              c.khoa_id,
+              c.ten_khoa,
+              c.ngay_den_date,
+              c.ngay_di_date,
+              c.case_fields_json,
+              c.data_sha256,
+              c.status,
+              c.previous_status,
+              c.manual_edited,
+              c.last_action,
+              c.last_extended_to,
+              c.last_message,
+              c.cslt_id,
+              c.batch_id,
+              b.source_label AS batch_label,
+              c.first_sent_at,
+              c.updated_by,
+              c.created_at,
+              c.updated_at
+            FROM dbo.gksk_cslt_cases c
+            LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+            WHERE c.cslt_env = @csltEnv
+              AND c.qt = @qt
+              AND UPPER(c.so_giay_to) = @soGiayToUpper
+              AND c.ngay_den_date = @ngayDenDate
+            ORDER BY c.id ASC;
+            `,
+          );
+
+        return result.recordset.map(mapRawCsltCaseRow);
+      },
+
+      countByStatus: async (filter: CsltCaseCountFilter): Promise<CsltCaseCounts> => {
+        const request = bindCsltBaseFilterInputs(this.pool.request(), filter);
+        const result = await request.query<{ status: string; cnt: number }>(
+          `
+          SELECT c.status, COUNT(1) AS cnt
+          FROM dbo.gksk_cslt_cases c
+          WHERE c.cslt_env = @csltEnv
+            AND (@qt IS NULL OR c.qt = @qt)
+            AND (@khoaId IS NULL OR c.khoa_id = @khoaId)
+            AND (@batchId IS NULL OR c.batch_id = @batchId)
+            AND (@fromDate IS NULL OR c.ngay_den_date >= @fromDate)
+            AND (@toDate IS NULL OR c.ngay_den_date <= @toDate)
+            AND (
+              @qPattern IS NULL
+              OR c.so_benh_an LIKE @qPattern ESCAPE N'\\'
+              OR c.record_key LIKE @qPattern ESCAPE N'\\'
+              OR c.ho_ten LIKE @qPattern ESCAPE N'\\'
+              OR c.so_giay_to LIKE @qPattern ESCAPE N'\\'
+              OR c.ten_khoa LIKE @qPattern ESCAPE N'\\'
+            )
+          GROUP BY c.status;
+          `,
+        );
+
+        const counts = createEmptyCsltCaseCounts();
+        for (const row of result.recordset) {
+          const st = row.status as CsltCaseStatus;
+          const cnt = Number(row.cnt);
+          if (st in counts) {
+            counts[st] += cnt;
+            counts.all += cnt;
+          }
+        }
+        counts.attention = counts.invalid + counts.failed;
+        return counts;
+      },
+
+      list: async (query: CsltCaseListQuery): Promise<CsltCaseListResult> => {
+        const page = Math.max(1, Math.floor(query.page ?? 1));
+        const pageSize = Math.min(1000, Math.max(1, Math.floor(query.pageSize ?? 50)));
+        const offset = (page - 1) * pageSize;
+        const tab = query.tab ?? 'all';
+        const statusFilter = query.status ?? null;
+
+        const counts = await this.csltCases.countByStatus(query);
+
+        const countRequest = bindCsltBaseFilterInputs(this.pool.request(), query)
+          .input('tab', sql.VarChar(20), tab)
+          .input('statusFilter', sql.VarChar(20), statusFilter);
+
+        const totalResult = await countRequest.query<{ total: number }>(
+          `
+          SELECT COUNT(1) AS total
+          FROM dbo.gksk_cslt_cases c
+          WHERE c.cslt_env = @csltEnv
+            AND (@qt IS NULL OR c.qt = @qt)
+            AND (@khoaId IS NULL OR c.khoa_id = @khoaId)
+            AND (@batchId IS NULL OR c.batch_id = @batchId)
+            AND (@fromDate IS NULL OR c.ngay_den_date >= @fromDate)
+            AND (@toDate IS NULL OR c.ngay_den_date <= @toDate)
+            AND (
+              @qPattern IS NULL
+              OR c.so_benh_an LIKE @qPattern ESCAPE N'\\'
+              OR c.record_key LIKE @qPattern ESCAPE N'\\'
+              OR c.ho_ten LIKE @qPattern ESCAPE N'\\'
+              OR c.so_giay_to LIKE @qPattern ESCAPE N'\\'
+              OR c.ten_khoa LIKE @qPattern ESCAPE N'\\'
+            )
+            AND (
+              @tab = 'all'
+              OR (@tab = 'unsent' AND c.status = 'unsent')
+              OR (@tab = 'sent' AND c.status = 'sent')
+              OR (@tab = 'attention' AND c.status IN ('invalid', 'failed'))
+              OR (@tab = 'checked_out' AND c.status = 'checked_out')
+              OR (@tab = 'extended' AND c.status = 'extended')
+            )
+            AND (@statusFilter IS NULL OR c.status = @statusFilter);
+          `,
+        );
+
+        const total = Number(totalResult.recordset[0]?.total ?? 0);
+
+        const listRequest = bindCsltBaseFilterInputs(this.pool.request(), query)
+          .input('tab', sql.VarChar(20), tab)
+          .input('statusFilter', sql.VarChar(20), statusFilter)
+          .input('offset', sql.Int, offset)
+          .input('pageSize', sql.Int, pageSize);
+
+        const itemsResult = await listRequest.query<RawCsltCaseRecord>(
+          `
+          SELECT
+            c.id,
+            c.cslt_env,
+            c.record_key,
+            c.so_benh_an,
+            c.qt,
+            c.ho_ten,
+            c.so_giay_to,
+            c.khoa_id,
+            c.ten_khoa,
+            c.ngay_den_date,
+            c.ngay_di_date,
+            c.case_fields_json,
+            c.data_sha256,
+            c.status,
+            c.previous_status,
+            c.manual_edited,
+            c.last_action,
+            c.last_extended_to,
+            c.last_message,
+            c.cslt_id,
+            c.batch_id,
+            b.source_label AS batch_label,
+            c.first_sent_at,
+            c.updated_by,
+            c.created_at,
+            c.updated_at
+          FROM dbo.gksk_cslt_cases c
+          LEFT JOIN dbo.gksk_cslt_batches b ON b.id = c.batch_id
+          WHERE c.cslt_env = @csltEnv
+            AND (@qt IS NULL OR c.qt = @qt)
+            AND (@khoaId IS NULL OR c.khoa_id = @khoaId)
+            AND (@batchId IS NULL OR c.batch_id = @batchId)
+            AND (@fromDate IS NULL OR c.ngay_den_date >= @fromDate)
+            AND (@toDate IS NULL OR c.ngay_den_date <= @toDate)
+            AND (
+              @qPattern IS NULL
+              OR c.so_benh_an LIKE @qPattern ESCAPE N'\\'
+              OR c.record_key LIKE @qPattern ESCAPE N'\\'
+              OR c.ho_ten LIKE @qPattern ESCAPE N'\\'
+              OR c.so_giay_to LIKE @qPattern ESCAPE N'\\'
+              OR c.ten_khoa LIKE @qPattern ESCAPE N'\\'
+            )
+            AND (
+              @tab = 'all'
+              OR (@tab = 'unsent' AND c.status = 'unsent')
+              OR (@tab = 'sent' AND c.status = 'sent')
+              OR (@tab = 'attention' AND c.status IN ('invalid', 'failed'))
+              OR (@tab = 'checked_out' AND c.status = 'checked_out')
+              OR (@tab = 'extended' AND c.status = 'extended')
+            )
+            AND (@statusFilter IS NULL OR c.status = @statusFilter)
+          ORDER BY c.id DESC
+          OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+          `,
+        );
+
+        return {
+          items: itemsResult.recordset.map(mapRawCsltCaseRow),
+          total,
+          page,
+          pageSize,
+          counts,
+        };
+      },
+
+      updateById: async (
+        id: number,
+        input: UpdateCsltCaseInput,
+      ): Promise<CsltCaseRow | null> => {
+        const existing = await this.csltCases.findById(id);
+        if (!existing) {
+          return null;
+        }
+
+        const nextFieldsJson =
+          input.caseFields !== undefined
+            ? JSON.stringify(cloneCsltCaseFields(input.caseFields))
+            : existing.caseFieldsJson;
+        const nextSoBenhAn =
+          input.soBenhAn !== undefined
+            ? (input.soBenhAn?.trim() || null)
+            : existing.soBenhAn;
+        const nextHoTen =
+          input.hoTen !== undefined ? input.hoTen.trim() : existing.hoTen;
+        const nextSoGiayTo =
+          input.soGiayTo !== undefined ? input.soGiayTo.trim() : existing.soGiayTo;
+        const nextKhoaId =
+          input.khoaId !== undefined ? input.khoaId : existing.khoaId;
+        const nextTenKhoa =
+          input.tenKhoa !== undefined ? input.tenKhoa.trim() : existing.tenKhoa;
+        const nextNgayDenDate =
+          input.ngayDenDate !== undefined
+            ? normalizeDateOnlyFilter(input.ngayDenDate)
+            : existing.ngayDenDate;
+        const nextNgayDiDate =
+          input.ngayDiDate !== undefined
+            ? normalizeDateOnlyFilter(input.ngayDiDate)
+            : existing.ngayDiDate;
+        const nextDataSha256 = input.dataSha256 ?? existing.dataSha256;
+        const nextStatus = input.status ?? existing.status;
+        const nextPreviousStatus =
+          input.previousStatus !== undefined
+            ? input.previousStatus
+            : existing.previousStatus;
+        const nextManualEdited =
+          input.manualEdited !== undefined ? input.manualEdited : existing.manualEdited;
+        const nextLastAction =
+          input.lastAction !== undefined ? input.lastAction : existing.lastAction;
+        const nextLastExtendedTo =
+          input.lastExtendedTo !== undefined
+            ? input.lastExtendedTo
+            : existing.lastExtendedTo;
+        const nextLastMessage =
+          input.lastMessage !== undefined ? input.lastMessage : existing.lastMessage;
+        const nextCsltId =
+          input.csltId !== undefined ? input.csltId : existing.csltId;
+        const nextBatchId =
+          input.batchId !== undefined ? input.batchId : existing.batchId;
+        const nextFirstSentAt =
+          input.firstSentAt !== undefined
+            ? input.firstSentAt
+              ? new Date(toIsoTimestamp(input.firstSentAt))
+              : null
+            : existing.firstSentAt
+              ? new Date(existing.firstSentAt)
+              : null;
+        const nextUpdatedBy =
+          input.updatedBy !== undefined ? input.updatedBy.trim() : existing.updatedBy;
+        const updatedAt = new Date(toIsoTimestamp(input.now));
+
+        await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .input('soBenhAn', sql.NVarChar(64), nextSoBenhAn)
+          .input('hoTen', sql.NVarChar(255), nextHoTen)
+          .input('soGiayTo', sql.NVarChar(32), nextSoGiayTo)
+          .input('khoaId', sql.Int, nextKhoaId)
+          .input('tenKhoa', sql.NVarChar(255), nextTenKhoa)
+          .input('ngayDenDate', sql.Char(10), nextNgayDenDate)
+          .input('ngayDiDate', sql.Char(10), nextNgayDiDate)
+          .input('caseFieldsJson', sql.NVarChar(sql.MAX), nextFieldsJson)
+          .input('dataSha256', sql.Char(64), nextDataSha256)
+          .input('status', sql.VarChar(20), nextStatus)
+          .input('previousStatus', sql.VarChar(20), nextPreviousStatus)
+          .input('manualEdited', sql.Bit, nextManualEdited)
+          .input('lastAction', sql.VarChar(24), nextLastAction)
+          .input('lastExtendedTo', sql.VarChar(32), nextLastExtendedTo)
+          .input('lastMessage', sql.NVarChar(500), nextLastMessage)
+          .input('csltId', sql.NVarChar(40), nextCsltId)
+          .input('batchId', sql.Int, nextBatchId)
+          .input('firstSentAt', sql.DateTime2, nextFirstSentAt)
+          .input('updatedBy', sql.NVarChar(64), nextUpdatedBy)
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_cslt_cases
+            SET so_benh_an = @soBenhAn,
+                ho_ten = @hoTen,
+                so_giay_to = @soGiayTo,
+                khoa_id = @khoaId,
+                ten_khoa = @tenKhoa,
+                ngay_den_date = @ngayDenDate,
+                ngay_di_date = @ngayDiDate,
+                case_fields_json = @caseFieldsJson,
+                data_sha256 = @dataSha256,
+                status = @status,
+                previous_status = @previousStatus,
+                manual_edited = @manualEdited,
+                last_action = @lastAction,
+                last_extended_to = @lastExtendedTo,
+                last_message = @lastMessage,
+                cslt_id = @csltId,
+                batch_id = @batchId,
+                first_sent_at = @firstSentAt,
+                updated_by = @updatedBy,
+                updated_at = @updatedAt
+            WHERE id = @id;
+            `,
+          );
+
+        return this.csltCases.findById(id);
+      },
+
+      markSending: async (
+        ids: readonly number[],
+        updatedBy: string,
+        now?: string | Date,
+      ): Promise<number> => {
+        if (ids.length === 0) {
+          return 0;
+        }
+        const idsJson = JSON.stringify(Array.from(new Set(ids)));
+        const updatedAt = new Date(toIsoTimestamp(now));
+        const result = await this.pool
+          .request()
+          .input('idsJson', sql.NVarChar(sql.MAX), idsJson)
+          .input('sendingStatus', sql.VarChar(20), 'sending')
+          .input('updatedBy', sql.NVarChar(64), updatedBy.trim())
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_cslt_cases
+            SET previous_status = status,
+                status = @sendingStatus,
+                updated_by = @updatedBy,
+                updated_at = @updatedAt
+            WHERE id IN (
+              SELECT CAST([value] AS INT) FROM OPENJSON(@idsJson)
+            )
+              AND status <> @sendingStatus;
+            `,
+          );
+
+        return result.rowsAffected[0] ?? 0;
+      },
+
+      deleteById: async (id: number): Promise<boolean> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query(
+            `
+            DELETE FROM dbo.gksk_cslt_cases
+            WHERE id = @id;
+            `,
+          );
+
+        const affected = result.rowsAffected[0] ?? 0;
+        return affected > 0;
+      },
+
+      recoverCsltOnStartup: async (
+        now?: string | Date,
+      ): Promise<RecoverCsltStartupResult> => {
+        const updatedAt = new Date(toIsoTimestamp(now));
+
+        // Nhánh 1: khôi phục bản ghi sending đang gọi TS/GH (previous_status IN ('sent', 'extended'))
+        const restoreRes = await this.pool
+          .request()
+          .input('sendingStatus', sql.VarChar(20), 'sending')
+          .input('sentStatus', sql.VarChar(20), 'sent')
+          .input('extendedStatus', sql.VarChar(20), 'extended')
+          .input('tsGhMessage', sql.NVarChar(500), CSLT_RECOVER_TS_GH_MESSAGE)
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_cslt_cases
+            SET status = previous_status,
+                previous_status = NULL,
+                last_message = @tsGhMessage,
+                updated_at = @updatedAt
+            WHERE status = @sendingStatus
+              AND previous_status IN (@sentStatus, @extendedStatus);
+            `,
+          );
+        const restoredPreviousCount = restoreRes.rowsAffected[0] ?? 0;
+
+        // Nhánh 2: các bản ghi sending còn lại (unsent | failed | invalid | NULL) -> chuyển về failed
+        const failRes = await this.pool
+          .request()
+          .input('sendingStatus', sql.VarChar(20), 'sending')
+          .input('failedStatus', sql.VarChar(20), 'failed')
+          .input('declareMessage', sql.NVarChar(500), CSLT_RECOVER_DECLARE_MESSAGE)
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_cslt_cases
+            SET status = @failedStatus,
+                previous_status = NULL,
+                last_message = @declareMessage,
+                updated_at = @updatedAt
+            WHERE status = @sendingStatus;
+            `,
+          );
+        const markedFailedCount = failRes.rowsAffected[0] ?? 0;
+
+        return {
+          restoredPreviousCount,
+          markedFailedCount,
+          totalRecovered: restoredPreviousCount + markedFailedCount,
+        };
+      },
+    };
+
+    this.csltSubmissions = {
+      create: async (input: CreateCsltSubmissionInput): Promise<CsltSubmissionRow> => {
+        const createdAt = new Date(toIsoTimestamp(input.createdAt));
+        const result = await this.pool
+          .request()
+          .input('caseId', sql.Int, input.caseId)
+          .input('csltEnv', sql.VarChar(16), input.csltEnv)
+          .input('action', sql.VarChar(24), input.action)
+          .input('operation', sql.VarChar(32), input.operation)
+          .input('httpStatus', sql.Int, input.httpStatus ?? null)
+          .input('apiCode', sql.VarChar(32), input.apiCode ?? null)
+          .input('resultStatus', sql.VarChar(20), input.resultStatus)
+          .input('csltId', sql.NVarChar(40), input.csltId ?? null)
+          .input('csltUsername', sql.NVarChar(64), input.csltUsername ?? null)
+          .input('actorUsername', sql.NVarChar(64), input.actorUsername.trim())
+          .input('extendedTo', sql.VarChar(32), input.extendedTo ?? null)
+          .input('responseMessage', sql.NVarChar(500), input.responseMessage ?? null)
+          .input('createdAt', sql.DateTime2, createdAt)
+          .query<RawCsltSubmissionRecord>(
+            `
+            INSERT INTO dbo.gksk_cslt_submissions (
+              case_id,
+              cslt_env,
+              action,
+              operation,
+              http_status,
+              api_code,
+              result_status,
+              cslt_id,
+              cslt_username,
+              actor_username,
+              extended_to,
+              response_message,
+              created_at
+            )
+            OUTPUT INSERTED.*
+            VALUES (
+              @caseId,
+              @csltEnv,
+              @action,
+              @operation,
+              @httpStatus,
+              @apiCode,
+              @resultStatus,
+              @csltId,
+              @csltUsername,
+              @actorUsername,
+              @extendedTo,
+              @responseMessage,
+              @createdAt
+            );
+            `,
+          );
+
+        const row = result.recordset[0];
+        if (!row) {
+          throw new Error('Không thể tạo bản ghi trong dbo.gksk_cslt_submissions.');
+        }
+        return mapRawCsltSubmissionRow(row);
+      },
+
+      findById: async (id: number): Promise<CsltSubmissionRow | null> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query<RawCsltSubmissionRecord>(
+            `
+            SELECT *
+            FROM dbo.gksk_cslt_submissions
+            WHERE id = @id;
+            `,
+          );
+
+        const row = result.recordset[0];
+        return row ? mapRawCsltSubmissionRow(row) : null;
+      },
+
+      listByCaseId: async (caseId: number): Promise<CsltSubmissionRow[]> => {
+        const result = await this.pool
+          .request()
+          .input('caseId', sql.Int, caseId)
+          .query<RawCsltSubmissionRecord>(
+            `
+            SELECT *
+            FROM dbo.gksk_cslt_submissions
+            WHERE case_id = @caseId
+            ORDER BY id DESC;
+            `,
+          );
+
+        return result.recordset.map(mapRawCsltSubmissionRow);
+      },
+
+      findLatestByCaseIds: async (
+        caseIds: readonly number[],
+      ): Promise<Map<number, CsltSubmissionRow>> => {
+        const latestMap = new Map<number, CsltSubmissionRow>();
+        if (caseIds.length === 0) {
+          return latestMap;
+        }
+
+        const idsJson = JSON.stringify(caseIds);
+        const result = await this.pool
+          .request()
+          .input('idsJson', sql.NVarChar(sql.MAX), idsJson)
+          .query<RawCsltSubmissionRecord>(
+            `
+            SELECT s.*
+            FROM dbo.gksk_cslt_submissions s
+            WHERE s.case_id IN (
+              SELECT CAST([value] AS INT) FROM OPENJSON(@idsJson)
+            )
+            ORDER BY s.id DESC;
+            `,
+          );
+
+        for (const raw of result.recordset) {
+          const row = mapRawCsltSubmissionRow(raw);
+          if (!latestMap.has(row.caseId)) {
+            latestMap.set(row.caseId, row);
+          }
+        }
+        return latestMap;
       },
     };
   }
