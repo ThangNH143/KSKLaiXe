@@ -32,6 +32,8 @@ export type CsltDrawerTab = 'fields' | 'payload' | 'history';
 
 export interface CsltCaseDrawerProps {
   readonly caseId: number | null;
+  readonly canEdit?: boolean;
+  readonly canManualConfirm?: boolean;
   readonly onClose: () => void;
   readonly onCaseUpdated?: () => void;
 }
@@ -81,6 +83,8 @@ function dedupeIssues(
  */
 export function CsltCaseDrawer({
   caseId,
+  canEdit = true,
+  canManualConfirm = true,
   onClose,
   onCaseUpdated,
 }: CsltCaseDrawerProps) {
@@ -217,7 +221,9 @@ export function CsltCaseDrawer({
   }
 
   const row = detail?.case ?? null;
-  const editable = row ? isCsltEditableStatus(row.status) : false;
+  const isStatusEditable = row ? isCsltEditableStatus(row.status) : false;
+  const editable = canEdit && isStatusEditable;
+  const showManualConfirm = canManualConfirm && isStatusEditable;
 
   function patchField<K extends keyof CsltCaseFields>(
     key: K,
@@ -505,7 +511,7 @@ export function CsltCaseDrawer({
                   </div>
                 )}
 
-                {!editable && (
+                {!isStatusEditable && (
                   <div
                     className="alert-banner alert-info"
                     data-testid="cslt-drawer-locked-notice"
@@ -514,6 +520,16 @@ export function CsltCaseDrawer({
                     <strong>{row.status}</strong> — hệ thống khóa chỉnh sửa và
                     khóa xóa cục bộ để bảo toàn lịch sử đối soát và phục vụ Trả
                     sớm (TS) / Gia hạn (GH).
+                  </div>
+                )}
+
+                {isStatusEditable && !canEdit && (
+                  <div
+                    className="alert-banner alert-info"
+                    data-testid="cslt-drawer-readonly-perm-notice"
+                  >
+                    👁️ Chế độ chỉ đọc: tài khoản của bạn chưa được cấp quyền{' '}
+                    <code>cslt.edit</code> để chỉnh sửa hồ sơ.
                   </div>
                 )}
 
@@ -943,8 +959,8 @@ export function CsltCaseDrawer({
                   )}
                 </form>
 
-                {/* Xác nhận thủ công đã có trên cổng (manual_confirm) — chỉ khi chưa đẩy thành công */}
-                {editable && (
+                {/* Xác nhận thủ công đã có trên cổng (manual_confirm) — chỉ khi chưa đẩy thành công & có quyền cslt.manual_confirm */}
+                {showManualConfirm && (
                   <form
                     className="drawer-section cslt-manual-confirm-box"
                     onSubmit={(e) => {

@@ -4,22 +4,34 @@ import { fileURLToPath } from 'node:url';
 import type sql from 'mssql';
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_PERMISSIONS,
   createEmptyRecord,
+  DEFAULT_ROLE_SEEDS,
   normalizeHisRowToCsltCase,
+  resolveEffectivePermissions,
+  SUPER_ADMIN_ROLE_CODE,
   type CsltCaseFields,
   type GkskRecord,
 } from '@gksk/shared';
+import {
+  applySetUserToRepos,
+  ensureSuperAdminRoleAndGrantUser,
+  parseSetUserCliArgs,
+} from '../../../scripts/set-user.js';
+import { createStatefulMssqlPoolEmulator } from '../../../scripts/test-mssql.js';
 import {
   buildMssqlPoolConfig,
   createRepositories,
   resolveDefaultMigrationsDir,
   runMigrations,
 } from './connection.js';
+import { InMemoryRepositories } from './inMemoryRepo.js';
 import { escapeSqlLikePattern, MssqlRepositories } from './mssqlRepo.js';
 import {
   CSLT_RECOVER_DECLARE_MESSAGE,
   CSLT_RECOVER_TS_GH_MESSAGE,
   GKSK_TABLE_NAMES,
+  type DbRepositories,
 } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -782,7 +794,7 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     expect(poolCfg.database).toBe('GKSKLaiXe');
 
     const applied = await runMigrations(fakePool);
-    expect(applied).toEqual(['001_init', '002_users', '003_cslt']);
+    expect(applied).toEqual(['001_init', '002_users', '003_cslt', '004_rbac']);
 
     const mssqlRepo = new MssqlRepositories(fakePool);
     expect(mssqlRepo.kind).toBe('mssql');
@@ -914,17 +926,26 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     await mssqlRepo.csltSubmissions.findLatestByCaseIds([31]);
   });
 
-  it('10. Quét tĩnh toàn bộ migrations/*.sql, mssqlRepo.ts và connection.ts: đủ 8 bảng gksk_*, 0 DROP/TRUNCATE, 100% truy vấn dùng @param qua .input()', () => {
+  it('10. Quét tĩnh toàn bộ migrations/*.sql, mssqlRepo.ts và connection.ts: đủ 12 bảng gksk_*, 8 chỉ mục, 0 DROP/TRUNCATE, 100% truy vấn dùng @param qua .input()', () => {
     const migrationsDir = resolveDefaultMigrationsDir();
     const migrationFiles = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
       .sort((a, b) => a.localeCompare(b));
-    expect(migrationFiles).toEqual(['001_init.sql', '002_users.sql', '003_cslt.sql']);
+    expect(migrationFiles).toEqual([
+      '001_init.sql',
+      '002_users.sql',
+      '003_cslt.sql',
+      '004_rbac.sql',
+    ]);
 
     const sqlContent = migrationFiles
       .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
       .join('\n');
+    const rbacSqlContent = fs.readFileSync(
+      path.join(migrationsDir, '004_rbac.sql'),
+      'utf8',
+    );
     const mssqlRepoPath = path.join(__dirname, 'mssqlRepo.ts');
     const connectionPath = path.join(__dirname, 'connection.ts');
     const mssqlRepoContent = fs.readFileSync(mssqlRepoPath, 'utf8');
@@ -935,24 +956,35 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     expect(/\b(DROP|TRUNCATE)\b/i.test(mssqlRepoContent)).toBe(false);
     expect(/\b(DROP|TRUNCATE)\b/i.test(connectionContent)).toBe(false);
 
-    // 2. Mọi bảng tạo trong migrations/*.sql đều thuộc đúng 8 bảng tiền tố gksk_ và có IF OBJECT_ID(...) IS NULL
+    // 2. Mọi bảng tạo trong migrations/*.sql đều thuộc đúng 12 bảng tiền tố gksk_ theo thứ tự tạo và có IF OBJECT_ID(...) IS NULL
     const createdTables = Array.from(
       sqlContent.matchAll(/CREATE\s+TABLE\s+(?:dbo\.)?([A-Za-z0-9_]+)/gi),
       (m) => m[1] ?? '',
     );
-    expect(GKSK_TABLE_NAMES).toHaveLength(8);
+    expect(GKSK_TABLE_NAMES).toHaveLength(12);
     expect(createdTables).toEqual([...GKSK_TABLE_NAMES]);
     for (const tbl of createdTables) {
       expect(tbl.startsWith('gksk_')).toBe(true);
       expect(sqlContent).toContain(`IF OBJECT_ID(N'dbo.${tbl}', N'U') IS NULL`);
     }
 
-    // 2b. Kiểm tra đủ 7 chỉ mục (3 GKSK + 4 CSLT ix_gksk_cslt_*)
+    // 2a. Kiểm tra ràng buộc ON DELETE CASCADE và CHECK (effect IN ('allow', 'deny')) trong 004_rbac.sql
+    expect(rbacSqlContent).toMatch(
+      /REFERENCES\s+dbo\.gksk_roles\(id\)\s+ON\s+DELETE\s+CASCADE/i,
+    );
+    expect(rbacSqlContent).toMatch(
+      /REFERENCES\s+dbo\.gksk_users\(id\)\s+ON\s+DELETE\s+CASCADE/i,
+    );
+    expect(rbacSqlContent).toMatch(
+      /CHECK\s*\(\s*effect\s+IN\s*\(\s*'allow'\s*,\s*'deny'\s*\)\s*\)/i,
+    );
+
+    // 2b. Kiểm tra đủ 8 chỉ mục (3 GKSK + 4 CSLT ix_gksk_cslt_* + 1 RBAC ix_gksk_user_roles_role)
     const createdIndexes = Array.from(
       sqlContent.matchAll(/CREATE\s+INDEX\s+([A-Za-z0-9_]+)\s+ON\s+(?:dbo\.)?([A-Za-z0-9_]+)/gi),
       (m) => ({ name: m[1] ?? '', table: m[2] ?? '' }),
     );
-    expect(createdIndexes).toHaveLength(7);
+    expect(createdIndexes).toHaveLength(8);
     const csltIndexes = createdIndexes
       .filter((idx) => idx.name.startsWith('ix_gksk_cslt_'))
       .map((idx) => idx.name);
@@ -962,6 +994,10 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
       'ix_gksk_cslt_case_env_soba',
       'ix_gksk_cslt_sub_case',
     ]);
+    expect(createdIndexes).toContainEqual({
+      name: 'ix_gksk_user_roles_role',
+      table: 'gksk_user_roles',
+    });
 
     // 3. Mọi bảng tham chiếu trong câu SQL của mssqlRepo.ts đều bắt đầu bằng gksk_
     const referencedTables = Array.from(
@@ -975,14 +1011,21 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
       expect(tbl.startsWith('gksk_')).toBe(true);
     }
 
-    // 4. Mọi câu lệnh DELETE trong mssqlRepo.ts đều phải có mệnh đề WHERE id = @id (tối thiểu 2: certificates & cslt_cases)
+    // 4. Mọi câu lệnh DELETE trong mssqlRepo.ts bắt buộc phải có mệnh đề WHERE tham số hóa
+    //    (WHERE (id = @id | role_id = @roleId | user_id = @userId)), tuyệt đối cấm DELETE không WHERE
+    const rawDeleteKeywordCount = Array.from(
+      mssqlRepoContent.matchAll(/\bDELETE\b/gi),
+    ).length;
     const deleteMatches = Array.from(
       mssqlRepoContent.matchAll(/DELETE\s+FROM\s+dbo\.([A-Za-z0-9_]+)[\s\S]*?;/gi),
       (m) => m[0],
     );
-    expect(deleteMatches.length).toBeGreaterThanOrEqual(2);
+    expect(deleteMatches.length).toBeGreaterThanOrEqual(5);
+    expect(deleteMatches.length).toBe(rawDeleteKeywordCount);
     for (const delSql of deleteMatches) {
-      expect(delSql).toMatch(/WHERE\s+id\s*=\s*@id/i);
+      expect(delSql).toMatch(
+        /\bWHERE\s+(?:id\s*=\s*@id|role_id\s*=\s*@roleId|user_id\s*=\s*@userId)\b/i,
+      );
     }
 
     // 5. Tuyệt đối không có phép nội suy chuỗi ${...} bên trong bất kỳ lời gọi .query(`...`) nào của mssqlRepo.ts và connection.ts
@@ -1570,5 +1613,259 @@ describe('server/src/db — S8 Repository Contract Tests & MSSQL gksk_* Safety V
     expect(await repo.csltSubmissions.listByCaseId(c1.row.id)).toEqual([]);
     expect(await repo.csltSubmissions.findById(s1.id)).toBeNull();
     expect(await repo.csltSubmissions.findById(sOther.id)).not.toBeNull();
+  });
+
+  async function assertRbacRepositoryParity(repo: DbRepositories): Promise<void> {
+    // 1. Seed 5 nhóm mặc định, kiểm tra list/findById/findByCode & chuẩn hóa thứ tự quyền
+    for (const seed of DEFAULT_ROLE_SEEDS) {
+      const created = await repo.roles.create({
+        code: seed.code,
+        name: seed.name,
+        description: seed.description,
+        isSystem: seed.isSystem,
+        permissions: [...seed.permissions].reverse(),
+      });
+      expect(created.code).toBe(seed.code);
+      expect(created.isSystem).toBe(seed.isSystem);
+      expect(created.permissions).toEqual([...seed.permissions]);
+      expect(created.userCount).toBe(0);
+    }
+
+    const listed = await repo.roles.list();
+    expect(listed.map((r) => r.code)).toEqual([
+      'super_admin',
+      'staff_all',
+      'gksk_staff',
+      'cslt_staff',
+      'viewer',
+    ]);
+
+    // Trùng code (không phân biệt hoa/thường) -> ném lỗi ràng buộc ux_gksk_roles_code
+    await expect(
+      repo.roles.create({
+        code: 'VIEWER',
+        name: 'Nhóm trùng',
+      }),
+    ).rejects.toThrow(/ux_gksk_roles_code/);
+
+    // Update & setRolePermissions cho nhóm tùy chỉnh
+    const custom = await repo.roles.create({
+      code: 'khoa_noi_staff',
+      name: 'Nhân viên Khoa Nội',
+      description: 'Nhóm thử nghiệm',
+      permissions: ['cslt.submit', 'cslt.view'],
+    });
+    expect(custom.permissions).toEqual(['cslt.view', 'cslt.submit']);
+
+    const updatedCustom = await repo.roles.update(custom.id, {
+      name: 'Nhân viên Khoa Nội Tổng hợp',
+      description: 'Đã cập nhật',
+      permissions: ['cslt.view', 'cslt.edit', 'cslt.export'],
+    });
+    expect(updatedCustom?.name).toBe('Nhân viên Khoa Nội Tổng hợp');
+    expect(updatedCustom?.permissions).toEqual([
+      'cslt.view',
+      'cslt.edit',
+      'cslt.export',
+    ]);
+
+    const afterSetPerms = await repo.roles.setRolePermissions(custom.id, [
+      'cslt.export',
+      'cslt.view',
+    ]);
+    expect(afterSetPerms?.permissions).toEqual(['cslt.view', 'cslt.export']);
+    expect(await repo.roles.update(99999, { name: 'Không tồn tại' })).toBeNull();
+    expect(await repo.roles.setRolePermissions(99999, ['gksk.view'])).toBeNull();
+
+    // 2. Gán nhiều nhóm & ghi đè allow/deny cho user, đếm active users
+    const superAdminRole = (await repo.roles.findByCode(SUPER_ADMIN_ROLE_CODE))!;
+    const gkskRole = (await repo.roles.findByCode('gksk_staff'))!;
+
+    const uAdminActive = await repo.users.upsertByUsername({
+      username: 'admin',
+      passwordHash: '$2b$10$a1',
+      fullName: 'Admin Hoạt động',
+      isActive: true,
+    });
+    const uAdminInactive = await repo.users.upsertByUsername({
+      username: 'old_admin',
+      passwordHash: '$2b$10$a2',
+      fullName: 'Admin Đã khóa',
+      isActive: false,
+    });
+    const uStaff = await repo.users.upsertByUsername({
+      username: 'nv_khth',
+      passwordHash: '$2b$10$a3',
+      fullName: 'Nhân viên KHTH',
+      isActive: true,
+    });
+
+    await repo.roles.setUserRoles(uAdminActive.row.id, [superAdminRole.id]);
+    await repo.roles.setUserRoles(uAdminInactive.row.id, [superAdminRole.id]);
+    await repo.roles.setUserRoles(uStaff.row.id, [
+      custom.id,
+      gkskRole.id,
+      custom.id,
+    ]);
+
+    expect(await repo.roles.countUsersInRole(superAdminRole.id)).toBe(2);
+    expect(
+      await repo.roles.countActiveUsersWithRoleCode(SUPER_ADMIN_ROLE_CODE),
+    ).toBe(1);
+
+    await repo.roles.setUserPermissionOverrides(uStaff.row.id, [
+      { permissionCode: 'gksk.delete', effect: 'deny' },
+      { permissionCode: 'system.check_connection', effect: 'allow' },
+    ]);
+
+    const staffAccess = await repo.roles.getUserAccess(uStaff.row.id);
+    expect(staffAccess.roleIds).toEqual([gkskRole.id, custom.id]);
+    expect(staffAccess.overrides).toEqual([
+      { permissionCode: 'gksk.delete', effect: 'deny' },
+      { permissionCode: 'system.check_connection', effect: 'allow' },
+    ]);
+
+    const effectiveStaff = resolveEffectivePermissions({
+      isSuperAdmin: staffAccess.roles.some((r) => r.code === SUPER_ADMIN_ROLE_CODE),
+      rolePermissions: staffAccess.roles.map((r) => r.permissions),
+      overrides: staffAccess.overrides,
+    });
+    expect(effectiveStaff).toEqual([
+      'gksk.view',
+      'gksk.import',
+      'gksk.export',
+      'gksk.send',
+      'cslt.view',
+      'cslt.export',
+      'system.check_connection',
+    ]);
+
+    const accessMap = await repo.roles.getUserAccessMap([
+      uAdminActive.row.id,
+      uStaff.row.id,
+    ]);
+    expect(accessMap.get(uAdminActive.row.id)?.roles[0]?.code).toBe('super_admin');
+    expect(accessMap.get(uStaff.row.id)?.overrides).toHaveLength(2);
+
+    // 3. ON DELETE CASCADE khi xóa Role -> tự xóa gksk_role_permissions và liên kết trong gksk_user_roles
+    expect(await repo.roles.deleteById(custom.id)).toBe(true);
+    expect(await repo.roles.deleteById(custom.id)).toBe(false);
+    expect(await repo.roles.findById(custom.id)).toBeNull();
+    const staffAfterRoleDelete = await repo.roles.getUserAccess(uStaff.row.id);
+    expect(staffAfterRoleDelete.roleIds).toEqual([gkskRole.id]);
+    expect(staffAfterRoleDelete.overrides).toHaveLength(2);
+
+    // 4. ON DELETE CASCADE khi xóa User -> tự xóa gksk_user_roles và gksk_user_permissions
+    expect(await repo.roles.countUsersInRole(gkskRole.id)).toBe(1);
+    expect(await repo.users.deleteById(uStaff.row.id)).toBe(true);
+    expect(await repo.users.deleteById(uStaff.row.id)).toBe(false);
+    expect(await repo.roles.countUsersInRole(gkskRole.id)).toBe(0);
+    const staffAfterUserDelete = await repo.roles.getUserAccess(uStaff.row.id);
+    expect(staffAfterUserDelete.roleIds).toEqual([]);
+    expect(staffAfterUserDelete.overrides).toEqual([]);
+
+    // 5. Dấu mốc migration ('rbac_bootstrap_v1') trong dbo.gksk_schema_migrations
+    expect(await repo.roles.hasMigrationMarker('rbac_bootstrap_v1')).toBe(false);
+    expect(await repo.roles.markMigrationApplied('rbac_bootstrap_v1')).toBe(true);
+    expect(await repo.roles.hasMigrationMarker('rbac_bootstrap_v1')).toBe(true);
+    expect(await repo.roles.markMigrationApplied('rbac_bootstrap_v1')).toBe(false);
+  }
+
+  it('16. RolesRepository Parity (InMemoryRepositories): CRUD nhóm, trùng code, gán quyền/ghi đè, ON DELETE CASCADE & migration marker', async () => {
+    const repo = new InMemoryRepositories();
+    await assertRbacRepositoryParity(repo);
+
+    // Kiểm chứng resetAll() xóa sạch toàn bộ store RBAC và dấu mốc rbac_bootstrap_v1
+    repo.resetAll();
+    expect(await repo.roles.list()).toEqual([]);
+    expect(await repo.users.list()).toEqual([]);
+    expect(await repo.roles.hasMigrationMarker('rbac_bootstrap_v1')).toBe(false);
+  });
+
+  it('17. RolesRepository Parity (MssqlRepositories trên Stateful T-SQL Emulator): đồng bộ 100% hành vi với InMemoryRepositories', async () => {
+    const { pool, state } = createStatefulMssqlPoolEmulator();
+    const applied = await runMigrations(pool);
+    expect(applied).toEqual(['001_init', '002_users', '003_cslt', '004_rbac']);
+    expect(state.tablesCreated.size).toBe(12);
+    expect(state.indexesCreated.size).toBe(8);
+
+    const mssqlRepo = createRepositories(pool);
+    await assertRbacRepositoryParity(mssqlRepo);
+  });
+
+  it('18. CLI scripts/set-user.ts: tách cờ --super-admin ở mọi vị trí (không bao giờ lưu nhầm thành fullName) và tự gán super_admin đủ 17 quyền', async () => {
+    // 1. Không truyền họ tên, cờ --super-admin ở cuối -> fullName phải là '' (tuyệt đối không phải '--super-admin')
+    expect(parseSetUserCliArgs(['admin', 'Secret@2026', '--super-admin'])).toEqual({
+      username: 'admin',
+      password: 'Secret@2026',
+      fullName: '',
+      superAdmin: true,
+    });
+
+    // 2. Cờ --super-admin ở đầu hoặc ở giữa
+    expect(
+      parseSetUserCliArgs(['--super-admin', 'thangnh', 'Secret@2026']),
+    ).toEqual({
+      username: 'thangnh',
+      password: 'Secret@2026',
+      fullName: '',
+      superAdmin: true,
+    });
+    expect(
+      parseSetUserCliArgs([
+        'thangnh',
+        '--super-admin',
+        'Secret@2026',
+        'Nguyễn Hoàng Thắng',
+      ]),
+    ).toEqual({
+      username: 'thangnh',
+      password: 'Secret@2026',
+      fullName: 'Nguyễn Hoàng Thắng',
+      superAdmin: true,
+    });
+
+    // 3. Không có cờ --super-admin
+    expect(
+      parseSetUserCliArgs(['nv_tiepdon', 'Secret@2026', 'Nhân viên Tiếp đón']),
+    ).toEqual({
+      username: 'nv_tiepdon',
+      password: 'Secret@2026',
+      fullName: 'Nhân viên Tiếp đón',
+      superAdmin: false,
+    });
+
+    // 4. Cờ lạ -> báo lỗi rõ ràng
+    expect(() =>
+      parseSetUserCliArgs(['admin', 'Secret@2026', '--unknown-flag']),
+    ).toThrow(/Cờ tùy chọn không hợp lệ/);
+
+    // 5. Thực thi applySetUserToRepos với --super-admin trên kho chưa seed -> tự tạo super_admin 17 quyền & gán cho tài khoản
+    const repo = createRepositories();
+    const parsedRescue = parseSetUserCliArgs([
+      'rescue_admin',
+      'Secret@2026',
+      '--super-admin',
+    ]);
+    const outcome = await applySetUserToRepos(repo, parsedRescue);
+    expect(outcome.created).toBe(true);
+    expect(outcome.user.username).toBe('rescue_admin');
+    expect(outcome.user.fullName).toBe('');
+    expect(outcome.grantedSuperAdminRole?.code).toBe('super_admin');
+    expect(outcome.grantedSuperAdminRole?.isSystem).toBe(true);
+    expect(outcome.grantedSuperAdminRole?.permissions).toEqual([...ALL_PERMISSIONS]);
+
+    const access = await repo.roles.getUserAccess(outcome.user.id);
+    expect(access.roles.map((r) => r.code)).toEqual(['super_admin']);
+
+    // Nếu trước đó nhóm super_admin bị thiếu quyền hoặc user bị gắn deny -> ensureSuperAdminRoleAndGrantUser tự phục hồi đủ 17 quyền và xóa overrides
+    const saRole = outcome.grantedSuperAdminRole!;
+    await repo.roles.setRolePermissions(saRole.id, ['gksk.view']);
+    await repo.roles.setUserPermissionOverrides(outcome.user.id, [
+      { permissionCode: 'users.manage', effect: 'deny' },
+    ]);
+    const healed = await ensureSuperAdminRoleAndGrantUser(repo, outcome.user.id);
+    expect(healed.permissions).toEqual([...ALL_PERMISSIONS]);
+    expect((await repo.roles.getUserAccess(outcome.user.id)).overrides).toEqual([]);
   });
 });

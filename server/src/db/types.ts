@@ -8,11 +8,13 @@ import type {
   CsltSourceType,
   CsltTab,
   GkskRecord,
+  PermissionCode,
+  PermissionOverrideEffect,
   ReconcileTab,
   ServerIssue,
 } from '@gksk/shared';
 
-/** Danh sách 8 bảng chuẩn trong CSDL MSSQL (bắt buộc 100% có tiền tố `gksk_`). */
+/** Danh sách 12 bảng chuẩn trong CSDL MSSQL theo đúng thứ tự tạo trong 001..004 (bắt buộc 100% có tiền tố `gksk_`). */
 export const GKSK_TABLE_NAMES = [
   'gksk_schema_migrations',
   'gksk_import_batches',
@@ -22,6 +24,10 @@ export const GKSK_TABLE_NAMES = [
   'gksk_cslt_batches',
   'gksk_cslt_cases',
   'gksk_cslt_submissions',
+  'gksk_roles',
+  'gksk_role_permissions',
+  'gksk_user_roles',
+  'gksk_user_permissions',
 ] as const;
 
 export type GkskTableName = (typeof GKSK_TABLE_NAMES)[number];
@@ -73,6 +79,7 @@ export interface UsersRepository {
     isActive: boolean,
     now?: string | Date,
   ): Promise<SafeUserRow | null>;
+  deleteById(id: number): Promise<boolean>;
 }
 
 /** Bản ghi đợt Import file Excel (`gksk_import_batches`). */
@@ -582,7 +589,91 @@ export interface CsltSubmissionsRepository {
   ): Promise<Map<number, CsltSubmissionRow>>;
 }
 
-/** Giao diện tổng hợp 7 kho dữ liệu (trên 8 bảng `gksk_*`) của hệ thống GKSKLaiXe (ARCHITECTURE.md §5). */
+// =============================================================================
+// Phân quyền theo Nhóm & Ghi đè từng User — RBAC (`004_rbac.sql`)
+// =============================================================================
+
+/** Bản ghi nhóm quyền trong CSDL (`gksk_roles`). */
+export interface RoleRow {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Bản ghi nhóm quyền kèm danh sách quyền (`gksk_role_permissions`) và số thành viên (`gksk_user_roles`). */
+export interface RoleWithPermissions extends RoleRow {
+  permissions: PermissionCode[];
+  userCount: number;
+}
+
+export interface CreateRoleInput {
+  code: string;
+  name: string;
+  description?: string;
+  isSystem?: boolean;
+  permissions?: readonly PermissionCode[];
+  now?: string | Date;
+}
+
+export interface UpdateRoleInput {
+  code?: string;
+  name?: string;
+  description?: string;
+  isSystem?: boolean;
+  permissions?: readonly PermissionCode[];
+  now?: string | Date;
+}
+
+/** Một bản ghi ghi đè quyền cá nhân của người dùng (`gksk_user_permissions`). */
+export interface UserPermissionOverride {
+  permissionCode: PermissionCode;
+  effect: PermissionOverrideEffect;
+}
+
+/** Toàn bộ thông tin phân quyền gắn với một tài khoản người dùng (`gksk_user_roles` + `gksk_user_permissions`). */
+export interface UserAccessRecord {
+  userId: number;
+  roles: RoleWithPermissions[];
+  roleIds: number[];
+  overrides: UserPermissionOverride[];
+}
+
+/** Kho lưu trữ nhóm quyền, phân quyền từng user và dấu mốc bootstrap (`004_rbac.sql`). */
+export interface RolesRepository {
+  list(): Promise<RoleWithPermissions[]>;
+  findById(id: number): Promise<RoleWithPermissions | null>;
+  findByCode(code: string): Promise<RoleWithPermissions | null>;
+  create(input: CreateRoleInput): Promise<RoleWithPermissions>;
+  update(id: number, input: UpdateRoleInput): Promise<RoleWithPermissions | null>;
+  deleteById(id: number): Promise<boolean>;
+  setRolePermissions(
+    roleId: number,
+    permissions: readonly PermissionCode[],
+    now?: string | Date,
+  ): Promise<RoleWithPermissions | null>;
+  getUserAccess(userId: number): Promise<UserAccessRecord>;
+  getUserAccessMap(
+    userIds?: readonly number[],
+  ): Promise<Map<number, UserAccessRecord>>;
+  setUserRoles(
+    userId: number,
+    roleIds: readonly number[],
+  ): Promise<RoleWithPermissions[]>;
+  setUserPermissionOverrides(
+    userId: number,
+    overrides: readonly UserPermissionOverride[],
+  ): Promise<UserPermissionOverride[]>;
+  countUsersInRole(roleId: number): Promise<number>;
+  countActiveUsersWithRoleCode(roleCode: string): Promise<number>;
+  hasMigrationMarker(version: string): Promise<boolean>;
+  markMigrationApplied(version: string, now?: string | Date): Promise<boolean>;
+}
+
+/** Giao diện tổng hợp 8 kho dữ liệu (trên 12 bảng `gksk_*`) của hệ thống GKSKLaiXe (ARCHITECTURE.md §5). */
 export interface DbRepositories {
   readonly kind: 'in-memory' | 'mssql';
   readonly batches: BatchesRepository;
@@ -592,4 +683,5 @@ export interface DbRepositories {
   readonly csltBatches: CsltBatchesRepository;
   readonly csltCases: CsltCasesRepository;
   readonly csltSubmissions: CsltSubmissionsRepository;
+  readonly roles: RolesRepository;
 }

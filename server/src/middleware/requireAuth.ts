@@ -7,33 +7,27 @@ import type {
   RequestHandler,
   Response,
 } from 'express';
+import {
+  getPermissionLabel,
+  hasAnyPermission,
+  hasPermission,
+  type PermissionCode,
+} from '@gksk/shared';
 import type { AppEnv } from '../config.js';
+import {
+  buildCsltOwnerKey,
+  type CsltSessionStore,
+} from '../cslt/csltSessionStore.js';
+import type {
+  RbacService,
+  UserAuthContext,
+} from '../services/rbacService.js';
 import { sendErrorResponse } from './errorHandler.js';
 
 export const SESSION_COOKIE_NAME = 'gksk_session';
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 giờ theo ARCHITECTURE.md §7
 export const CSRF_HEADER_NAME = 'x-requested-with';
 export const CSRF_HEADER_VALUE = 'gksk';
-
-/**
- * Danh sách 3 tài khoản quản trị hệ thống được phép truy cập chức năng
- * Hệ thống & Tài khoản và Cấu hình nóng Tài khoản CSYT trên Cổng MasterFlow Sở Y tế.
- */
-export const SYSTEM_ADMIN_USERNAMES = ['admin', 'thangnh', 'kienvd'] as const;
-
-const SYSTEM_ADMIN_SET = new Set<string>(SYSTEM_ADMIN_USERNAMES);
-
-/**
- * Kiểm tra tên đăng nhập có thuộc nhóm 3 quản trị viên hệ thống (`admin`, `thangnh`, `kienvd`) hay không.
- */
-export function isSystemAdminUsername(
-  username: string | undefined | null,
-): boolean {
-  if (typeof username !== 'string') {
-    return false;
-  }
-  return SYSTEM_ADMIN_SET.has(username.trim().toLowerCase());
-}
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'DELETE', 'PATCH']);
 
@@ -64,13 +58,32 @@ export interface SessionStore {
   clearAll(): void;
 }
 
+export type RequirePermissionFn = (permission: PermissionCode) => RequestHandler;
+export type RequireAnyPermissionFn = (
+  permissions: readonly PermissionCode[],
+) => RequestHandler;
+
+export interface PermissionMiddlewareOptions {
+  sessionStore?: SessionStore;
+  appEnv?: AppEnv;
+  csltSessionStore?: CsltSessionStore;
+}
+
 const requestSessions = new WeakMap<Request, SessionRecord>();
+const requestAuthContexts = new WeakMap<Request, UserAuthContext>();
 
 /**
  * Lấy thông tin phiên đăng nhập đã xác thực gắn với request (nếu có).
  */
 export function getAuthSession(req: Request): SessionRecord | undefined {
   return requestSessions.get(req);
+}
+
+/**
+ * Lấy ngữ cảnh phân quyền RBAC đã nạp cho request hiện tại (nếu có).
+ */
+export function getAuthContext(req: Request): UserAuthContext | undefined {
+  return requestAuthContexts.get(req);
 }
 
 /**
@@ -119,7 +132,7 @@ function isHttpsRequest(req: Request): boolean {
  * Tạo kho phiên trong bộ nhớ kết hợp chữ ký HMAC-SHA256 chống giả mạo cookie:
  * - Cookie chỉ mang `<sessionId>.<hmac>` (không chứa thông tin nhạy cảm).
  * - Hết hạn sau 8 giờ (`SESSION_TTL_MS`).
- * - Hỗ trợ thu hồi tức thì khi người dùng gọi `POST /api/auth/logout`.
+ * - Hỗ trợ thu hồi tức thì khi người dùng gọi `POST /api/auth/logout` hoặc bị khóa Realtime.
  */
 export function createSessionStore(options: SessionStoreOptions): SessionStore {
   const { sessionSecret } = options;
@@ -259,6 +272,53 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
 }
 
 /**
+ * Thu hồi phiên ứng dụng + thu hồi phiên CSLT cá nhân (best-effort) + xóa cookie
+ * và trả thống nhất HTTP 401 `ACCOUNT_DISABLED` khi tài khoản bị khóa Realtime.
+ */
+export async function revokeDisabledAccountSession(
+  req: Request,
+  res: Response,
+  params: {
+    username: string;
+    sessionStore?: SessionStore;
+    appEnv?: AppEnv;
+    csltSessionStore?: CsltSessionStore;
+  },
+): Promise<void> {
+  const { username, sessionStore, csltSessionStore } = params;
+  const appEnv: AppEnv = params.appEnv ?? 'test';
+
+  if (sessionStore) {
+    const existingToken = sessionStore.extractSignedTokenFromRequest(req);
+    if (existingToken) {
+      sessionStore.revokeSignedToken(existingToken);
+    }
+    res.clearCookie(
+      SESSION_COOKIE_NAME,
+      sessionStore.buildClearCookieOptions(req, appEnv),
+    );
+  }
+
+  if (csltSessionStore && username) {
+    try {
+      await csltSessionStore.revokeByOwner(
+        buildCsltOwnerKey(username),
+        'account_disabled',
+      );
+    } catch {
+      // Best-effort: lỗi mạng CSLT không làm gián đoạn thu hồi phiên nội bộ
+    }
+  }
+
+  sendErrorResponse(
+    res,
+    401,
+    'ACCOUNT_DISABLED',
+    'Tài khoản của bạn đã bị khóa bởi quản trị viên. Phiên đăng nhập đã được thu hồi.',
+  );
+}
+
+/**
  * Middleware yêu cầu phiên đăng nhập hợp lệ (cookie `gksk_session` HttpOnly).
  * Trả HTTP 401 nếu chưa đăng nhập hoặc phiên đã hết hạn/thu hồi.
  */
@@ -286,27 +346,139 @@ export function createRequireAuthMiddleware(
 }
 
 /**
- * Middleware chỉ cho phép 3 tài khoản quản trị hệ thống (`admin`, `thangnh`, `kienvd`)
- * truy cập các API quản trị người dùng (`/api/users*`) và cấu hình/kiểm tra kết nối CSYT (`/api/system/*`).
- * Các tài khoản khác sẽ nhận HTTP 403 (`FORBIDDEN_SYSTEM_ADMIN`).
+ * Middleware kiểm tra Realtime `isActive` và yêu cầu 1 mã quyền RBAC cụ thể trên từng route handler.
+ * - Tài khoản bị khóa (`isActive === false`) -> thu hồi phiên + revoke CSLT best-effort + trả `401 ACCOUNT_DISABLED`.
+ * - Thiếu quyền -> trả thống nhất `403 FORBIDDEN_PERMISSION` kèm thông báo tiếng Việt & `requiredPermission`.
  */
-export function createRequireSystemAdminMiddleware(): RequestHandler {
-  return function requireSystemAdmin(
+export function createRequirePermissionMiddleware(
+  rbacService: RbacService,
+  permission: PermissionCode,
+  options?: PermissionMiddlewareOptions,
+): RequestHandler {
+  return async function requirePermission(
     req: Request,
     res: Response,
     next: NextFunction,
-  ): void {
-    const session = getAuthSession(req);
-    if (!session || !isSystemAdminUsername(session.username)) {
-      sendErrorResponse(
-        res,
-        403,
-        'FORBIDDEN_SYSTEM_ADMIN',
-        'Chức năng Hệ thống & Cấu hình tài khoản CSYT chỉ dành cho quản trị viên được phân quyền (admin, thangnh, kienvd).',
-      );
-      return;
+  ): Promise<void> {
+    try {
+      const session =
+        getAuthSession(req) ??
+        options?.sessionStore?.getSessionFromRequest(req) ??
+        undefined;
+      if (!session) {
+        sendErrorResponse(
+          res,
+          401,
+          'UNAUTHORIZED',
+          'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+        );
+        return;
+      }
+
+      const authContext = await rbacService.getUserAuthContext(session.username);
+      if (!authContext.isActive) {
+        await revokeDisabledAccountSession(req, res, {
+          username: session.username,
+          ...(options?.sessionStore ? { sessionStore: options.sessionStore } : {}),
+          ...(options?.appEnv ? { appEnv: options.appEnv } : {}),
+          ...(options?.csltSessionStore
+            ? { csltSessionStore: options.csltSessionStore }
+            : {}),
+        });
+        return;
+      }
+
+      if (!hasPermission(authContext.permissions, permission)) {
+        const label = getPermissionLabel(permission);
+        sendErrorResponse(
+          res,
+          403,
+          'FORBIDDEN_PERMISSION',
+          `Bạn không có quyền "${label}" (${permission}) để thực hiện thao tác này.`,
+          { requiredPermission: permission },
+        );
+        return;
+      }
+
+      requestAuthContexts.set(req, authContext);
+      next();
+    } catch (err) {
+      next(err);
     }
-    next();
+  };
+}
+
+/**
+ * Middleware kiểm tra Realtime `isActive` và yêu cầu có ít nhất 1 mã quyền trong danh sách `permissions`.
+ * (Ví dụ: `GET /api/roles` mở cho cả `roles.manage` hoặc `users.manage`).
+ */
+export function createRequireAnyPermissionMiddleware(
+  rbacService: RbacService,
+  permissions: readonly PermissionCode[],
+  options?: PermissionMiddlewareOptions,
+): RequestHandler {
+  if (permissions.length === 0) {
+    throw new Error(
+      'createRequireAnyPermissionMiddleware yêu cầu ít nhất 1 mã quyền.',
+    );
+  }
+  const primaryPermission = permissions[0]!;
+
+  return async function requireAnyPermission(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const session =
+        getAuthSession(req) ??
+        options?.sessionStore?.getSessionFromRequest(req) ??
+        undefined;
+      if (!session) {
+        sendErrorResponse(
+          res,
+          401,
+          'UNAUTHORIZED',
+          'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+        );
+        return;
+      }
+
+      const authContext = await rbacService.getUserAuthContext(session.username);
+      if (!authContext.isActive) {
+        await revokeDisabledAccountSession(req, res, {
+          username: session.username,
+          ...(options?.sessionStore ? { sessionStore: options.sessionStore } : {}),
+          ...(options?.appEnv ? { appEnv: options.appEnv } : {}),
+          ...(options?.csltSessionStore
+            ? { csltSessionStore: options.csltSessionStore }
+            : {}),
+        });
+        return;
+      }
+
+      if (!hasAnyPermission(authContext.permissions, permissions)) {
+        const readableList = permissions
+          .map((code) => `"${getPermissionLabel(code)}" (${code})`)
+          .join(' hoặc ');
+        sendErrorResponse(
+          res,
+          403,
+          'FORBIDDEN_PERMISSION',
+          `Bạn cần có quyền ${readableList} để thực hiện thao tác này.`,
+          {
+            requiredPermission: primaryPermission,
+            requiredPermissions: [...permissions],
+          },
+        );
+        return;
+      }
+
+      requestAuthContexts.set(req, authContext);
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 }
 
@@ -449,7 +621,7 @@ function walkStack(
 
 /**
  * Quét toàn bộ router của ứng dụng Express để liệt kê mọi endpoint `(method, path)`
- * đang được đăng ký — dùng cho test kiểm toán bảo mật tự động (S12, S17).
+ * đang được đăng ký — dùng cho test kiểm toán bảo mật tự động (S12, S17, RBAC-S2).
  */
 export function listExpressRoutes(app: Express): DiscoveredRoute[] {
   const router = (app as unknown as { _router?: { stack?: ExpressLayerLike[] } })

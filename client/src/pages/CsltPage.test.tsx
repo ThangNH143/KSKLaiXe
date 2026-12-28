@@ -686,7 +686,7 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 
-  it('5. SystemAdminModal: khung Cấu hình nóng HIS & CSLT hiện với admin/thangnh/kienvd và ẨN hoàn toàn với user thường', async () => {
+  it('5. SystemAdminModal: khung Cấu hình nóng HIS & CSLT hiện khi có quyền system.config_cslt và ẨN hoàn toàn với user thiếu quyền', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url === '/api/system/gksk-config') {
@@ -736,20 +736,13 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
         open={true}
         onClose={vi.fn()}
         config={null}
-        currentUser={{ username: 'thangnh' }}
+        currentUser={{ username: 'admin_cslt' }}
+        permissions={['system.config_cslt']}
+        isSuperAdmin={false}
       />,
     );
     expect(await screen.findByTestId('cslt-config-form')).toBeInTheDocument();
-
-    rerender(
-      <SystemAdminModal
-        open={true}
-        onClose={vi.fn()}
-        config={null}
-        currentUser={{ username: 'kienvd' }}
-      />,
-    );
-    expect(screen.getByTestId('cslt-config-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('csyt-config-form')).not.toBeInTheDocument();
 
     rerender(
       <SystemAdminModal
@@ -757,6 +750,8 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
         onClose={vi.fn()}
         config={null}
         currentUser={{ username: 'bs_noikhoa' }}
+        permissions={['cslt.view', 'cslt.sync']}
+        isSuperAdmin={false}
       />,
     );
     expect(screen.queryByTestId('cslt-config-form')).not.toBeInTheDocument();
@@ -813,6 +808,8 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
         onClose={vi.fn()}
         config={null}
         currentUser={{ username: 'admin' }}
+        permissions={['system.check_connection', 'system.config_gksk', 'system.config_cslt']}
+        isSuperAdmin={true}
       />,
     );
 
@@ -965,5 +962,93 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
 
     await waitFor(() => expect(exportedReconcileUrls.length).toBe(1));
     expect(exportedReconcileUrls[0]).toContain('qt=0');
+  });
+
+  it('7. RBAC-S3: user chỉ có cslt.view ẩn toàn bộ nút Sync/Đặt ngày đi/Khai báo/TS/GH/Xuất/Xóa và Drawer chỉ đọc (ẩn manual_confirm)', async () => {
+    const unsentRow = makeCaseRow({ id: 1, qt: 291, status: 'unsent' });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/cslt/session') {
+        return jsonResponse(DEMO_SESSION, 200);
+      }
+      if (url.startsWith('/api/cslt/catalogs/departments')) {
+        return jsonResponse(
+          {
+            type: 'departments',
+            source: 'static',
+            fromCache: false,
+            items: [{ khoaId: 0, name: 'Tất cả khoa' }],
+          },
+          200,
+        );
+      }
+      if (url.startsWith('/api/cslt/catalogs/')) {
+        return jsonResponse(
+          { type: 'tinh-tp', source: 'offline', fromCache: false, items: [] },
+          200,
+        );
+      }
+      if (url.startsWith('/api/cslt/batches')) {
+        return jsonResponse({ csltEnv: 'demo', items: [] }, 200);
+      }
+      if (url === '/api/cslt/cases/1') {
+        return jsonResponse(
+          {
+            case: unsentRow,
+            issues: [],
+            declareIssues: [],
+            payloadPreview: { hoTen: unsentRow.hoTen },
+            submissions: [],
+          },
+          200,
+        );
+      }
+      if (url.startsWith('/api/cslt/cases')) {
+        return jsonResponse(
+          {
+            csltEnv: 'demo',
+            items: [unsentRow],
+            total: 1,
+            page: 1,
+            pageSize: 20,
+            counts: {
+              all: 1,
+              unsent: 1,
+              sent: 0,
+              attention: 0,
+              checked_out: 0,
+              extended: 0,
+              invalid: 0,
+              failed: 0,
+              sending: 0,
+            },
+          },
+          200,
+        );
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(<CsltPage permissions={['cslt.view']} />);
+    await screen.findByTestId('cslt-cases-table');
+
+    expect(screen.queryByTestId('cslt-open-sync-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cslt-export-bca-btn')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('cslt-export-reconcile-btn'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cslt-bulk-toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cslt-delete-btn-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cslt-detail-btn-1')).toHaveTextContent(
+      '👁️ Chi tiết',
+    );
+
+    fireEvent.click(screen.getByTestId('cslt-detail-btn-1'));
+    await screen.findByTestId('cslt-drawer-readonly-perm-notice');
+    expect(screen.queryByTestId('cslt-drawer-save-btn')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('cslt-manual-confirm-form'),
+    ).not.toBeInTheDocument();
   });
 });

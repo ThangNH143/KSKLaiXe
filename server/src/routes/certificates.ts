@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { CertificateStatus, ReconcileTab } from '@gksk/shared';
 import type { CertificateListQuery } from '../db/types.js';
 import { AppError } from '../middleware/errorHandler.js';
+import type { RequirePermissionFn } from '../middleware/requireAuth.js';
 import type { CertificateService } from '../services/certificateService.js';
 
 const VALID_TABS = new Set<ReconcileTab>(['all', 'unsent', 'accepted', 'attention']);
@@ -126,6 +127,7 @@ function buildContentDispositionAttachment(fileName: string): string {
 
 export interface CertificatesRouterDeps {
   certificateService: CertificateService;
+  requirePermission: RequirePermissionFn;
 }
 
 /**
@@ -144,10 +146,11 @@ export interface CertificatesRouterDeps {
  */
 export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
   const router = Router();
-  const { certificateService } = deps;
+  const { certificateService, requirePermission } = deps;
 
   router.get(
     '/batches',
+    requirePermission('gksk.view'),
     async (_req: Request, res: Response, next: NextFunction) => {
       try {
         const items = await certificateService.listBatches();
@@ -160,6 +163,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.get(
     '/certificates',
+    requirePermission('gksk.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const query = parseCertificateListQuery(req);
@@ -173,6 +177,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.get(
     '/certificates/export-excel',
+    requirePermission('gksk.export'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const query = parseCertificateListQuery(req);
@@ -194,6 +199,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.post(
     '/certificates/xml-zip',
+    requirePermission('gksk.export'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const parsed = xmlZipBodySchema.safeParse(req.body);
@@ -222,6 +228,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.get(
     '/certificates/:id',
+    requirePermission('gksk.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(
@@ -239,6 +246,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.delete(
     '/certificates/:id',
+    requirePermission('gksk.delete'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(
@@ -256,6 +264,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.get(
     '/certificates/:id/xml',
+    requirePermission('gksk.export'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(
@@ -278,6 +287,7 @@ export function createCertificatesRouter(deps: CertificatesRouterDeps): Router {
 
   router.get(
     '/certificates/:id/submissions',
+    requirePermission('gksk.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(

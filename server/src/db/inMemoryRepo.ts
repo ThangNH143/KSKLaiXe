@@ -1,11 +1,15 @@
 import {
+  ALL_PERMISSIONS,
   createEmptyRecord,
   FIELD_ORDER,
+  isPermissionCode,
   type CsltCaseFields,
   type CsltCaseStatus,
   type CsltEnv,
   type CsltQt,
   type GkskRecord,
+  type PermissionCode,
+  type PermissionOverrideEffect,
   type ServerIssue,
 } from '@gksk/shared';
 import {
@@ -20,6 +24,7 @@ import {
   type CreateCsltBatchInput,
   type CreateCsltSubmissionInput,
   type CreateImportBatchInput,
+  type CreateRoleInput,
   type CreateSubmissionInput,
   type CsltBatchListFilter,
   type CsltBatchRow,
@@ -36,17 +41,23 @@ import {
   type ImportBatchRow,
   type ReconcileCounts,
   type RecoverCsltStartupResult,
+  type RoleRow,
+  type RolesRepository,
+  type RoleWithPermissions,
   type SafeUserRow,
   type SubmissionRow,
   type SubmissionsRepository,
   type UpdateCertificateStatusInput,
   type UpdateCsltCaseInput,
+  type UpdateRoleInput,
   type UpdateSubmissionInput,
   type UpsertCertificateInput,
   type UpsertCertificateResult,
   type UpsertCsltCaseInput,
   type UpsertCsltCaseResult,
   type UpsertUserInput,
+  type UserAccessRecord,
+  type UserPermissionOverride,
   type UserRow,
   type UsersRepository,
 } from './types.js';
@@ -59,6 +70,73 @@ export function toSafeUserRow(row: UserRow): SafeUserRow {
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+/**
+ * Kiểm tra và chuẩn hóa danh sách `PermissionCode` (loại trùng, sắp xếp cố định theo `ALL_PERMISSIONS`).
+ */
+export function normalizePermissionCodeList(
+  codes?: readonly PermissionCode[],
+): PermissionCode[] {
+  if (!codes || codes.length === 0) {
+    return [];
+  }
+  const set = new Set<PermissionCode>();
+  for (const raw of codes) {
+    if (!isPermissionCode(raw)) {
+      throw new Error(`Mã quyền không hợp lệ: ${String(raw)}`);
+    }
+    set.add(raw);
+  }
+  return ALL_PERMISSIONS.filter((code) => set.has(code));
+}
+
+/**
+ * Kiểm tra và chuẩn hóa danh sách ghi đè quyền cá nhân (`allow` | `deny`),
+ * loại trùng theo `permissionCode` (nếu trùng khóa thì `deny` thắng `allow`) và sắp xếp theo `ALL_PERMISSIONS`.
+ */
+export function normalizePermissionOverridesList(
+  overrides?: readonly UserPermissionOverride[],
+): UserPermissionOverride[] {
+  if (!overrides || overrides.length === 0) {
+    return [];
+  }
+  const effectByCode = new Map<PermissionCode, PermissionOverrideEffect>();
+  for (const entry of overrides) {
+    if (!entry || !isPermissionCode(entry.permissionCode)) {
+      throw new Error(
+        `Mã quyền ghi đè không hợp lệ: ${String(entry?.permissionCode)}`,
+      );
+    }
+    if (entry.effect !== 'allow' && entry.effect !== 'deny') {
+      throw new Error(
+        `Vi phạm ràng buộc ck_gksk_user_permissions_effect: effect=${String(entry.effect)}`,
+      );
+    }
+    const prev = effectByCode.get(entry.permissionCode);
+    if (prev === 'deny') {
+      continue;
+    }
+    effectByCode.set(entry.permissionCode, entry.effect);
+  }
+
+  const out: UserPermissionOverride[] = [];
+  for (const code of ALL_PERMISSIONS) {
+    const effect = effectByCode.get(code);
+    if (effect) {
+      out.push({ permissionCode: code, effect });
+    }
+  }
+  return out;
+}
+
+export function cloneRoleWithPermissions(
+  role: RoleWithPermissions,
+): RoleWithPermissions {
+  return {
+    ...role,
+    permissions: [...role.permissions],
   };
 }
 
@@ -496,6 +574,7 @@ export class InMemoryRepositories implements DbRepositories {
   public readonly csltBatches: CsltBatchesRepository;
   public readonly csltCases: CsltCasesRepository;
   public readonly csltSubmissions: CsltSubmissionsRepository;
+  public readonly roles: RolesRepository;
 
   private nextBatchId = 1;
   private nextCertificateId = 1;
@@ -504,6 +583,7 @@ export class InMemoryRepositories implements DbRepositories {
   private nextCsltBatchId = 1;
   private nextCsltCaseId = 1;
   private nextCsltSubmissionId = 1;
+  private nextRoleId = 1;
 
   private readonly batchStore = new Map<number, ImportBatchRow>();
   private readonly certificateStore = new Map<number, CertificateRow>();
@@ -516,6 +596,15 @@ export class InMemoryRepositories implements DbRepositories {
   private readonly csltCaseStore = new Map<number, CsltCaseRow>();
   private readonly csltCaseIdByEnvKey = new Map<string, number>();
   private readonly csltSubmissionStore = new Map<number, CsltSubmissionRow>();
+  private readonly roleStore = new Map<number, RoleRow>();
+  private readonly roleIdByCodeLower = new Map<string, number>();
+  private readonly rolePermissionsStore = new Map<number, Set<PermissionCode>>();
+  private readonly userRolesStore = new Map<number, Set<number>>();
+  private readonly userPermissionsStore = new Map<
+    number,
+    Map<PermissionCode, PermissionOverrideEffect>
+  >();
+  private readonly migrationMarkers = new Map<string, string>();
 
   constructor() {
     this.users = {
@@ -629,6 +718,19 @@ export class InMemoryRepositories implements DbRepositories {
         };
         this.userStore.set(id, updated);
         return toSafeUserRow(updated);
+      },
+
+      deleteById: async (id: number): Promise<boolean> => {
+        const existing = this.userStore.get(id);
+        if (!existing) {
+          return false;
+        }
+        this.userStore.delete(id);
+        this.userIdByUsernameLower.delete(existing.username.toLowerCase());
+        // ON DELETE CASCADE cho gksk_user_roles & gksk_user_permissions
+        this.userRolesStore.delete(id);
+        this.userPermissionsStore.delete(id);
+        return true;
       },
     };
 
@@ -1634,6 +1736,338 @@ export class InMemoryRepositories implements DbRepositories {
         return latestMap;
       },
     };
+
+    this.roles = {
+      list: async (): Promise<RoleWithPermissions[]> => {
+        return Array.from(this.roleStore.values())
+          .sort((a, b) => a.id - b.id)
+          .map((row) => this.buildRoleWithPermissions(row));
+      },
+
+      findById: async (id: number): Promise<RoleWithPermissions | null> => {
+        const row = this.roleStore.get(id);
+        return row ? this.buildRoleWithPermissions(row) : null;
+      },
+
+      findByCode: async (code: string): Promise<RoleWithPermissions | null> => {
+        const cleanCode = code.trim().toLowerCase();
+        if (!cleanCode) {
+          return null;
+        }
+        const id = this.roleIdByCodeLower.get(cleanCode);
+        if (id === undefined) {
+          return null;
+        }
+        const row = this.roleStore.get(id);
+        return row ? this.buildRoleWithPermissions(row) : null;
+      },
+
+      create: async (input: CreateRoleInput): Promise<RoleWithPermissions> => {
+        const cleanCode = input.code.trim().toLowerCase();
+        const cleanName = input.name.trim();
+        if (!cleanCode) {
+          throw new Error('Mã nhóm quyền (code) không được để trống.');
+        }
+        if (!cleanName) {
+          throw new Error('Tên hiển thị nhóm quyền (name) không được để trống.');
+        }
+        if (this.roleIdByCodeLower.has(cleanCode)) {
+          throw new Error(
+            `Vi phạm ràng buộc ux_gksk_roles_code: trùng mã nhóm quyền code=${cleanCode}`,
+          );
+        }
+
+        const normalizedPerms = normalizePermissionCodeList(input.permissions);
+        const nowIso = toIsoTimestamp(input.now);
+        const id = this.nextRoleId++;
+        const row: RoleRow = {
+          id,
+          code: cleanCode,
+          name: cleanName,
+          description: (input.description ?? '').trim(),
+          isSystem: Boolean(input.isSystem),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        this.roleStore.set(id, row);
+        this.roleIdByCodeLower.set(cleanCode, id);
+        this.rolePermissionsStore.set(id, new Set<PermissionCode>(normalizedPerms));
+
+        return this.buildRoleWithPermissions(row);
+      },
+
+      update: async (
+        id: number,
+        input: UpdateRoleInput,
+      ): Promise<RoleWithPermissions | null> => {
+        const existing = this.roleStore.get(id);
+        if (!existing) {
+          return null;
+        }
+
+        const nextCode =
+          input.code !== undefined ? input.code.trim().toLowerCase() : existing.code;
+        const nextName =
+          input.name !== undefined ? input.name.trim() : existing.name;
+        if (!nextCode) {
+          throw new Error('Mã nhóm quyền (code) không được để trống.');
+        }
+        if (!nextName) {
+          throw new Error('Tên hiển thị nhóm quyền (name) không được để trống.');
+        }
+
+        const conflictId = this.roleIdByCodeLower.get(nextCode);
+        if (conflictId !== undefined && conflictId !== id) {
+          throw new Error(
+            `Vi phạm ràng buộc ux_gksk_roles_code: trùng mã nhóm quyền code=${nextCode}`,
+          );
+        }
+
+        const normalizedPerms =
+          input.permissions !== undefined
+            ? normalizePermissionCodeList(input.permissions)
+            : null;
+
+        if (nextCode !== existing.code) {
+          this.roleIdByCodeLower.delete(existing.code);
+          this.roleIdByCodeLower.set(nextCode, id);
+        }
+
+        const updated: RoleRow = {
+          ...existing,
+          code: nextCode,
+          name: nextName,
+          description:
+            input.description !== undefined
+              ? input.description.trim()
+              : existing.description,
+          isSystem:
+            input.isSystem !== undefined ? Boolean(input.isSystem) : existing.isSystem,
+          updatedAt: toIsoTimestamp(input.now),
+        };
+        this.roleStore.set(id, updated);
+
+        if (normalizedPerms !== null) {
+          this.rolePermissionsStore.set(id, new Set<PermissionCode>(normalizedPerms));
+        }
+
+        return this.buildRoleWithPermissions(updated);
+      },
+
+      deleteById: async (id: number): Promise<boolean> => {
+        const existing = this.roleStore.get(id);
+        if (!existing) {
+          return false;
+        }
+
+        this.roleStore.delete(id);
+        this.roleIdByCodeLower.delete(existing.code);
+        // ON DELETE CASCADE cho gksk_role_permissions & gksk_user_roles
+        this.rolePermissionsStore.delete(id);
+        for (const [userId, roleSet] of this.userRolesStore.entries()) {
+          roleSet.delete(id);
+          if (roleSet.size === 0) {
+            this.userRolesStore.delete(userId);
+          }
+        }
+        return true;
+      },
+
+      setRolePermissions: async (
+        roleId: number,
+        permissions: readonly PermissionCode[],
+        now?: string | Date,
+      ): Promise<RoleWithPermissions | null> => {
+        const normalizedPerms = normalizePermissionCodeList(permissions);
+        const existing = this.roleStore.get(roleId);
+        if (!existing) {
+          return null;
+        }
+
+        const updated: RoleRow = {
+          ...existing,
+          updatedAt: toIsoTimestamp(now),
+        };
+        this.roleStore.set(roleId, updated);
+        this.rolePermissionsStore.set(roleId, new Set<PermissionCode>(normalizedPerms));
+        return this.buildRoleWithPermissions(updated);
+      },
+
+      getUserAccess: async (userId: number): Promise<UserAccessRecord> => {
+        return this.buildUserAccessRecord(userId);
+      },
+
+      getUserAccessMap: async (
+        userIds?: readonly number[],
+      ): Promise<Map<number, UserAccessRecord>> => {
+        const targetUserIds =
+          userIds !== undefined
+            ? Array.from(new Set(userIds))
+            : Array.from(this.userStore.keys()).sort((a, b) => a - b);
+
+        const result = new Map<number, UserAccessRecord>();
+        for (const uid of targetUserIds) {
+          result.set(uid, this.buildUserAccessRecord(uid));
+        }
+        return result;
+      },
+
+      setUserRoles: async (
+        userId: number,
+        roleIds: readonly number[],
+      ): Promise<RoleWithPermissions[]> => {
+        if (!this.userStore.has(userId)) {
+          throw new Error(
+            `Vi phạm khóa ngoại gksk_user_roles: không tìm thấy user_id=${userId}`,
+          );
+        }
+        const uniqueRoleIds = Array.from(new Set(roleIds)).sort((a, b) => a - b);
+        for (const rid of uniqueRoleIds) {
+          if (!this.roleStore.has(rid)) {
+            throw new Error(
+              `Vi phạm khóa ngoại gksk_user_roles: không tìm thấy role_id=${rid}`,
+            );
+          }
+        }
+
+        if (uniqueRoleIds.length === 0) {
+          this.userRolesStore.delete(userId);
+        } else {
+          this.userRolesStore.set(userId, new Set<number>(uniqueRoleIds));
+        }
+
+        return uniqueRoleIds
+          .map((rid) => this.roleStore.get(rid))
+          .filter((row): row is RoleRow => row !== undefined)
+          .map((row) => this.buildRoleWithPermissions(row));
+      },
+
+      setUserPermissionOverrides: async (
+        userId: number,
+        overrides: readonly UserPermissionOverride[],
+      ): Promise<UserPermissionOverride[]> => {
+        if (!this.userStore.has(userId)) {
+          throw new Error(
+            `Vi phạm khóa ngoại gksk_user_permissions: không tìm thấy user_id=${userId}`,
+          );
+        }
+        const normalized = normalizePermissionOverridesList(overrides);
+        if (normalized.length === 0) {
+          this.userPermissionsStore.delete(userId);
+        } else {
+          const map = new Map<PermissionCode, PermissionOverrideEffect>();
+          for (const item of normalized) {
+            map.set(item.permissionCode, item.effect);
+          }
+          this.userPermissionsStore.set(userId, map);
+        }
+        return normalized.map((item) => ({ ...item }));
+      },
+
+      countUsersInRole: async (roleId: number): Promise<number> => {
+        return this.countUsersForRoleId(roleId);
+      },
+
+      countActiveUsersWithRoleCode: async (roleCode: string): Promise<number> => {
+        const cleanCode = roleCode.trim().toLowerCase();
+        if (!cleanCode) {
+          return 0;
+        }
+        const roleId = this.roleIdByCodeLower.get(cleanCode);
+        if (roleId === undefined) {
+          return 0;
+        }
+        let count = 0;
+        for (const [userId, roleSet] of this.userRolesStore.entries()) {
+          if (!roleSet.has(roleId)) {
+            continue;
+          }
+          const user = this.userStore.get(userId);
+          if (user && user.isActive) {
+            count += 1;
+          }
+        }
+        return count;
+      },
+
+      hasMigrationMarker: async (version: string): Promise<boolean> => {
+        const cleanVersion = version.trim();
+        if (!cleanVersion) {
+          return false;
+        }
+        return this.migrationMarkers.has(cleanVersion);
+      },
+
+      markMigrationApplied: async (
+        version: string,
+        now?: string | Date,
+      ): Promise<boolean> => {
+        const cleanVersion = version.trim();
+        if (!cleanVersion) {
+          throw new Error('Tên dấu mốc migration (version) không được để trống.');
+        }
+        if (this.migrationMarkers.has(cleanVersion)) {
+          return false;
+        }
+        this.migrationMarkers.set(cleanVersion, toIsoTimestamp(now));
+        return true;
+      },
+    };
+  }
+
+  private countUsersForRoleId(roleId: number): number {
+    let count = 0;
+    for (const [userId, roleSet] of this.userRolesStore.entries()) {
+      if (this.userStore.has(userId) && roleSet.has(roleId)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private buildRoleWithPermissions(row: RoleRow): RoleWithPermissions {
+    const permSet = this.rolePermissionsStore.get(row.id);
+    const permissions = permSet
+      ? ALL_PERMISSIONS.filter((code) => permSet.has(code))
+      : [];
+    return cloneRoleWithPermissions({
+      ...row,
+      permissions,
+      userCount: this.countUsersForRoleId(row.id),
+    });
+  }
+
+  private buildUserAccessRecord(userId: number): UserAccessRecord {
+    const roleSet = this.userRolesStore.get(userId);
+    const roles: RoleWithPermissions[] = [];
+    if (roleSet) {
+      const sortedRoleIds = Array.from(roleSet).sort((a, b) => a - b);
+      for (const rid of sortedRoleIds) {
+        const roleRow = this.roleStore.get(rid);
+        if (roleRow) {
+          roles.push(this.buildRoleWithPermissions(roleRow));
+        }
+      }
+    }
+
+    const overrideMap = this.userPermissionsStore.get(userId);
+    const overrides: UserPermissionOverride[] = [];
+    if (overrideMap) {
+      for (const code of ALL_PERMISSIONS) {
+        const effect = overrideMap.get(code);
+        if (effect) {
+          overrides.push({ permissionCode: code, effect });
+        }
+      }
+    }
+
+    return {
+      userId,
+      roles,
+      roleIds: roles.map((r) => r.id),
+      overrides,
+    };
   }
 
   private withCsltBatchLabel(row: CsltCaseRow): CsltCaseRow {
@@ -1673,6 +2107,12 @@ export class InMemoryRepositories implements DbRepositories {
     this.csltCaseStore.clear();
     this.csltCaseIdByEnvKey.clear();
     this.csltSubmissionStore.clear();
+    this.roleStore.clear();
+    this.roleIdByCodeLower.clear();
+    this.rolePermissionsStore.clear();
+    this.userRolesStore.clear();
+    this.userPermissionsStore.clear();
+    this.migrationMarkers.clear();
     this.nextBatchId = 1;
     this.nextCertificateId = 1;
     this.nextSubmissionId = 1;
@@ -1680,6 +2120,7 @@ export class InMemoryRepositories implements DbRepositories {
     this.nextCsltBatchId = 1;
     this.nextCsltCaseId = 1;
     this.nextCsltSubmissionId = 1;
+    this.nextRoleId = 1;
   }
 }
 

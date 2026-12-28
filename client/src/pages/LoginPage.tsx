@@ -2,7 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
   login,
-  type AuthUser,
+  normalizeAuthSession,
+  type AuthSessionResponse,
   type PublicConfig,
 } from '../api';
 import { EnvBanner } from '../components/EnvBanner';
@@ -10,7 +11,7 @@ import { EnvBanner } from '../components/EnvBanner';
 export interface LoginPageProps {
   config: PublicConfig | null;
   sessionNotice?: string | null;
-  onLoginSuccess: (user: AuthUser) => void;
+  onLoginSuccess: (session: AuthSessionResponse) => void;
 }
 
 export function LoginPage({
@@ -53,7 +54,7 @@ export function LoginPage({
     setSubmitting(true);
     try {
       const session = await login(trimmedUser, password);
-      onLoginSuccess(session.user);
+      onLoginSuccess(normalizeAuthSession(session));
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(err.message);

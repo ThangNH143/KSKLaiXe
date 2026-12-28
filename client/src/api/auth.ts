@@ -1,3 +1,8 @@
+import {
+  hasPermission,
+  isSystemAdminPermissions,
+  type PermissionCode,
+} from '@gksk/shared';
 import { apiRequest } from './http';
 
 export type AppEnv = 'test' | 'production';
@@ -13,28 +18,75 @@ export interface AuthUser {
   username: string;
 }
 
+export interface AuthRoleSummary {
+  id: number;
+  code: string;
+  name: string;
+}
+
 export interface AuthSessionResponse {
   authenticated: true;
   user: AuthUser;
-  isSystemAdmin?: boolean;
+  isSystemAdmin: boolean;
+  isSuperAdmin: boolean;
+  roles: AuthRoleSummary[];
+  permissions: PermissionCode[];
   expiresAt: string;
 }
 
+export type RawAuthSessionResponse = Partial<AuthSessionResponse> & {
+  authenticated: true;
+  user: AuthUser;
+  expiresAt: string;
+};
+
 /**
- * Danh sách 3 tài khoản quản trị hệ thống được phép truy cập chức năng
- * Hệ thống & Tài khoản và Cấu hình nóng Tài khoản CSYT trên Cổng MasterFlow Sở Y tế.
+ * Chuẩn hóa phản hồi phiên đăng nhập (`/api/auth/login`, `/api/auth/me`)
+ * để đảm bảo `roles`, `permissions`, `isSuperAdmin`, `isSystemAdmin` luôn nhất quán.
  */
-export const SYSTEM_ADMIN_USERNAMES = ['admin', 'thangnh', 'kienvd'] as const;
+export function normalizeAuthSession(
+  raw: RawAuthSessionResponse,
+): AuthSessionResponse {
+  const permissions: PermissionCode[] = Array.isArray(raw.permissions)
+    ? [...raw.permissions]
+    : [];
+  const roles: AuthRoleSummary[] = Array.isArray(raw.roles)
+    ? raw.roles.map((r) => ({ id: r.id, code: r.code, name: r.name }))
+    : [];
+  const isSuperAdmin = Boolean(raw.isSuperAdmin);
+  const isSystemAdmin =
+    raw.isSystemAdmin !== undefined
+      ? Boolean(raw.isSystemAdmin)
+      : isSuperAdmin || isSystemAdminPermissions(permissions);
 
-const SYSTEM_ADMIN_SET = new Set<string>(SYSTEM_ADMIN_USERNAMES);
+  return {
+    authenticated: true,
+    user: { username: raw.user.username },
+    isSystemAdmin,
+    isSuperAdmin,
+    roles,
+    permissions,
+    expiresAt: raw.expiresAt,
+  };
+}
 
-export function isSystemAdminUsername(
-  username: string | undefined | null,
-): boolean {
-  if (typeof username !== 'string') {
-    return false;
+/**
+ * Xác định trang mặc định đầu tiên người dùng được phép truy cập theo 17 mã quyền.
+ * Trả về `null` nếu tài khoản chưa có quyền xem bất kỳ phân hệ nào.
+ */
+export function resolveDefaultRoute(
+  permissions: readonly PermissionCode[],
+): '/' | '/import' | '/cslt' | null {
+  if (hasPermission(permissions, 'gksk.view')) {
+    return '/';
   }
-  return SYSTEM_ADMIN_SET.has(username.trim().toLowerCase());
+  if (hasPermission(permissions, 'gksk.import')) {
+    return '/import';
+  }
+  if (hasPermission(permissions, 'cslt.view')) {
+    return '/cslt';
+  }
+  return null;
 }
 
 export interface HealthResponse {
@@ -56,21 +108,21 @@ export function fetchPublicConfig(): Promise<PublicConfig> {
 }
 
 export function fetchCurrentUser(): Promise<AuthSessionResponse> {
-  return apiRequest<AuthSessionResponse>('/api/auth/me', {
+  return apiRequest<RawAuthSessionResponse>('/api/auth/me', {
     method: 'GET',
     skipUnauthorizedHandler: true,
-  });
+  }).then(normalizeAuthSession);
 }
 
 export function login(
   username: string,
   password: string,
 ): Promise<AuthSessionResponse> {
-  return apiRequest<AuthSessionResponse>('/api/auth/login', {
+  return apiRequest<RawAuthSessionResponse>('/api/auth/login', {
     method: 'POST',
     body: { username, password },
     skipUnauthorizedHandler: true,
-  });
+  }).then(normalizeAuthSession);
 }
 
 export function logout(): Promise<{ ok: boolean }> {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ALL_PERMISSIONS } from '@gksk/shared';
 import {
   CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
@@ -77,6 +78,12 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
               {
                 authenticated: true,
                 user: { username: 'admin' },
+                isSystemAdmin: true,
+                isSuperAdmin: true,
+                roles: [
+                  { id: 1, code: 'super_admin', name: 'Quản trị hệ thống' },
+                ],
+                permissions: [...ALL_PERMISSIONS],
                 expiresAt: '2026-11-25T17:00:00.000Z',
               },
               200,
@@ -167,6 +174,12 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
           {
             authenticated: true,
             user: { username: 'admin' },
+            isSystemAdmin: true,
+            isSuperAdmin: true,
+            roles: [
+              { id: 1, code: 'super_admin', name: 'Quản trị hệ thống' },
+            ],
+            permissions: [...ALL_PERMISSIONS],
             expiresAt: '2026-11-25T17:00:00.000Z',
           },
           200,
@@ -261,7 +274,33 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
           {
             authenticated: true,
             user: { username: 'admin' },
+            isSystemAdmin: true,
+            isSuperAdmin: true,
+            roles: [
+              { id: 1, code: 'super_admin', name: 'Quản trị hệ thống' },
+            ],
+            permissions: [...ALL_PERMISSIONS],
             expiresAt: '2026-11-27T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      if (url === '/api/roles') {
+        return jsonResponse(
+          {
+            items: [
+              {
+                id: 1,
+                code: 'super_admin',
+                name: 'Quản trị hệ thống',
+                description: 'Khóa cứng',
+                isSystem: true,
+                permissions: [...ALL_PERMISSIONS],
+                userCount: 1,
+                createdAt: '2026-12-28T00:00:00.000Z',
+                updatedAt: '2026-12-28T00:00:00.000Z',
+              },
+            ],
           },
           200,
         );
@@ -550,6 +589,17 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
             authenticated: true,
             user: { username: 'nhanvien_khth' },
             isSystemAdmin: false,
+            isSuperAdmin: false,
+            roles: [
+              { id: 3, code: 'gksk_staff', name: 'Nhân viên GKSK Lái xe' },
+            ],
+            permissions: [
+              'gksk.view',
+              'gksk.import',
+              'gksk.export',
+              'gksk.send',
+              'gksk.delete',
+            ],
             expiresAt: '2026-11-27T17:00:00.000Z',
           },
           200,
@@ -620,5 +670,168 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
     expect(
       await screen.findByTestId('change-pass-notice'),
     ).toHaveTextContent('Đã cập nhật mật khẩu mới thành công.');
+  });
+
+  it('6. Tài khoản 0 quyền hiển thị NoPermissionPage, ẩn toàn bộ menu nghiệp vụ nhưng vẫn đổi mật khẩu & đăng xuất được', async () => {
+    let loggedOut = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/config') {
+        return jsonResponse(TEST_CONFIG, 200);
+      }
+      if (url === '/api/auth/me') {
+        return jsonResponse(
+          {
+            authenticated: true,
+            user: { username: 'nv_chua_cap_quyen' },
+            isSystemAdmin: false,
+            isSuperAdmin: false,
+            roles: [],
+            permissions: [],
+            expiresAt: '2026-12-28T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      if (url === '/api/auth/logout' && init?.method === 'POST') {
+        loggedOut = true;
+        return jsonResponse({ ok: true }, 200);
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('no-permission-page')).toBeInTheDocument();
+    expect(screen.getByTestId('no-permission-page')).toHaveTextContent(
+      'Tài khoản chưa được phân quyền',
+    );
+    expect(
+      screen.queryByRole('navigation', { name: 'Điều hướng chính' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('open-system-admin-btn')).toHaveTextContent(
+      '🔑 Đổi mật khẩu',
+    );
+
+    fireEvent.click(screen.getByTestId('no-perm-logout-btn'));
+    await waitFor(() => expect(loggedOut).toBe(true));
+    expect(
+      await screen.findByRole('heading', { name: /Đăng nhập GKSKLaiXe/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('7. Tài khoản chỉ có gksk.view truy cập /cslt tự redirect về / và ẩn Import Excel & Lưu trú (CSLT)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/config') {
+        return jsonResponse(TEST_CONFIG, 200);
+      }
+      if (url === '/api/auth/me') {
+        return jsonResponse(
+          {
+            authenticated: true,
+            user: { username: 'gksk_viewer' },
+            isSystemAdmin: false,
+            isSuperAdmin: false,
+            roles: [],
+            permissions: ['gksk.view'],
+            expiresAt: '2026-12-28T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      if (url === '/api/batches') {
+        return jsonResponse({ items: [] }, 200);
+      }
+      if (url.startsWith('/api/certificates')) {
+        return jsonResponse(
+          {
+            items: [],
+            total: 0,
+            page: 1,
+            pageSize: 20,
+            counts: {
+              all: 0,
+              unsent: 0,
+              accepted: 0,
+              attention: 0,
+              ready: 0,
+              invalid: 0,
+              rejected: 0,
+              error: 0,
+              sending: 0,
+            },
+          },
+          200,
+        );
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/cslt']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Danh sách & Đối soát GKSK Lái xe/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('nav-link-gksk-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-link-import')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nav-link-cslt')).not.toBeInTheDocument();
+  });
+
+  it('8. Admin phụ chỉ có users.manage thấy nút Hệ thống & Tài khoản nhưng chỉ hiện tab Quản trị người dùng & Đổi mật khẩu', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/config') {
+        return jsonResponse(TEST_CONFIG, 200);
+      }
+      if (url === '/api/auth/me') {
+        return jsonResponse(
+          {
+            authenticated: true,
+            user: { username: 'sub_admin' },
+            isSystemAdmin: true,
+            isSuperAdmin: false,
+            roles: [],
+            permissions: ['users.manage'],
+            expiresAt: '2026-12-28T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      if (url === '/api/users') {
+        return jsonResponse({ items: [] }, 200);
+      }
+      if (url === '/api/roles') {
+        return jsonResponse({ items: [] }, 200);
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('no-permission-page')).toBeInTheDocument();
+    const openBtn = screen.getByTestId('open-system-admin-btn');
+    expect(openBtn).toHaveTextContent('⚙️ Hệ thống & Tài khoản');
+    fireEvent.click(openBtn);
+
+    expect(await screen.findByTestId('sys-panel-users')).toBeInTheDocument();
+    expect(screen.queryByTestId('sys-tab-connection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sys-tab-roles')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sys-tab-users')).toBeInTheDocument();
+    expect(screen.getByTestId('sys-tab-password')).toBeInTheDocument();
   });
 });

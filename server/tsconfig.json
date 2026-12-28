@@ -7,5 +7,5 @@
     "outDir": "dist",
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "../tests/fixtures/**/*.ts"]
+  "include": ["src/**/*.ts", "../tests/fixtures/**/*.ts", "../tests/e2e/e2ePorts.ts"]
 }

@@ -8,6 +8,7 @@ export interface XmlPreviewProps {
   readonly status: CertificateStatus;
   readonly xml: string | null;
   readonly dataSha256: string;
+  readonly canExport?: boolean;
 }
 
 function triggerBrowserFileDownload(blob: Blob, fileName: string): void {
@@ -75,6 +76,7 @@ export function XmlPreview({
   status,
   xml,
   dataSha256,
+  canExport = true,
 }: XmlPreviewProps) {
   const xmlCodeId = useId();
   const copyBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -255,17 +257,19 @@ export function XmlPreview({
             </span>
           </span>
 
-          <button
-            type="button"
-            className="btn-primary btn-sm"
-            disabled={downloading}
-            onClick={() => {
-              void handleDownloadXml();
-            }}
-            data-testid="drawer-download-xml-btn"
-          >
-            {downloading ? 'Đang tải...' : `📥 Tải ${so}.xml`}
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              className="btn-primary btn-sm"
+              disabled={downloading}
+              onClick={() => {
+                void handleDownloadXml();
+              }}
+              data-testid="drawer-download-xml-btn"
+            >
+              {downloading ? 'Đang tải...' : `📥 Tải ${so}.xml`}
+            </button>
+          )}
         </div>
       </div>
 

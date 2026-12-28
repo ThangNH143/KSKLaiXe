@@ -1,0 +1,69 @@
+================================================================================
+BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP BƯỚC RBAC-S1 — GKSKLaiXe v1.3
+Shared RBAC Catalog, Migration 004_rbac.sql (12 bảng gksk_*),
+Repository Parity (InMemory / MSSQL) & CLI --super-admin
+Thời điểm chạy: 2026-12-28T08:07:04.361Z
+================================================================================
+
+[1/6] Kiểm chứng @gksk/shared/rbac (17 mã quyền, 5 nhóm mặc định, phụ thuộc *.view)
+  - [GKSK] Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai) (5 quyền):
+      • gksk.view                -> Xem danh sách & chi tiết GKSK (độc lập)
+      • gksk.import              -> Import Excel GKSK (cần: gksk.view)
+      • gksk.export              -> Xuất XML / ZIP & Excel đối soát GKSK (cần: gksk.view)
+      • gksk.send                -> Đẩy cổng Sở Y tế & tra trạng thái (cần: gksk.view)
+      • gksk.delete              -> Xóa giấy GKSK cục bộ (cần: gksk.view)
+  - [CSLT] Phân hệ 2 — Lưu trú & Tạm trú CSLT (Bộ Công An) (7 quyền):
+      • cslt.view                -> Xem HSBA & kết nối CSLT (độc lập)
+      • cslt.sync                -> Kéo HSBA từ HIS / Import Excel CSLT (cần: cslt.view)
+      • cslt.edit                -> Sửa nhanh HSBA & đặt ngày đi (cần: cslt.view)
+      • cslt.submit              -> Đẩy cổng BCA (Khai báo / TS / GH) (cần: cslt.view)
+      • cslt.manual_confirm      -> Xác nhận thủ công đã có trên cổng (cần: cslt.view)
+      • cslt.export              -> Xuất Excel mẫu Cổng BCA & Đối soát (cần: cslt.view)
+      • cslt.delete              -> Xóa HSBA CSLT cục bộ (cần: cslt.view)
+  - [SYSTEM] Hệ thống & Quản trị (5 quyền):
+      • system.check_connection  -> Kiểm tra kết nối Sở Y tế & CSDL (độc lập)
+      • system.config_gksk       -> Cấu hình nóng tài khoản CSYT (GKSK) (độc lập)
+      • system.config_cslt       -> Cấu hình nóng nguồn HIS & Cổng CSLT (độc lập)
+      • users.manage             -> Quản trị người dùng & phân quyền (độc lập)
+      • roles.manage             -> Quản trị nhóm quyền (độc lập)
+  - 5 nhóm mặc định (DEFAULT_ROLE_SEEDS — 100% thỏa phụ thuộc *.view):
+      • super_admin    | isSystem=true  | 17 quyền | [gksk.view, gksk.import, gksk.export, gksk.send, gksk.delete, cslt.view, cslt.sync, cslt.edit, cslt.submit, cslt.manual_confirm, cslt.export, cslt.delete, system.check_connection, system.config_gksk, system.config_cslt, users.manage, roles.manage]
+      • staff_all      | isSystem=false | 12 quyền | [gksk.view, gksk.import, gksk.export, gksk.send, gksk.delete, cslt.view, cslt.sync, cslt.edit, cslt.submit, cslt.manual_confirm, cslt.export, cslt.delete]
+      • gksk_staff     | isSystem=false |  5 quyền | [gksk.view, gksk.import, gksk.export, gksk.send, gksk.delete]
+      • cslt_staff     | isSystem=false |  7 quyền | [cslt.view, cslt.sync, cslt.edit, cslt.submit, cslt.manual_confirm, cslt.export, cslt.delete]
+      • viewer         | isSystem=false |  4 quyền | [gksk.view, gksk.export, cslt.view, cslt.export]
+  => PASS [1/6]
+
+[2/6] Kiểm chứng công thức giải quyết quyền hiệu lực (User Deny > User Allow > Role Grants)
+  - isSuperAdmin=true (có deny users.manage): 17/17 quyền
+  - User thường (Role + Allow - Deny):        [gksk.view, gksk.export, gksk.send, cslt.view, cslt.export]
+  => PASS [2/6]
+
+[3/6] Quét tĩnh an toàn CSDL MSSQL (001..004, mssqlRepo.ts, connection.ts)
+  - Files migration (4): 001_init.sql, 002_users.sql, 003_cslt.sql, 004_rbac.sql
+  - Bảng gksk_* (12):    gksk_schema_migrations, gksk_import_batches, gksk_certificates, gksk_submissions, gksk_users, gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions, gksk_roles, gksk_role_permissions, gksk_user_roles, gksk_user_permissions
+  - Chỉ mục ix_* (8):    ix_gksk_cert_status (gksk_certificates), ix_gksk_cert_batch (gksk_certificates), ix_gksk_sub_cert (gksk_submissions), ix_gksk_cslt_case_env_qt_status (gksk_cslt_cases), ix_gksk_cslt_case_env_ngayden (gksk_cslt_cases), ix_gksk_cslt_case_env_soba (gksk_cslt_cases), ix_gksk_cslt_sub_case (gksk_cslt_submissions), ix_gksk_user_roles_role (gksk_user_roles)
+  - Lệnh DROP/TRUNCATE:  0
+  - Khối .query() kiểm:  79 khối (0 nội suy ${...}, 92/92 @param qua .input())
+  - Lệnh DELETE kiểm:    7/7 câu đều có WHERE tham số hóa
+  => PASS [3/6]
+
+[4/6] Kiểm chứng đồng bộ hợp đồng RolesRepository (InMemory vs MssqlRepositories)
+  - PASS (InMemoryRepositories: 5 seeds + custom CRUD + multi-role/override + ON DELETE CASCADE role/user + rbac_bootstrap_v1 marker) + resetAll() clean
+  - PASS (MssqlRepositories (Emulator): 5 seeds + custom CRUD + multi-role/override + ON DELETE CASCADE role/user + rbac_bootstrap_v1 marker)
+  => PASS [4/6]
+
+[5/6] Kiểm chứng CLI scripts/set-user.ts (tách cờ --super-admin & cấp cứu super_admin)
+  - parseSetUserCliArgs(['admin', '<pass>', '--super-admin']) -> fullName="", superAdmin=true
+  - applySetUserToRepos -> user="admin", role="super_admin" (17/17 quyền)
+  => PASS [5/6]
+
+[6/6] Kiểm chứng Stateful T-SQL Pool Emulator (runMssqlIntegrationSuite)
+  - Kết quả: 12/12 nhóm kiểm thử PASS, 12 bảng gksk_*, 8 chỉ mục ix_gksk_*, 118 câu lệnh T-SQL tham số hóa.
+  => PASS [6/6]
+
+================================================================================
+KẾT LUẬN TỔNG HỢP RBAC-S1: PASS 6/6 HẠNG MỤC KIỂM CHỨNG
+File biên bản: G:\KSKLaiXe\docs\evidence\RBAC-S1\verify-output.txt
+File danh mục: G:\KSKLaiXe\docs\evidence\RBAC-S1\rbac-catalog-and-seeds.json
+================================================================================

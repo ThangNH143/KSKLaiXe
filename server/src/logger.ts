@@ -62,6 +62,8 @@ const SENSITIVE_KEYS = [
   'diaChi',
   'DiaChi',
   'DiaChiChiTiet',
+  'fullName',
+  'full_name',
 ] as const;
 
 const WILDCARD_PREFIXES = ['', '*.', '*.*.', '*.*.*.', '*.*.*.*.'] as const;

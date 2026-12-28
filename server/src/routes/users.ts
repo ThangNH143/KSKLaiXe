@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import {
   Router,
   type NextFunction,
@@ -7,10 +6,13 @@ import {
 } from 'express';
 import type { Logger } from 'pino';
 import { z } from 'zod';
-import type { UsersRepository } from '../db/types.js';
 import { logger as defaultLogger } from '../logger.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { getAuthSession } from '../middleware/requireAuth.js';
+import {
+  getAuthSession,
+  type RequirePermissionFn,
+} from '../middleware/requireAuth.js';
+import type { RbacService } from '../services/rbacService.js';
 
 const upsertUserBodySchema = z.object({
   username: z
@@ -32,6 +34,15 @@ const upsertUserBodySchema = z.object({
     .max(128, 'Họ và tên tối đa 128 ký tự.')
     .optional(),
   isActive: z.boolean().optional(),
+  roleIds: z
+    .array(
+      z
+        .number({ error: 'ID nhóm quyền trong roleIds phải là số nguyên dương.' })
+        .int('ID nhóm quyền trong roleIds phải là số nguyên dương.')
+        .positive('ID nhóm quyền trong roleIds phải là số nguyên dương.'),
+      { error: 'Trường roleIds phải là mảng ID nhóm quyền.' },
+    )
+    .optional(),
 });
 
 const resetPasswordBodySchema = z.object({
@@ -47,37 +58,63 @@ const updateStatusBodySchema = z.object({
 
 function parsePositiveId(raw: unknown): number {
   if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) {
-    throw new AppError('INVALID_USER_ID', 'ID người dùng phải là số nguyên dương.', 400);
+    throw new AppError(
+      'INVALID_USER_ID',
+      'ID người dùng phải là số nguyên dương.',
+      400,
+    );
   }
   const parsed = Number.parseInt(raw.trim(), 10);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new AppError('INVALID_USER_ID', 'ID người dùng phải là số nguyên dương.', 400);
+    throw new AppError(
+      'INVALID_USER_ID',
+      'ID người dùng phải là số nguyên dương.',
+      400,
+    );
   }
   return parsed;
 }
 
+function requireActorUsername(req: Request): string {
+  const session = getAuthSession(req);
+  if (!session?.username) {
+    throw new AppError(
+      'UNAUTHORIZED',
+      'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
+      401,
+    );
+  }
+  return session.username;
+}
+
 export interface UsersRouterDeps {
-  usersRepo: UsersRepository;
+  rbacService: RbacService;
+  requirePermission: RequirePermissionFn;
   logger?: Logger;
 }
 
 /**
- * Router Quản trị tài khoản người dùng nội bộ (`dbo.gksk_users` — ARCHITECTURE.md §4 & §5):
- * - `GET /api/users`: Danh sách người dùng (tuyệt đối không trả `passwordHash`).
- * - `POST /api/users`: Thêm mới hoặc cập nhật tài khoản theo `username` (mật khẩu băm bcrypt).
- * - `PATCH /api/users/:id/password`: Đặt lại mật khẩu cho nhân viên.
- * - `PATCH /api/users/:id/status`: Khóa hoặc mở khóa tài khoản (`isActive`, chống tự khóa chính mình).
+ * Router Quản trị tài khoản người dùng nội bộ & Phân quyền từng User (`dbo.gksk_users` + RBAC — ARCHITECTURE.md §4):
+ * - `GET /api/users`: Danh sách người dùng kèm `roles[]`, `overrideCount`, `isSuperAdmin` (tuyệt đối không trả `passwordHash`).
+ * - `POST /api/users`: Thêm mới hoặc cập nhật tài khoản theo `username` (tạo mới chưa truyền `roleIds` -> `[]`; cập nhật user đã có không truyền `roleIds` -> giữ nguyên nhóm hiện có; thực thi chống leo thang đối xứng & anti-lockout trước khi ghi DB).
+ * - `PATCH /api/users/:id/password`: Đặt lại mật khẩu cho nhân viên (chống leo thang đối xứng).
+ * - `PATCH /api/users/:id/status`: Khóa/Mở khóa tài khoản (`CANNOT_DISABLE_SELF`, `LAST_SUPER_ADMIN_PROTECTED`, chống leo thang đối xứng, xóa cache Realtime).
+ * - `GET /api/users/:id/permissions`: Xem chi tiết nhóm quyền, ghi đè & quyền hiệu lực của một tài khoản.
+ * - `PUT /api/users/:id/permissions`: Cập nhật `roleIds[]` + `overrides[]` (cấm override trên `super_admin`, kiểm phụ thuộc `*.view`, chống tự khóa & chống leo thang đối xứng).
+ *
+ * BẮT BUỘC gắn `requirePermission('users.manage')` trực tiếp trên từng route handler (không dùng `router.use`).
  */
 export function createUsersRouter(deps: UsersRouterDeps): Router {
   const router = Router();
-  const { usersRepo } = deps;
+  const { rbacService, requirePermission } = deps;
   const log = deps.logger ?? defaultLogger;
 
   router.get(
     '/users',
+    requirePermission('users.manage'),
     async (_req: Request, res: Response, next: NextFunction) => {
       try {
-        const items = await usersRepo.list();
+        const items = await rbacService.listUsersWithAccess();
         res.status(200).json({ items });
       } catch (err) {
         next(err);
@@ -87,8 +124,10 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
 
   router.post(
     '/users',
+    requirePermission('users.manage'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const actorUsername = requireActorUsername(req);
         const parsed = upsertUserBodySchema.safeParse(req.body);
         if (!parsed.success) {
           throw new AppError(
@@ -99,33 +138,20 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
           );
         }
 
-        const session = getAuthSession(req);
-        const { username, password, fullName, isActive } = parsed.data;
-        if (
-          isActive === false &&
-          session &&
-          session.username.toLowerCase() === username.toLowerCase()
-        ) {
-          throw new AppError(
-            'CANNOT_DISABLE_SELF',
-            'Không thể tự khóa tài khoản đang đăng nhập của chính bạn.',
-            400,
-          );
-        }
-
-        const passwordHash = await bcrypt.hash(password, 10);
-        const result = await usersRepo.upsertByUsername({
+        const { username, password, fullName, isActive, roleIds } = parsed.data;
+        const result = await rbacService.upsertUserWithAccess(actorUsername, {
           username,
-          passwordHash,
+          password,
           ...(fullName !== undefined ? { fullName } : {}),
           ...(isActive !== undefined ? { isActive } : {}),
+          ...(roleIds !== undefined ? { roleIds } : {}),
         });
 
         log.info(
           {
             event: result.created ? 'user_created' : 'user_updated',
-            targetUsername: result.row.username,
-            actorUsername: session?.username ?? 'unknown',
+            targetUsername: result.user.username,
+            actorUsername,
           },
           result.created
             ? 'Đã tạo tài khoản người dùng mới'
@@ -133,7 +159,7 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
         );
 
         res.status(result.created ? 201 : 200).json({
-          user: result.row,
+          user: result.user,
           created: result.created,
         });
       } catch (err) {
@@ -144,8 +170,10 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
 
   router.patch(
     '/users/:id/password',
+    requirePermission('users.manage'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const actorUsername = requireActorUsername(req);
         const id = parsePositiveId(req.params.id);
         const parsed = resetPasswordBodySchema.safeParse(req.body);
         if (!parsed.success) {
@@ -157,23 +185,18 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
           );
         }
 
-        const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
-        const updated = await usersRepo.updatePassword(id, passwordHash);
-        if (!updated) {
-          throw new AppError(
-            'USER_NOT_FOUND',
-            `Không tìm thấy tài khoản người dùng (id=${id}).`,
-            404,
-          );
-        }
+        const updated = await rbacService.resetUserPassword(
+          actorUsername,
+          id,
+          parsed.data.newPassword,
+        );
 
-        const session = getAuthSession(req);
         log.info(
           {
             event: 'user_password_reset',
             targetUserId: id,
             targetUsername: updated.username,
-            actorUsername: session?.username ?? 'unknown',
+            actorUsername,
           },
           'Quản trị viên đã đặt lại mật khẩu người dùng',
         );
@@ -190,8 +213,10 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
 
   router.patch(
     '/users/:id/status',
+    requirePermission('users.manage'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const actorUsername = requireActorUsername(req);
         const id = parsePositiveId(req.params.id);
         const parsed = updateStatusBodySchema.safeParse(req.body);
         if (!parsed.success) {
@@ -203,39 +228,11 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
           );
         }
 
-        const targetUser = await usersRepo.findById(id);
-        if (!targetUser) {
-          throw new AppError(
-            'USER_NOT_FOUND',
-            `Không tìm thấy tài khoản người dùng (id=${id}).`,
-            404,
-          );
-        }
-
-        const session = getAuthSession(req);
-        if (
-          !parsed.data.isActive &&
-          session &&
-          session.username.toLowerCase() === targetUser.username.toLowerCase()
-        ) {
-          throw new AppError(
-            'CANNOT_DISABLE_SELF',
-            'Không thể tự khóa tài khoản đang đăng nhập của chính bạn.',
-            400,
-          );
-        }
-
-        const updated = await usersRepo.updateActiveStatus(
+        const updated = await rbacService.updateUserStatus(
+          actorUsername,
           id,
           parsed.data.isActive,
         );
-        if (!updated) {
-          throw new AppError(
-            'USER_NOT_FOUND',
-            `Không tìm thấy tài khoản người dùng (id=${id}).`,
-            404,
-          );
-        }
 
         log.info(
           {
@@ -243,7 +240,7 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
             targetUserId: id,
             targetUsername: updated.username,
             isActive: updated.isActive,
-            actorUsername: session?.username ?? 'unknown',
+            actorUsername,
           },
           'Đã cập nhật trạng thái hoạt động của tài khoản người dùng',
         );
@@ -252,6 +249,46 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
           ok: true,
           user: updated,
         });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/users/:id/permissions',
+    requirePermission('users.manage'),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = parsePositiveId(req.params.id);
+        const detail = await rbacService.getUserPermissionsDetail(id);
+        res.status(200).json(detail);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.put(
+    '/users/:id/permissions',
+    requirePermission('users.manage'),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const actorUsername = requireActorUsername(req);
+        const id = parsePositiveId(req.params.id);
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+          throw new AppError(
+            'INVALID_PERMISSIONS_PAYLOAD',
+            'Nội dung phân quyền gửi lên phải là đối tượng JSON { roleIds, overrides }.',
+            400,
+          );
+        }
+        const body = req.body as Record<string, unknown>;
+        const detail = await rbacService.setUserPermissions(actorUsername, id, {
+          roleIds: body.roleIds,
+          overrides: body.overrides,
+        });
+        res.status(200).json(detail);
       } catch (err) {
         next(err);
       }

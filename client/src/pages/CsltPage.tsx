@@ -7,12 +7,15 @@ import {
   type FormEvent,
 } from 'react';
 import {
+  ALL_PERMISSIONS,
   DEPARTMENT_LIST,
+  hasPermission,
   type CsltActionType,
   type CsltCaseStatus,
   type CsltDepartmentItem,
   type CsltQt,
   type CsltTab,
+  type PermissionCode,
 } from '@gksk/shared';
 import {
   ApiError,
@@ -84,11 +87,21 @@ const TABS: ReadonlyArray<{
   { key: 'extended', label: 'Đã gia hạn', countKey: 'extended' },
 ];
 
+export interface CsltPageProps {
+  readonly permissions?: readonly PermissionCode[];
+}
+
 /**
  * Trang chính Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`/cslt`).
  * Nhất quán phong cách GKSKLaiXe, không dùng `alert()`/`confirm()`.
  */
-export function CsltPage() {
+export function CsltPage({ permissions = ALL_PERMISSIONS }: CsltPageProps) {
+  const canSync = hasPermission(permissions, 'cslt.sync');
+  const canEdit = hasPermission(permissions, 'cslt.edit');
+  const canSubmit = hasPermission(permissions, 'cslt.submit');
+  const canManualConfirm = hasPermission(permissions, 'cslt.manual_confirm');
+  const canExport = hasPermission(permissions, 'cslt.export');
+  const canDelete = hasPermission(permissions, 'cslt.delete');
   const qtSelectId = useId();
   const khoaSelectId = useId();
   const batchSelectId = useId();
@@ -512,36 +525,44 @@ export function CsltPage() {
               2 biểu mẫu Excel.
             </p>
           </div>
-          <div className="heading-actions">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setSyncModalOpen(true)}
-              data-testid="cslt-open-sync-btn"
-            >
-              📥 Lấy dữ liệu HSBA (HIS / Excel)
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleExportBcaClick}
-              disabled={exportingBca}
-              data-testid="cslt-export-bca-btn"
-            >
-              {exportingBca ? '⏳ Đang xuất...' : '📄 Xuất mẫu Cổng BCA'}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleExportReconcileExcel}
-              disabled={exportingReconcile}
-              data-testid="cslt-export-reconcile-btn"
-            >
-              {exportingReconcile
-                ? '⏳ Đang xuất...'
-                : '📊 Xuất Excel Đối soát'}
-            </button>
-          </div>
+          {(canSync || canExport) && (
+            <div className="heading-actions">
+              {canSync && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setSyncModalOpen(true)}
+                  data-testid="cslt-open-sync-btn"
+                >
+                  📥 Lấy dữ liệu HSBA (HIS / Excel)
+                </button>
+              )}
+              {canExport && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleExportBcaClick}
+                    disabled={exportingBca}
+                    data-testid="cslt-export-bca-btn"
+                  >
+                    {exportingBca ? '⏳ Đang xuất...' : '📄 Xuất mẫu Cổng BCA'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleExportReconcileExcel}
+                    disabled={exportingReconcile}
+                    data-testid="cslt-export-reconcile-btn"
+                  >
+                    {exportingReconcile
+                      ? '⏳ Đang xuất...'
+                      : '📊 Xuất Excel Đối soát'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {actionNotice && (
@@ -776,97 +797,105 @@ export function CsltPage() {
         </form>
 
         {/* Thanh hành động hàng loạt */}
-        <div
-          className="cslt-bulk-toolbar"
-          data-testid="cslt-bulk-toolbar"
-        >
-          <div className="cslt-bulk-left">
-            <span className="cslt-selected-counter" data-testid="cslt-selected-count">
-              Đã chọn: <strong>{selectedCases.length}</strong> HSBA
-            </span>
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={() =>
-                handleQuickSelectByStatuses(['unsent', 'invalid', 'failed'])
-              }
-              data-testid="cslt-select-pending-btn"
-            >
-              Chọn chưa đẩy/lỗi
-            </button>
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={() =>
-                handleQuickSelectByStatuses(['sent', 'extended'])
-              }
-              data-testid="cslt-select-sent-btn"
-            >
-              Chọn đã khai báo/gia hạn
-            </button>
+        {(canEdit || canSubmit) && (
+          <div
+            className="cslt-bulk-toolbar"
+            data-testid="cslt-bulk-toolbar"
+          >
+            <div className="cslt-bulk-left">
+              <span className="cslt-selected-counter" data-testid="cslt-selected-count">
+                Đã chọn: <strong>{selectedCases.length}</strong> HSBA
+              </span>
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={() =>
+                  handleQuickSelectByStatuses(['unsent', 'invalid', 'failed'])
+                }
+                data-testid="cslt-select-pending-btn"
+              >
+                Chọn chưa đẩy/lỗi
+              </button>
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={() =>
+                  handleQuickSelectByStatuses(['sent', 'extended'])
+                }
+                data-testid="cslt-select-sent-btn"
+              >
+                Chọn đã khai báo/gia hạn
+              </button>
+            </div>
+
+            <div className="cslt-bulk-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setBulkDepOpen(true)}
+                  disabled={!canBulkDeparture}
+                  title={
+                    canBulkDeparture
+                      ? 'Đặt ngày đi dự kiến hàng loạt cho các hồ sơ chưa đẩy đã chọn'
+                      : 'Chọn ít nhất 1 hồ sơ chưa đẩy / lỗi để đặt ngày đi dự kiến'
+                  }
+                  data-testid="cslt-bulk-departure-btn"
+                >
+                  📅 Đặt ngày đi dự kiến hàng loạt
+                </button>
+              )}
+
+              {canSubmit && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary btn-sm"
+                    onClick={() => setSubmitAction('declare')}
+                    disabled={!canDeclare}
+                    data-testid="cslt-action-declare-btn"
+                  >
+                    🚀 Khai báo lưu trú
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => setSubmitAction('checkout')}
+                    disabled={!canCheckout}
+                    title={
+                      canCheckout
+                        ? 'Gửi lệnh Trả sớm (TS) lên cổng BCA'
+                        : 'Trả sớm (TS) chỉ bật khi tất cả các dòng đã chọn đều ở trạng thái Đã khai báo hoặc Đã gia hạn'
+                    }
+                    data-testid="cslt-action-checkout-btn"
+                  >
+                    🚪 Trả sớm (TS)
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => setSubmitAction('extend')}
+                    disabled={!canExtend}
+                    title={
+                      !allSelectedCheckoutEligible
+                        ? 'Gia hạn (GH) chỉ bật khi tất cả các dòng đã chọn đều ở trạng thái Đã khai báo hoặc Đã gia hạn'
+                        : isMixedQtSelection
+                          ? 'Không thể Gia hạn (GH) trộn lẫn Việt Nam và Nước ngoài trong cùng 1 lượt — vui lòng chọn riêng từng nhóm quốc tịch'
+                          : 'Gửi lệnh Gia hạn (GH) lên cổng BCA'
+                    }
+                    data-testid="cslt-action-extend-btn"
+                  >
+                    📅 Gia hạn (GH)
+                  </button>
+                </>
+              )}
+            </div>
           </div>
+        )}
 
-          <div className="cslt-bulk-actions">
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              onClick={() => setBulkDepOpen(true)}
-              disabled={!canBulkDeparture}
-              title={
-                canBulkDeparture
-                  ? 'Đặt ngày đi dự kiến hàng loạt cho các hồ sơ chưa đẩy đã chọn'
-                  : 'Chọn ít nhất 1 hồ sơ chưa đẩy / lỗi để đặt ngày đi dự kiến'
-              }
-              data-testid="cslt-bulk-departure-btn"
-            >
-              📅 Đặt ngày đi dự kiến hàng loạt
-            </button>
-
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              onClick={() => setSubmitAction('declare')}
-              disabled={!canDeclare}
-              data-testid="cslt-action-declare-btn"
-            >
-              🚀 Khai báo lưu trú
-            </button>
-
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              onClick={() => setSubmitAction('checkout')}
-              disabled={!canCheckout}
-              title={
-                canCheckout
-                  ? 'Gửi lệnh Trả sớm (TS) lên cổng BCA'
-                  : 'Trả sớm (TS) chỉ bật khi tất cả các dòng đã chọn đều ở trạng thái Đã khai báo hoặc Đã gia hạn'
-              }
-              data-testid="cslt-action-checkout-btn"
-            >
-              🚪 Trả sớm (TS)
-            </button>
-
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              onClick={() => setSubmitAction('extend')}
-              disabled={!canExtend}
-              title={
-                !allSelectedCheckoutEligible
-                  ? 'Gia hạn (GH) chỉ bật khi tất cả các dòng đã chọn đều ở trạng thái Đã khai báo hoặc Đã gia hạn'
-                  : isMixedQtSelection
-                    ? 'Không thể Gia hạn (GH) trộn lẫn Việt Nam và Nước ngoài trong cùng 1 lượt — vui lòng chọn riêng từng nhóm quốc tịch'
-                    : 'Gửi lệnh Gia hạn (GH) lên cổng BCA'
-              }
-              data-testid="cslt-action-extend-btn"
-            >
-              📅 Gia hạn (GH)
-            </button>
-          </div>
-        </div>
-
-        {allSelectedCheckoutEligible && isMixedQtSelection && (
+        {canSubmit && allSelectedCheckoutEligible && isMixedQtSelection && (
           <div
             className="alert-banner alert-warning cslt-inline-banner"
             role="status"
@@ -1029,9 +1058,11 @@ export function CsltPage() {
                             onClick={() => setDrawerCaseId(item.id)}
                             data-testid={`cslt-detail-btn-${item.id}`}
                           >
-                            {canDeleteRow ? '✏️ Chi tiết / Sửa' : '👁️ Chi tiết'}
+                            {canEdit && canDeleteRow
+                              ? '✏️ Chi tiết / Sửa'
+                              : '👁️ Chi tiết'}
                           </button>
-                          {canDeleteRow && (
+                          {canDelete && canDeleteRow && (
                             <button
                               type="button"
                               className="btn-ghost btn-sm cslt-delete-btn"
@@ -1084,17 +1115,21 @@ export function CsltPage() {
       </section>
 
       {/* Modal Lấy dữ liệu HIS / Excel */}
-      <CsltSyncModal
-        open={syncModalOpen}
-        departments={departments}
-        defaultQt={qtFilter === '0' ? 0 : 291}
-        onClose={() => setSyncModalOpen(false)}
-        onCommitted={handleSyncCommitted}
-      />
+      {canSync && (
+        <CsltSyncModal
+          open={syncModalOpen}
+          departments={departments}
+          defaultQt={qtFilter === '0' ? 0 : 291}
+          onClose={() => setSyncModalOpen(false)}
+          onCommitted={handleSyncCommitted}
+        />
+      )}
 
       {/* Drawer Chi tiết / Sửa nhanh / Xác nhận thủ công */}
       <CsltCaseDrawer
         caseId={drawerCaseId}
+        canEdit={canEdit}
+        canManualConfirm={canManualConfirm}
         onClose={() => setDrawerCaseId(null)}
         onCaseUpdated={() => {
           void loadCases();
@@ -1102,17 +1137,19 @@ export function CsltPage() {
       />
 
       {/* Modal Đẩy cổng 2 bước (declare / checkout TS / extend GH) */}
-      <CsltSubmitModal
-        open={submitAction !== null}
-        action={submitAction ?? 'declare'}
-        cases={selectedCases}
-        csltEnv={csltEnv}
-        session={sessionStatus?.session ?? null}
-        onClose={() => setSubmitAction(null)}
-        onCompleted={() => {
-          void loadCases();
-        }}
-      />
+      {canSubmit && (
+        <CsltSubmitModal
+          open={submitAction !== null}
+          action={submitAction ?? 'declare'}
+          cases={selectedCases}
+          csltEnv={csltEnv}
+          session={sessionStatus?.session ?? null}
+          onClose={() => setSubmitAction(null)}
+          onCompleted={() => {
+            void loadCases();
+          }}
+        />
+      )}
 
       {/* Modal Đặt ngày đi dự kiến hàng loạt */}
       {bulkDepOpen && (

@@ -1,0 +1,850 @@
+{
+  "step": "RBAC-S2",
+  "generatedAt": "2026-12-28T08:07:08.873Z",
+  "dbTablesCount": 12,
+  "totalDiscoveredRoutes": 54,
+  "publicOrAuthRoutesCount": 6,
+  "protectedRoutesCount": 48,
+  "publicConfigKeys": [
+    "appEnv",
+    "baseUrlHost",
+    "facilityId",
+    "facilityName"
+  ],
+  "seededRoles": [
+    {
+      "code": "super_admin",
+      "isSystem": true,
+      "permissionCount": 17,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete",
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete",
+        "system.check_connection",
+        "system.config_gksk",
+        "system.config_cslt",
+        "users.manage",
+        "roles.manage"
+      ]
+    },
+    {
+      "code": "staff_all",
+      "isSystem": false,
+      "permissionCount": 12,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete",
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete"
+      ]
+    },
+    {
+      "code": "gksk_staff",
+      "isSystem": false,
+      "permissionCount": 5,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete"
+      ]
+    },
+    {
+      "code": "cslt_staff",
+      "isSystem": false,
+      "permissionCount": 7,
+      "permissions": [
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete"
+      ]
+    },
+    {
+      "code": "viewer",
+      "isSystem": false,
+      "permissionCount": 4,
+      "permissions": [
+        "gksk.view",
+        "gksk.export",
+        "cslt.view",
+        "cslt.export"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/config",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/change-password",
+      "category": "public_or_auth",
+      "requiredPermission": null,
+      "unauthStatus": null,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": null,
+      "zeroPermCode": null,
+      "zeroPermRequiredPermission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/import/template",
+      "category": "protected",
+      "requiredPermission": "gksk.import",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.import"
+    },
+    {
+      "method": "POST",
+      "path": "/api/import/excel",
+      "category": "protected",
+      "requiredPermission": "gksk.import",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.import"
+    },
+    {
+      "method": "POST",
+      "path": "/api/import/commit",
+      "category": "protected",
+      "requiredPermission": "gksk.import",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.import"
+    },
+    {
+      "method": "GET",
+      "path": "/api/batches",
+      "category": "protected",
+      "requiredPermission": "gksk.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.view"
+    },
+    {
+      "method": "GET",
+      "path": "/api/certificates",
+      "category": "protected",
+      "requiredPermission": "gksk.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.view"
+    },
+    {
+      "method": "GET",
+      "path": "/api/certificates/export-excel",
+      "category": "protected",
+      "requiredPermission": "gksk.export",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.export"
+    },
+    {
+      "method": "POST",
+      "path": "/api/certificates/xml-zip",
+      "category": "protected",
+      "requiredPermission": "gksk.export",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.export"
+    },
+    {
+      "method": "GET",
+      "path": "/api/certificates/:id",
+      "category": "protected",
+      "requiredPermission": "gksk.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.view"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/certificates/:id",
+      "category": "protected",
+      "requiredPermission": "gksk.delete",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/certificates/:id/xml",
+      "category": "protected",
+      "requiredPermission": "gksk.export",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.export"
+    },
+    {
+      "method": "GET",
+      "path": "/api/certificates/:id/submissions",
+      "category": "protected",
+      "requiredPermission": "gksk.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/certificates/:id/send",
+      "category": "protected",
+      "requiredPermission": "gksk.send",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.send"
+    },
+    {
+      "method": "POST",
+      "path": "/api/send",
+      "category": "protected",
+      "requiredPermission": "gksk.send",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.send"
+    },
+    {
+      "method": "GET",
+      "path": "/api/jobs/:jobId",
+      "category": "protected",
+      "requiredPermission": "gksk.send",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.send"
+    },
+    {
+      "method": "POST",
+      "path": "/api/submissions/:id/refresh",
+      "category": "protected",
+      "requiredPermission": "gksk.send",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "gksk.send"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/session",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/session/login",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/session/logout",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/check-connection",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/catalogs/:type",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/sync/his-preview",
+      "category": "protected",
+      "requiredPermission": "cslt.sync",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.sync"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/sync/excel-preview",
+      "category": "protected",
+      "requiredPermission": "cslt.sync",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.sync"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/sync/commit",
+      "category": "protected",
+      "requiredPermission": "cslt.sync",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.sync"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/batches",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/cases",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/cases/bulk-expected-departure",
+      "category": "protected",
+      "requiredPermission": "cslt.edit",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.edit"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/cases/:id",
+      "category": "protected",
+      "requiredPermission": "cslt.view",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.view"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/cslt/cases/:id",
+      "category": "protected",
+      "requiredPermission": "cslt.edit",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.edit"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/cslt/cases/:id",
+      "category": "protected",
+      "requiredPermission": "cslt.delete",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/cases/:id/manual-confirm",
+      "category": "protected",
+      "requiredPermission": "cslt.manual_confirm",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.manual_confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cslt/submit",
+      "category": "protected",
+      "requiredPermission": "cslt.submit",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.submit"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/export/bca-excel",
+      "category": "protected",
+      "requiredPermission": "cslt.export",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.export"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cslt/export/reconcile-excel",
+      "category": "protected",
+      "requiredPermission": "cslt.export",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "cslt.export"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/users/:id/password",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/users/:id/status",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/:id/permissions",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/:id/permissions",
+      "category": "protected",
+      "requiredPermission": "users.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "users.manage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/roles",
+      "category": "protected",
+      "requiredPermission": "roles.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "roles.manage"
+    },
+    {
+      "method": "POST",
+      "path": "/api/roles",
+      "category": "protected",
+      "requiredPermission": "roles.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "roles.manage"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/roles/:id",
+      "category": "protected",
+      "requiredPermission": "roles.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "roles.manage"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/roles/:id",
+      "category": "protected",
+      "requiredPermission": "roles.manage",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "roles.manage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/gksk-config",
+      "category": "protected",
+      "requiredPermission": "system.config_gksk",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "system.config_gksk"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/system/gksk-config",
+      "category": "protected",
+      "requiredPermission": "system.config_gksk",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "system.config_gksk"
+    },
+    {
+      "method": "POST",
+      "path": "/api/system/check-connection",
+      "category": "protected",
+      "requiredPermission": "system.check_connection",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "system.check_connection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/cslt-config",
+      "category": "protected",
+      "requiredPermission": "system.config_cslt",
+      "unauthStatus": 401,
+      "missingCsrfStatus": null,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "system.config_cslt"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/system/cslt-config",
+      "category": "protected",
+      "requiredPermission": "system.config_cslt",
+      "unauthStatus": 401,
+      "missingCsrfStatus": 403,
+      "zeroPermStatus": 403,
+      "zeroPermCode": "FORBIDDEN_PERMISSION",
+      "zeroPermRequiredPermission": "system.config_cslt"
+    }
+  ],
+  "securityMatrix": [
+    {
+      "id": "BREAK_GLASS_OVERRIDE",
+      "description": "Cấm gắn override lên tài khoản .env break-glass",
+      "httpStatus": 400,
+      "code": "SUPER_ADMIN_OVERRIDES_NOT_ALLOWED",
+      "passed": true
+    },
+    {
+      "id": "INVALID_ROLE_CODE",
+      "description": "Mã role sai định dạng / trùng super_admin",
+      "httpStatus": 400,
+      "code": "INVALID_ROLE_CODE",
+      "passed": true
+    },
+    {
+      "id": "ROLE_CODE_EXISTS",
+      "description": "Trùng mã nhóm đã tồn tại",
+      "httpStatus": 409,
+      "code": "ROLE_CODE_EXISTS",
+      "passed": true
+    },
+    {
+      "id": "UNKNOWN_PERMISSION_CODE",
+      "description": "Mã quyền ngoài 17 mã chuẩn",
+      "httpStatus": 400,
+      "code": "UNKNOWN_PERMISSION_CODE",
+      "passed": true
+    },
+    {
+      "id": "SYSTEM_ROLE_IMMUTABLE",
+      "description": "Cấm xóa nhóm hệ thống super_admin",
+      "httpStatus": 400,
+      "code": "SYSTEM_ROLE_IMMUTABLE",
+      "passed": true
+    },
+    {
+      "id": "PERMISSION_DEPENDENCY_ROLE",
+      "description": "Tạo role có gksk.send thiếu gksk.view",
+      "httpStatus": 400,
+      "code": "PERMISSION_DEPENDENCY_VIOLATION",
+      "passed": true
+    },
+    {
+      "id": "ROLE_IN_USE",
+      "description": "Chặn xóa role đang còn thành viên",
+      "httpStatus": 409,
+      "code": "ROLE_IN_USE",
+      "passed": true
+    },
+    {
+      "id": "PERMISSION_DEPENDENCY_USER",
+      "description": "Deny gksk.view khi nhóm vẫn còn gksk.send",
+      "httpStatus": 400,
+      "code": "PERMISSION_DEPENDENCY_VIOLATION",
+      "passed": true
+    },
+    {
+      "id": "CANNOT_DISABLE_SELF",
+      "description": "Cấm tự khóa tài khoản đang đăng nhập",
+      "httpStatus": 400,
+      "code": "CANNOT_DISABLE_SELF",
+      "passed": true
+    },
+    {
+      "id": "CANNOT_REVOKE_OWN_ADMIN_ROLE_EDIT",
+      "description": "Cấm sửa role chính mình làm mất roles.manage",
+      "httpStatus": 400,
+      "code": "CANNOT_REVOKE_OWN_ADMIN",
+      "passed": true
+    },
+    {
+      "id": "CANNOT_REVOKE_OWN_ADMIN_ROLE_DEL",
+      "description": "Cấm xóa role chính mình làm mất users.manage/roles.manage",
+      "httpStatus": 400,
+      "code": "CANNOT_REVOKE_OWN_ADMIN",
+      "passed": true
+    },
+    {
+      "id": "CANNOT_REVOKE_OWN_ADMIN_USER",
+      "description": "Cấm tự gỡ nhóm quản trị khỏi chính mình",
+      "httpStatus": 400,
+      "code": "CANNOT_REVOKE_OWN_ADMIN",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_UPSERT_ENV",
+      "description": "Admin phụ upsert chiếm tài khoản .env",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_UPSERT_HIGHER_USER",
+      "description": "Admin phụ upsert tài khoản có gksk.delete ngoài quyền",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_RESET_PW",
+      "description": "Admin phụ reset password user quyền cao hơn",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_STATUS",
+      "description": "Admin phụ khóa user quyền cao hơn",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_REMOVE_DENY",
+      "description": "Admin phụ gỡ deny gksk.delete hồi sinh quyền ngoài phạm vi",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_ROLE_CREATE",
+      "description": "Admin phụ tạo role chứa quyền ngoài phạm vi (gksk.delete)",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_ROLE_UPDATE",
+      "description": "Admin phụ sửa role gksk_staff (quyền trước sửa ngoài phạm vi)",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "ESCALATION_ROLE_DELETE",
+      "description": "Admin phụ xóa role viewer (chứa cslt.* ngoài phạm vi)",
+      "httpStatus": 403,
+      "code": "PRIVILEGE_ESCALATION_DENIED",
+      "passed": true
+    },
+    {
+      "id": "LAST_SUPER_ADMIN_PROTECTED",
+      "description": "Cấm hạ quyền tài khoản super_admin hoạt động cuối cùng",
+      "httpStatus": 400,
+      "code": "LAST_SUPER_ADMIN_PROTECTED",
+      "passed": true
+    }
+  ],
+  "auditEventsVerified": [
+    "rbac_bootstrap_completed",
+    "rbac_role_created",
+    "rbac_role_updated",
+    "rbac_role_deleted",
+    "rbac_user_access_updated"
+  ],
+  "logLinesScanned": 8,
+  "piiOrSecretLeaks": 0
+}

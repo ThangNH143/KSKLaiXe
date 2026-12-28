@@ -1,0 +1,74 @@
+================================================================================
+BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP BƯỚC RBAC-S2 — GKSKLaiXe v1.3
+Backend rbacService, Middleware requirePermission, Routes /api/roles*
+& Nâng cấp toàn bộ Routes/Tests (100% InMemoryRepositories, dữ liệu giả TEST*)
+Thời điểm chạy: 2026-12-28T08:07:07.247Z
+================================================================================
+
+[1/7] Quét tĩnh mã nguồn server & schema (0 hardcode admin, 0 root router.use, 12 bảng gksk_*)
+  - Đã quét requireAuth.ts + 9 file route: auth.ts, certificates.ts, cslt.ts, health.ts, import.ts, roles.ts, send.ts, system.ts, users.ts
+  - Symbol hardcode cũ còn lại: 0
+  - Lệnh router.use(...) trên route files: 0
+  - Số bảng gksk_* (không thêm bảng audit): 12
+  => PASS [1/7]
+
+[2/7] Kiểm chứng Bootstrap 2 pha (rbac_bootstrap_v1) & tương thích E2E resetAll()
+  - Lần 1 (chưa marker): seed 5 nhóm, gán super_admin cho [admin, thangnh, KIENVD, test_ops_root], user thường giữ 0 quyền
+  - Lần 2 (đã có rbac_bootstrap_v1): không tái tạo viewer, không cấp lại thangnh/kienvd, tự phục hồi super_admin 17/17
+  - E2E repos.resetAll(): tự dọn cache & lazy re-bootstrap đủ 5 nhóm ở request kế tiếp
+  => PASS [2/7]
+
+[3/7] Kiểm toán toàn bộ route Express (54 routes: 6 công khai/auth + 48 bảo vệ RBAC)
+  - GET /api/config: đúng 4 khóa [appEnv, baseUrlHost, facilityId, facilityName]
+  - Tổng route quét: 54 (6 công khai/auth + 48 bảo vệ RBAC)
+  - Kết quả 48/48 route bảo vệ: 401 UNAUTHORIZED | 403 CSRF (write) | 403 FORBIDDEN_PERMISSION đúng mã quyền
+  - GET /api/roles mở cho users.manage/roles.manage, POST /api/roles chặn 403 khi thiếu roles.manage
+  => PASS [3/7]
+
+[4/7] Kiểm chứng tài khoản dự phòng .env (break-glass super_admin ngầm định)
+  - Case-insensitive login + change-password (DB 0 nhóm): vẫn super_admin 17/17
+  - countActiveSuperAdmins = 1 | override -> 400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED | gỡ role -> 400 SYSTEM_ROLE_IMMUTABLE
+  - Khi dòng DB is_active=0 -> GET /api/auth/me trả 401 ACCOUNT_DISABLED
+  => PASS [4/7]
+
+[5/7] Kiểm chứng hiệu lực Realtime, thu hồi CSLT API 3, Cache TTL 30s & Login Bypass
+  - Tước quyền tức thì -> 403 FORBIDDEN_PERMISSION
+  - Khóa tài khoản tức thì -> 401 ACCOUNT_DISABLED (route nghiệp vụ + 1 lần CSLT API 3 Revoke + /auth/me + /auth/change-password)
+  - Cache TTL 30s: +10s hit cache | login bypass tức thì | +31s hết hạn TTL
+  => PASS [5/7]
+
+[6/7] Kiểm chứng ma trận Anti-Lockout, phụ thuộc *.view, validate Role & chống leo thang đối xứng
+  - BREAK_GLASS_OVERRIDE               | 400 | SUPER_ADMIN_OVERRIDES_NOT_ALLOWED | PASS
+  - INVALID_ROLE_CODE                  | 400 | INVALID_ROLE_CODE                 | PASS
+  - ROLE_CODE_EXISTS                   | 409 | ROLE_CODE_EXISTS                  | PASS
+  - UNKNOWN_PERMISSION_CODE            | 400 | UNKNOWN_PERMISSION_CODE           | PASS
+  - SYSTEM_ROLE_IMMUTABLE              | 400 | SYSTEM_ROLE_IMMUTABLE             | PASS
+  - PERMISSION_DEPENDENCY_ROLE         | 400 | PERMISSION_DEPENDENCY_VIOLATION   | PASS
+  - ROLE_IN_USE                        | 409 | ROLE_IN_USE                       | PASS
+  - PERMISSION_DEPENDENCY_USER         | 400 | PERMISSION_DEPENDENCY_VIOLATION   | PASS
+  - CANNOT_DISABLE_SELF                | 400 | CANNOT_DISABLE_SELF               | PASS
+  - CANNOT_REVOKE_OWN_ADMIN_ROLE_EDIT  | 400 | CANNOT_REVOKE_OWN_ADMIN           | PASS
+  - CANNOT_REVOKE_OWN_ADMIN_ROLE_DEL   | 400 | CANNOT_REVOKE_OWN_ADMIN           | PASS
+  - CANNOT_REVOKE_OWN_ADMIN_USER       | 400 | CANNOT_REVOKE_OWN_ADMIN           | PASS
+  - ESCALATION_UPSERT_ENV              | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_UPSERT_HIGHER_USER      | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_RESET_PW                | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_STATUS                  | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_REMOVE_DENY             | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_ROLE_CREATE             | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_ROLE_UPDATE             | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - ESCALATION_ROLE_DELETE             | 403 | PRIVILEGE_ESCALATION_DENIED       | PASS
+  - LAST_SUPER_ADMIN_PROTECTED         | 400 | LAST_SUPER_ADMIN_PROTECTED        | PASS
+  - POST /api/users upsert không truyền roleIds: giữ nguyên nhóm gksk_staff
+  => PASS [6/7]
+
+[7/7] Kiểm chứng nhật ký quản trị pino (rbac_*) & quét 0 rò rỉ PII / mật khẩu / bcrypt hash
+  - Sự kiện rbac_* đã ghi (5/5): rbac_bootstrap_completed, rbac_role_created, rbac_role_updated, rbac_role_deleted, rbac_user_access_updated
+  - Tổng dòng log kiểm tra: 8 (0 rò rỉ password, 0 rò rỉ fullName PII, 0 bcrypt hash)
+  => PASS [7/7]
+
+================================================================================
+KẾT LUẬN TỔNG HỢP RBAC-S2: PASS 7/7 HẠNG MỤC KIỂM CHỨNG
+File biên bản:  G:\KSKLaiXe\docs\evidence\RBAC-S2\verify-output.txt
+File kiểm toán: G:\KSKLaiXe\docs\evidence\RBAC-S2\route-rbac-audit.json
+================================================================================

@@ -8,7 +8,7 @@
 | Tích hợp API | Vitest + Supertest + **mock API** + **`InMemoryRepositories`** | routes, services (`importService`, `exportService`, `sendService`), `gkskClient` | Mọi bước từ S6 (`npm test` — **không chạm MSSQL thật**) |
 | Tích hợp MSSQL | Vitest (`npm run test:mssql`) | `MssqlRepositories` & migration `gksk_*` trên DB test | Khi cấu hình `TEST_MSSQL_*` / trước S18 |
 | Component | Vitest + Testing Library | đăng nhập, import Excel ghi đè thông minh, danh sách đối soát, Drawer chi tiết chỉ đọc | S13–S16 |
-| E2E | Playwright (chạy với `dev:mock`) | 3 luồng chính (Import → Đối soát/Xuất XML/ZIP/Excel → Đẩy cổng & Import đè sửa lỗi) | S17 |
+| E2E | Playwright (chạy với `dev:mock` cô lập) | 3 luồng chính (Import → Đối soát/Xuất XML/ZIP/Excel → Đẩy cổng & Import đè sửa lỗi); `npm run test:e2e` luôn tự khởi chạy `tests/e2e/dev-mock-server.ts` cô lập (`reuseExistingServer: false`, `InMemoryRepositories` + `mock-gksk-api`), tự chọn bộ 3 cổng loopback trống (ưu tiên `4110`/`3101`/`5273`, fallback cổng ephemeral nếu bận) để không bao giờ đụng hoặc dùng nhầm phiên `npm run dev` / `npm run dev:mock` đang mở | S17 |
 | Thủ công trên máy chủ thật | Postman collection + webapp + MSSQL thật | đối chiếu hành vi thật | S18 |
 
 Nguyên tắc: (1) test đơn vị **không** phụ thuộc múi giờ/đồng hồ/ngẫu nhiên; (2) `npm test` dùng mock API và `InMemoryRepositories`, **không** mạng thật và **không** đụng vào MSSQL đang vận hành; (3) mọi lỗi từng gặp thêm một test hồi quy; (4) không snapshot dữ liệu cá nhân thật.

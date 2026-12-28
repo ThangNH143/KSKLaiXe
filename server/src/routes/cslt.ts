@@ -36,7 +36,10 @@ import type { HisClient } from '../cslt/hisClient.js';
 import type { CsltCaseListQuery, CsltCaseRow, DbRepositories } from '../db/types.js';
 import { logger as defaultLogger } from '../logger.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { getAuthSession } from '../middleware/requireAuth.js';
+import {
+  getAuthSession,
+  type RequirePermissionFn,
+} from '../middleware/requireAuth.js';
 import type { CsltPortalService } from '../services/csltPortalService.js';
 import type { CsltSyncService } from '../services/csltSyncService.js';
 import { hasXlsxMagicBytes } from '../services/importService.js';
@@ -366,17 +369,16 @@ export interface CsltRouterDeps {
   csltSyncService: CsltSyncService;
   csltPortalService: CsltPortalService;
   getCsltEnv: () => CsltEnv;
+  requirePermission: RequirePermissionFn;
   templatesDir?: string;
   now?: () => number;
   logger?: Logger;
 }
 
 /**
- * Router Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`CSLT-SPEC.md §7`).
+ * Router Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`CSLT-SPEC.md §7`, `ARCHITECTURE.md §4`).
  *
- * BẮT BUỘC gắn trên `protectedApi` TRƯỚC `adminOnlyApi` trong `server/src/app.ts`
- * để mọi nhân viên đã đăng nhập đều truy cập được toàn bộ `/api/cslt/*`
- * (kể cả `POST /api/cslt/check-connection`) mà không bị `403 FORBIDDEN_SYSTEM_ADMIN`.
+ * BẮT BUỘC gắn `requirePermission('cslt.*')` trực tiếp trên từng route handler (tuyệt đối không dùng `router.use` trên router không prefix).
  */
 export function createCsltRouter(deps: CsltRouterDeps): Router {
   const router = Router();
@@ -388,6 +390,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
     csltSyncService,
     csltPortalService,
     getCsltEnv,
+    requirePermission,
     templatesDir,
   } = deps;
   const nowFn = deps.now ?? (() => Date.now());
@@ -423,17 +426,22 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
   // 1. Phiên CSLT cá nhân & Kiểm tra kết nối (mở cho mọi user đã đăng nhập)
   // ---------------------------------------------------------------------------
 
-  router.get('/cslt/session', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const username = requireUsername(req);
-      res.status(200).json(buildSessionStatusPayload(username));
-    } catch (err) {
-      next(err);
-    }
-  });
+  router.get(
+    '/cslt/session',
+    requirePermission('cslt.view'),
+    (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const username = requireUsername(req);
+        res.status(200).json(buildSessionStatusPayload(username));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post(
     '/cslt/session/login',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -488,6 +496,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/session/logout',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -509,6 +518,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/check-connection',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -626,6 +636,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/catalogs/:type',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const type = String(req.params.type ?? '').trim().toLowerCase();
@@ -811,6 +822,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/sync/his-preview',
+    requirePermission('cslt.sync'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -841,6 +853,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/sync/excel-preview',
+    requirePermission('cslt.sync'),
     (req: Request, res: Response, next: NextFunction) => {
       const middleware = uploadCsltExcel.single('file');
       middleware(req, res, (err: unknown) => {
@@ -916,6 +929,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/sync/commit',
+    requirePermission('cslt.sync'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -963,6 +977,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/batches',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const csltEnv = getCsltEnv();
@@ -980,6 +995,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/cases',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const csltEnv = getCsltEnv();
@@ -997,6 +1013,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/cases/bulk-expected-departure',
+    requirePermission('cslt.edit'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -1030,6 +1047,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/cases/:id',
+    requirePermission('cslt.view'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(
@@ -1047,6 +1065,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.patch(
     '/cslt/cases/:id',
+    requirePermission('cslt.edit'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -1076,6 +1095,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.delete(
     '/cslt/cases/:id',
+    requirePermission('cslt.delete'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = parsePositiveId(
@@ -1093,6 +1113,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/cases/:id/manual-confirm',
+    requirePermission('cslt.manual_confirm'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -1134,6 +1155,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.post(
     '/cslt/submit',
+    requirePermission('cslt.submit'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const username = requireUsername(req);
@@ -1213,6 +1235,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/export/bca-excel',
+    requirePermission('cslt.export'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const csltEnv = getCsltEnv();
@@ -1248,6 +1271,7 @@ export function createCsltRouter(deps: CsltRouterDeps): Router {
 
   router.get(
     '/cslt/export/reconcile-excel',
+    requirePermission('cslt.export'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const csltEnv = getCsltEnv();

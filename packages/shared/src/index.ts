@@ -8,3 +8,4 @@ export * from './messages.js';
 export * from './normalize.js';
 export * from './validate.js';
 export * from './cslt/index.js';
+export * from './rbac/index.js';

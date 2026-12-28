@@ -1,6 +1,6 @@
 # Báo cáo Kiểm chứng S19 — Đóng gói Production 1 Tiến trình / 1 Cổng
-- Thời gian chạy: 2026-11-26T01:28:55.746Z
-- ✅ Tài liệu vận hành & hướng dẫn: docs/DEPLOY.md (13288 bytes), docs/USER-GUIDE.md (14274 bytes, 15 ảnh minh họa hợp lệ).
+- Thời gian chạy: 2026-12-28T08:06:25.721Z
+- ✅ Tài liệu vận hành & hướng dẫn: docs/DEPLOY.md (28772 bytes), docs/USER-GUIDE.md (32346 bytes, 22 ảnh minh họa hợp lệ).
 - Đang chạy `npm run build`...
 - ✅ Build thành công: server/dist/index.js và client/dist/index.html đều sẵn sàng.
 - ✅ Tiến trình đơn server/dist/index.js đã khởi động tại http://127.0.0.1:3019

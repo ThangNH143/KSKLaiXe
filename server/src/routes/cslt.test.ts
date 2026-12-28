@@ -251,20 +251,29 @@ describe('CSLT-S5 — csltPortalService, Routes /api/cslt/* (trước adminOnlyA
 
     const adminAgent = await loginApp(app);
 
-    // Tạo nhân viên thường `nhanvien_cslt`
+    // Tra cứu nhóm cslt_staff từ danh sách nhóm quyền RBAC mặc định
+    const rolesRes = await adminAgent.get('/api/roles');
+    expect(rolesRes.status).toBe(200);
+    const csltStaffRole = (
+      rolesRes.body.items as Array<{ id: number; code: string }>
+    ).find((r) => r.code === 'cslt_staff');
+    expect(csltStaffRole).toBeDefined();
+
+    // Tạo nhân viên Lưu trú `staff_cslt` được gán nhóm `cslt_staff`
     const createStaff = await adminAgent
       .post('/api/users')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
       .send({
-        username: 'nhanvien_cslt',
+        username: 'staff_cslt',
         password: 'StaffCsltPassword@2026',
         fullName: 'Nhân viên Lưu trú',
+        roleIds: [csltStaffRole!.id],
       });
     expect(createStaff.status).toBe(201);
 
     const staffAgent = await loginApp(
       app,
-      'nhanvien_cslt',
+      'staff_cslt',
       'StaffCsltPassword@2026',
     );
 
@@ -309,17 +318,19 @@ describe('CSLT-S5 — csltPortalService, Routes /api/cslt/* (trước adminOnlyA
     expect(checkRaw).not.toContain('mock-token-secret');
     expect(checkRaw).not.toContain('mock-refresh-secret');
 
-    // User thường gọi /api/system/cslt-config -> bị chặn 403 FORBIDDEN_SYSTEM_ADMIN
+    // Nhân viên nhóm cslt_staff gọi /api/system/cslt-config -> bị chặn 403 FORBIDDEN_PERMISSION (system.config_cslt)
     const staffGetCfg = await staffAgent.get('/api/system/cslt-config');
     expect(staffGetCfg.status).toBe(403);
-    expect(staffGetCfg.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffGetCfg.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffGetCfg.body.error.requiredPermission).toBe('system.config_cslt');
 
     const staffPutCfg = await staffAgent
       .put('/api/system/cslt-config')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
       .send({ csltEnv: 'production' });
     expect(staffPutCfg.status).toBe(403);
-    expect(staffPutCfg.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffPutCfg.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffPutCfg.body.error.requiredPermission).toBe('system.config_cslt');
 
     // Admin gọi GET /api/system/cslt-config -> 200 (không lộ bí mật)
     const adminGetCfg = await adminAgent.get('/api/system/cslt-config');

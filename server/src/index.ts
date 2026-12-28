@@ -11,6 +11,10 @@ import {
 } from './db/connection.js';
 import type { DbRepositories } from './db/types.js';
 import { createLogger } from './logger.js';
+import {
+  createRbacService,
+  ensureBootstrapRbac,
+} from './services/rbacService.js';
 
 async function start(): Promise<void> {
   let config;
@@ -37,6 +41,12 @@ async function start(): Promise<void> {
       passwordHash: config.auth.loginPasswordHash,
       fullName: 'Quản trị viên CSYT',
       isActive: true,
+    });
+    // BẮT BUỘC gọi ensureBootstrapRbac SAU bước seed user .env vào dbo.gksk_users
+    await ensureBootstrapRbac({
+      repos,
+      envLoginUser: config.auth.loginUser,
+      logger,
     });
     logger.info(
       { dbKind: repos.kind },
@@ -65,6 +75,13 @@ async function start(): Promise<void> {
         seededDefaultUser = true;
       }
 
+      // BẮT BUỘC gọi ensureBootstrapRbac SAU bước seed user .env vào dbo.gksk_users
+      const rbacBootstrap = await ensureBootstrapRbac({
+        repos,
+        envLoginUser: config.auth.loginUser,
+        logger,
+      });
+
       logger.info(
         {
           dbKind: repos.kind,
@@ -77,9 +94,10 @@ async function start(): Promise<void> {
           recoveredCsltRestoredPreviousCount: csltRecovered.restoredPreviousCount,
           recoveredCsltMarkedFailedCount: csltRecovered.markedFailedCount,
           seededDefaultUser,
+          rbacOneTimeBootstrapped: rbacBootstrap.oneTimeBootstrapExecuted,
           defaultLoginUser: config.auth.loginUser,
         },
-        'Đã kết nối MSSQL và khởi tạo an toàn 8 bảng gksk_*',
+        'Đã kết nối MSSQL và khởi tạo an toàn 12 bảng gksk_*',
       );
     } catch (err) {
       logger.error(
@@ -131,9 +149,16 @@ async function start(): Promise<void> {
     logger,
   });
 
+  const rbacService = createRbacService({
+    repos,
+    envLoginUser: config.auth.loginUser,
+    logger,
+  });
+
   const app = createApp({
     config,
     repos,
+    rbacService,
     csltClient,
     csltSessionStore,
     ...(privateKeyPem !== undefined ? { privateKeyPem } : {}),

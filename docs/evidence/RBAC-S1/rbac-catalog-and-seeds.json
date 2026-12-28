@@ -1,0 +1,271 @@
+{
+  "step": "RBAC-S1",
+  "generatedAt": "2026-12-28T08:07:04.496Z",
+  "totalPermissions": 17,
+  "superAdminRoleCode": "super_admin",
+  "tables": [
+    "gksk_schema_migrations",
+    "gksk_import_batches",
+    "gksk_certificates",
+    "gksk_submissions",
+    "gksk_users",
+    "gksk_cslt_batches",
+    "gksk_cslt_cases",
+    "gksk_cslt_submissions",
+    "gksk_roles",
+    "gksk_role_permissions",
+    "gksk_user_roles",
+    "gksk_user_permissions"
+  ],
+  "permissionGroups": [
+    {
+      "key": "gksk",
+      "label": "Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai)",
+      "description": "5 quyền thao tác Import Excel, Xuất XML/ZIP, Đẩy cổng và Đối soát GKSK lái xe.",
+      "permissions": [
+        {
+          "code": "gksk.view",
+          "group": "gksk",
+          "label": "Xem danh sách & chi tiết GKSK",
+          "description": "Xem danh sách đối soát 4 tab, chi tiết 25 trường, xem & sao chép XML chỉ đọc và lịch sử đẩy cổng."
+        },
+        {
+          "code": "gksk.import",
+          "group": "gksk",
+          "label": "Import Excel GKSK",
+          "description": "Tải biểu mẫu Excel GKSK, xem trước đối chiếu mã SO và lưu/ghi đè dữ liệu vào CSDL."
+        },
+        {
+          "code": "gksk.export",
+          "group": "gksk",
+          "label": "Xuất XML / ZIP & Excel đối soát GKSK",
+          "description": "Tải file <SO>.xml lẻ, tải gói .zip nhiều XML và xuất file Excel đối soát 29 cột."
+        },
+        {
+          "code": "gksk.send",
+          "group": "gksk",
+          "label": "Đẩy cổng Sở Y tế & tra trạng thái",
+          "description": "Đẩy lẻ hoặc đẩy hàng loạt giấy GKSK lên Cổng Sở Y tế Đồng Nai và tra lại trạng thái theo msg_id."
+        },
+        {
+          "code": "gksk.delete",
+          "group": "gksk",
+          "label": "Xóa giấy GKSK cục bộ",
+          "description": "Xóa bản ghi giấy GKSK và lịch sử đẩy tương ứng khỏi CSDL nội bộ."
+        }
+      ]
+    },
+    {
+      "key": "cslt",
+      "label": "Phân hệ 2 — Lưu trú & Tạm trú CSLT (Bộ Công An)",
+      "description": "7 quyền thao tác kéo HIS/Excel, sửa nhanh, đẩy cổng BCA (Mới/TS/GH) và đối soát.",
+      "permissions": [
+        {
+          "code": "cslt.view",
+          "group": "cslt",
+          "label": "Xem HSBA & kết nối CSLT",
+          "description": "Xem danh sách 6 tab Lưu trú CSLT, chi tiết HSBA, đăng nhập phiên CSLT cá nhân và kiểm tra kết nối HIS/CSLT."
+        },
+        {
+          "code": "cslt.sync",
+          "group": "cslt",
+          "label": "Kéo HSBA từ HIS / Import Excel CSLT",
+          "description": "Lấy hồ sơ bệnh án từ API HIS/C# hoặc tải biểu mẫu Excel CSLT, xem trước tránh lấy lại và lưu vào CSDL."
+        },
+        {
+          "code": "cslt.edit",
+          "group": "cslt",
+          "label": "Sửa nhanh HSBA & đặt ngày đi",
+          "description": "Chỉnh sửa nhanh trong Drawer đối với hồ sơ chưa đẩy thành công và đặt ngày đi dự kiến hàng loạt."
+        },
+        {
+          "code": "cslt.submit",
+          "group": "cslt",
+          "label": "Đẩy cổng BCA (Khai báo / TS / GH)",
+          "description": "Thực hiện quy trình gửi 2 bước lên Cổng CSLT Bộ Công An: Khai báo mới, Trả sớm (TS) và Gia hạn (GH)."
+        },
+        {
+          "code": "cslt.manual_confirm",
+          "group": "cslt",
+          "label": "Xác nhận thủ công đã có trên cổng",
+          "description": "Đánh dấu hồ sơ đã nộp ngoài ứng dụng lên cổng BCA kèm ghi chú kiểm toán bắt buộc."
+        },
+        {
+          "code": "cslt.export",
+          "group": "cslt",
+          "label": "Xuất Excel mẫu Cổng BCA & Đối soát",
+          "description": "Xuất biểu mẫu Excel chuẩn Cổng BCA (19 cột VN / 12 cột NNN) và file Excel đối soát nội bộ."
+        },
+        {
+          "code": "cslt.delete",
+          "group": "cslt",
+          "label": "Xóa HSBA CSLT cục bộ",
+          "description": "Xóa cục bộ hồ sơ lưu trú chưa đẩy thành công khỏi CSDL nội bộ."
+        }
+      ]
+    },
+    {
+      "key": "system",
+      "label": "Hệ thống & Quản trị",
+      "description": "5 quyền chẩn đoán kết nối, cấu hình nóng máy chủ, quản trị tài khoản và nhóm quyền.",
+      "permissions": [
+        {
+          "code": "system.check_connection",
+          "group": "system",
+          "label": "Kiểm tra kết nối Sở Y tế & CSDL",
+          "description": "Thực hiện chẩn đoán kết nối 2 bước tới CSDL MSSQL và Cổng Sở Y tế Đồng Nai."
+        },
+        {
+          "code": "system.config_gksk",
+          "group": "system",
+          "label": "Cấu hình nóng tài khoản CSYT (GKSK)",
+          "description": "Xem tóm tắt và cập nhật nóng thông tin kết nối tài khoản CSYT Sở Y tế trên máy chủ."
+        },
+        {
+          "code": "system.config_cslt",
+          "group": "system",
+          "label": "Cấu hình nóng nguồn HIS & Cổng CSLT",
+          "description": "Xem tóm tắt và cập nhật nóng URL/API key nguồn HIS và khóa Basic Auth Cổng CSLT cấp máy chủ."
+        },
+        {
+          "code": "users.manage",
+          "group": "system",
+          "label": "Quản trị người dùng & phân quyền",
+          "description": "Tạo tài khoản, đặt lại mật khẩu, khóa/mở khóa tài khoản, gán nhóm quyền và ghi đè quyền cá nhân."
+        },
+        {
+          "code": "roles.manage",
+          "group": "system",
+          "label": "Quản trị nhóm quyền",
+          "description": "Xem, tạo mới, chỉnh sửa danh sách quyền và xóa các nhóm quyền tùy chỉnh."
+        }
+      ]
+    }
+  ],
+  "permissionDependencies": {
+    "gksk.view": [],
+    "gksk.import": [
+      "gksk.view"
+    ],
+    "gksk.export": [
+      "gksk.view"
+    ],
+    "gksk.send": [
+      "gksk.view"
+    ],
+    "gksk.delete": [
+      "gksk.view"
+    ],
+    "cslt.view": [],
+    "cslt.sync": [
+      "cslt.view"
+    ],
+    "cslt.edit": [
+      "cslt.view"
+    ],
+    "cslt.submit": [
+      "cslt.view"
+    ],
+    "cslt.manual_confirm": [
+      "cslt.view"
+    ],
+    "cslt.export": [
+      "cslt.view"
+    ],
+    "cslt.delete": [
+      "cslt.view"
+    ],
+    "system.check_connection": [],
+    "system.config_gksk": [],
+    "system.config_cslt": [],
+    "users.manage": [],
+    "roles.manage": []
+  },
+  "defaultRoleSeeds": [
+    {
+      "code": "super_admin",
+      "name": "Quản trị hệ thống",
+      "description": "Nhóm quản trị tối cao của hệ thống (khóa cứng, luôn có đầy đủ 17/17 quyền).",
+      "isSystem": true,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete",
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete",
+        "system.check_connection",
+        "system.config_gksk",
+        "system.config_cslt",
+        "users.manage",
+        "roles.manage"
+      ]
+    },
+    {
+      "code": "staff_all",
+      "name": "Nhân viên nghiệp vụ (GKSK + CSLT)",
+      "description": "Thực hiện trọn vẹn nghiệp vụ trên cả 2 phân hệ GKSK Lái xe và Lưu trú CSLT (không gồm quản trị hệ thống).",
+      "isSystem": false,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete",
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete"
+      ]
+    },
+    {
+      "code": "gksk_staff",
+      "name": "Nhân viên GKSK Lái xe",
+      "description": "Thực hiện nghiệp vụ Import Excel, Xuất XML/ZIP, Đẩy cổng Sở Y tế và Đối soát GKSK lái xe.",
+      "isSystem": false,
+      "permissions": [
+        "gksk.view",
+        "gksk.import",
+        "gksk.export",
+        "gksk.send",
+        "gksk.delete"
+      ]
+    },
+    {
+      "code": "cslt_staff",
+      "name": "Nhân viên Lưu trú CSLT",
+      "description": "Thực hiện nghiệp vụ kéo HIS/Excel, sửa nhanh, đẩy cổng BCA (Mới/TS/GH), xác nhận thủ công và xuất Excel Lưu trú.",
+      "isSystem": false,
+      "permissions": [
+        "cslt.view",
+        "cslt.sync",
+        "cslt.edit",
+        "cslt.submit",
+        "cslt.manual_confirm",
+        "cslt.export",
+        "cslt.delete"
+      ]
+    },
+    {
+      "code": "viewer",
+      "name": "Chỉ xem & Xuất đối soát",
+      "description": "Chỉ xem danh sách, chi tiết và xuất file đối soát trên cả 2 phân hệ GKSK & Lưu trú CSLT.",
+      "isSystem": false,
+      "permissions": [
+        "gksk.view",
+        "gksk.export",
+        "cslt.view",
+        "cslt.export"
+      ]
+    }
+  ]
+}

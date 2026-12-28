@@ -1202,4 +1202,157 @@ describe('S16 — Đẩy cổng hàng loạt, Ngăn trượt (Drawer) Chi tiết
     fireEvent.click(screen.getByTestId('prod-confirm-checkbox'));
     expect(confirmBtn).not.toBeDisabled();
   });
+
+  it('9. RBAC-S3: user chỉ có gksk.view ẩn nút Đẩy cổng/Tải XML/ZIP/Xuất Excel/Xóa/Import; trong Drawer Tab 2 vẫn xem & sao chép XML nhưng ẩn Tải <SO>.xml', async () => {
+    const sampleXml = '<root><SO>TEST.75001.VIEW.01</SO><STATE>ADD</STATE></root>';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/batches') {
+        return jsonResponse({ items: SAMPLE_BATCHES }, 200);
+      }
+      if (url.startsWith('/api/certificates?')) {
+        return jsonResponse(
+          {
+            items: [
+              makeCertificateItem(1, {
+                so: 'TEST.75001.VIEW.01',
+                status: 'accepted',
+                latestSubmission: {
+                  id: 5,
+                  msgId: '75001261228view0001',
+                  sendDatetime: 1764050000000,
+                  attempts: 1,
+                  httpStatus: 200,
+                  resCode: 'PS_SYNC_SUCCESS',
+                  resultStatus: 'accepted',
+                  serverSubmissionId: 'sub-5',
+                  errors: [],
+                  warnings: [],
+                  lastError: null,
+                  createdAt: '2026-12-28T00:00:00.000Z',
+                  finishedAt: '2026-12-28T00:00:01.000Z',
+                },
+              }),
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 20,
+            counts: SAMPLE_COUNTS,
+          } satisfies CertificateListResponse,
+          200,
+        );
+      }
+      if (url === '/api/certificates/1') {
+        return jsonResponse(
+          {
+            id: 1,
+            so: 'TEST.75001.VIEW.01',
+            fields: { ...createEmptyRecord(), SO: 'TEST.75001.VIEW.01' },
+            dataSha256: 'SHA_VIEW_1',
+            status: 'accepted',
+            batchId: 1,
+            batchFilename: 'dot_1_s15.xlsx',
+            excelRowNumber: 2,
+            batch: SAMPLE_BATCHES[0],
+            serverCertificateId: 'cert-1',
+            createdAt: '2026-12-28T00:00:00.000Z',
+            updatedAt: '2026-12-28T00:00:01.000Z',
+            issues: [],
+            xml: sampleXml,
+            latestSubmission: null,
+          },
+          200,
+        );
+      }
+      if (url === '/api/certificates/1/submissions') {
+        return jsonResponse({ items: [] }, 200);
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route
+            path="/"
+            element={<ListPage permissions={['gksk.view']} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId('reconcile-table');
+
+    // Ẩn toàn bộ nút ghi/xuất/đẩy/xóa/import
+    expect(screen.queryByTestId('batch-send-btn')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('export-reconcile-excel-btn'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('download-xml-zip-btn'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('list-import-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('download-xml-btn-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('send-cert-btn-1')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('refresh-status-btn-1'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-cert-btn-1')).not.toBeInTheDocument();
+
+    // Vẫn mở được Drawer -> Tab 2 xem & sao chép XML, nhưng ẩn nút Tải <SO>.xml và nút Đẩy cổng
+    fireEvent.click(screen.getByTestId('view-detail-btn-1'));
+    await screen.findByTestId('certificate-detail-drawer');
+    expect(screen.queryByTestId('drawer-send-btn')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('drawer-tab-btn-xml'));
+    expect(await screen.findByTestId('xml-preview-code')).toHaveTextContent(
+      'TEST.75001.VIEW.01',
+    );
+    expect(screen.getByTestId('copy-xml-btn')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('drawer-download-xml-btn'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('10. RBAC-S3: user có gksk.delete hiện nút Xóa và xác nhận inline gọi DELETE /api/certificates/:id', async () => {
+    let deleteCalled = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/batches') {
+        return jsonResponse({ items: SAMPLE_BATCHES }, 200);
+      }
+      if (url === '/api/certificates/1' && init?.method === 'DELETE') {
+        deleteCalled = true;
+        return jsonResponse({ ok: true, id: 1 }, 200);
+      }
+      return jsonResponse(
+        {
+          items: [makeCertificateItem(1, { so: 'TEST.75001.DEL.01' })],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+          counts: SAMPLE_COUNTS,
+        } satisfies CertificateListResponse,
+        200,
+      );
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route
+            path="/"
+            element={<ListPage permissions={['gksk.view', 'gksk.delete']} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId('reconcile-table');
+    fireEvent.click(screen.getByTestId('delete-cert-btn-1'));
+    expect(screen.getByTestId('delete-cert-confirm-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('confirm-delete-cert-btn'));
+
+    await waitFor(() => expect(deleteCalled).toBe(true));
+  });
 });

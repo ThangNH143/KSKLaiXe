@@ -5,11 +5,15 @@ import { expect, test, type Page } from '@playwright/test';
 import ExcelJS from 'exceljs';
 import { extractZipArchiveBuffer } from '../../server/src/services/exportService.js';
 import { FIXTURES_DIR, writeFixturesToDisk } from '../fixtures/make-fixtures.js';
+import { DEFAULT_E2E_PORTS, parseValidPort } from './e2ePorts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const EVIDENCE_S17_DIR = path.join(ROOT_DIR, 'docs', 'evidence', 'S17');
+const E2E_MOCK_PORT =
+  parseValidPort(process.env.E2E_MOCK_PORT) ?? DEFAULT_E2E_PORTS.mockPort;
+const E2E_MOCK_URL = `http://127.0.0.1:${E2E_MOCK_PORT}`;
 
 async function loginAsAdmin(page: Page): Promise<void> {
   await page.goto('/login');
@@ -29,12 +33,12 @@ test.describe.serial(
       await writeFixturesToDisk(FIXTURES_DIR);
 
       // Làm sạch InMemoryRepositories và Mock GKSK API store trước khi bắt đầu bộ 3 luồng E2E
-      const resetDbRes = await fetch('http://127.0.0.1:4010/__e2e/reset', {
+      const resetDbRes = await fetch(`${E2E_MOCK_URL}/__e2e/reset`, {
         method: 'POST',
       });
       expect(resetDbRes.ok).toBe(true);
 
-      const resetMockRes = await fetch('http://127.0.0.1:4010/__mock/reset', {
+      const resetMockRes = await fetch(`${E2E_MOCK_URL}/__mock/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clearStore: true }),
@@ -370,7 +374,7 @@ test.describe.serial(
       );
 
       // 4. Giả lập lỗi mạng tạm thời (HTTP 500 x 4) trên Mock GKSK API khi đẩy dòng TEST.75001.MIX.BAD2 (id=5)
-      const failRes = await fetch('http://127.0.0.1:4010/__mock/fail', {
+      const failRes = await fetch(`${E2E_MOCK_URL}/__mock/fail`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: '500', count: 4 }),
@@ -403,7 +407,7 @@ test.describe.serial(
       await page.getByTestId('drawer-close-btn').click();
 
       // 5. Khôi phục Mock GKSK API và bấm "🔄 Gửi lại" trên dòng id=5 -> phải thành công với CÙNG msg_id!
-      await fetch('http://127.0.0.1:4010/__mock/reset', {
+      await fetch(`${E2E_MOCK_URL}/__mock/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clearStore: false }),

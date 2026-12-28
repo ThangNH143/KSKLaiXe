@@ -1,0 +1,27 @@
+[2026-12-28T07:27:30.378Z] === BẮT ĐẦU KIỂM CHỨNG CR-20261228-fix-gksk-e2e-port-isolation ===
+[2026-12-28T07:27:30.379Z] Trạng thái cổng dev trước kiểm chứng: 3001=BUSY (giữ nguyên), 5173=BUSY (giữ nguyên)
+[2026-12-28T07:27:30.401Z] PASS: Kịch bản 1: 127.0.0.1:3001 và 127.0.0.1:5173 đều đang bận (4010 FREE)
+[2026-12-28T07:27:30.401Z] --- Kịch bản 1 (3001/5173 bận — tái hiện lỗi cũ): chạy "npm.cmd run test:e2e" (không truyền E2E_*_PORT) ---
+[2026-12-28T07:27:50.753Z] PASS: Kịch bản 1 (3001/5173 bận — tái hiện lỗi cũ): exit code === 0 (thực tế: 0, 20351 ms)
+[2026-12-28T07:27:50.753Z] PASS: Kịch bản 1 (3001/5173 bận — tái hiện lỗi cũ): stdout chứa "3 passed" (20351 ms)
+[2026-12-28T07:27:50.757Z] Đã mở dummy TCP server tạm trên 127.0.0.1:4110
+[2026-12-28T07:27:50.760Z] Đã mở dummy TCP server tạm trên 127.0.0.1:3101
+[2026-12-28T07:27:50.762Z] Đã mở dummy TCP server tạm trên 127.0.0.1:5273
+[2026-12-28T07:27:50.776Z] PASS: Kịch bản 2: Cả 3 cổng mặc định E2E 4110/3101/5273 đều đang bận cùng lúc với 3001/5173
+[2026-12-28T07:27:50.776Z] --- Kịch bản 2 (3001/5173 + 4110/3101/5273 đều bận — ép fallback ephemeral): chạy "npm.cmd run test:e2e" (không truyền E2E_*_PORT) ---
+[2026-12-28T07:28:10.934Z] PASS: Kịch bản 2 (3001/5173 + 4110/3101/5273 đều bận — ép fallback ephemeral): exit code === 0 (thực tế: 0, 20158 ms)
+[2026-12-28T07:28:10.934Z] PASS: Kịch bản 2 (3001/5173 + 4110/3101/5273 đều bận — ép fallback ephemeral): stdout chứa "3 passed" (20158 ms)
+[2026-12-28T07:28:10.943Z] PASS: Ảnh e2e-flow1-import-reconcile.png hợp lệ (124922 bytes, 1280x900 px)
+[2026-12-28T07:28:10.945Z] PASS: Ảnh e2e-flow2-drawer-xml-send-export.png hợp lệ (125875 bytes, 1280x900 px)
+[2026-12-28T07:28:10.947Z] PASS: Ảnh e2e-flow3-reimport-retry-same-msgid.png hợp lệ (148982 bytes, 1280x900 px)
+[2026-12-28T07:28:10.989Z] PASS: File GKSK_doi_soat_da_sua_loi.xlsx có sheet GKSK đúng 29 cột (6 dòng)
+[2026-12-28T07:28:11.014Z] PASS: e2e-server.log đã ghi thêm 21589 bytes từ 2 lượt E2E mới
+[2026-12-28T07:28:11.016Z] PASS: Quét e2e-server.log (310 dòng) với "TEST NGUYEN": 0 rò rỉ
+[2026-12-28T07:28:11.016Z] PASS: Quét e2e-server.log (310 dòng) với "TESTGKSK": 0 rò rỉ
+[2026-12-28T07:28:11.016Z] PASS: Quét e2e-server.log (310 dòng) với "Bearer": 0 rò rỉ
+[2026-12-28T07:28:11.016Z] PASS: Quét e2e-server.log (310 dòng) với "eyJ": 0 rò rỉ
+[2026-12-28T07:28:11.016Z] PASS: Quét e2e-server.log (310 dòng) với "DB_PASSWORD": 0 rò rỉ
+[2026-12-28T07:28:11.018Z] PASS: Tiến trình người dùng trên cổng 127.0.0.1:3001 vẫn hoạt động nguyên vẹn
+[2026-12-28T07:28:11.019Z] PASS: Tiến trình người dùng trên cổng 127.0.0.1:5173 vẫn hoạt động nguyên vẹn
+[2026-12-28T07:28:11.019Z] Tóm tắt thời gian: Kịch bản 1 = 20351 ms, Kịch bản 2 = 20158 ms
+[2026-12-28T07:28:11.019Z] === HOÀN TẤT KIỂM CHỨNG: 100% PASS ===

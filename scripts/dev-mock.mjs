@@ -28,6 +28,10 @@ export const DEV_MOCK_HIS_API_KEY = 'mock-his-api-key-test-only';
 export function buildDevMockEnv(baseEnv = process.env) {
   const portRaw = (baseEnv.MOCK_PORT ?? '4010').trim();
   const mockPort = /^\d+$/.test(portRaw) ? portRaw : '4010';
+  const serverPortRaw = (baseEnv.PORT ?? '3001').trim();
+  const serverPort = /^\d+$/.test(serverPortRaw) ? serverPortRaw : '3001';
+  const clientPortRaw = (baseEnv.CLIENT_PORT ?? '5173').trim();
+  const clientPort = /^\d+$/.test(clientPortRaw) ? clientPortRaw : '5173';
   const mockUrl = `http://127.0.0.1:${mockPort}`;
   const csltEnv =
     (baseEnv.CSLT_ENV ?? '').trim().toLowerCase() === 'production'
@@ -40,6 +44,9 @@ export function buildDevMockEnv(baseEnv = process.env) {
     APP_ENV: 'test',
     GKSK_USE_IN_MEMORY_DB: '1',
     MOCK_PORT: mockPort,
+    PORT: serverPort,
+    CLIENT_PORT: clientPort,
+    VITE_API_PROXY_TARGET: `http://127.0.0.1:${serverPort}`,
 
     // Cưỡng bức 3 cổng HTTP (GKSK / HIS / CSLT) về loopback mock
     GKSK_BASE_URL: mockUrl,
@@ -122,7 +129,7 @@ function startDevMockStack() {
     {
       label: 'client',
       cwd: path.join(ROOT_DIR, 'client'),
-      args: [viteCli, '--host', '127.0.0.1', '--port', '5173'],
+      args: [viteCli, '--host', '127.0.0.1', '--port', env.CLIENT_PORT, '--strictPort'],
     },
   ];
 

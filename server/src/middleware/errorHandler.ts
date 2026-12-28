@@ -10,18 +10,31 @@ import { logger as defaultLogger } from '../logger.js';
 export class AppError extends Error {
   public readonly code: string;
   public readonly httpStatus: number;
+  public readonly details?: Record<string, unknown>;
 
-  constructor(code: string, message: string, httpStatus: number) {
+  constructor(
+    code: string,
+    message: string,
+    httpStatus: number,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'AppError';
     this.code = code;
     this.httpStatus = httpStatus;
+    if (details !== undefined) {
+      this.details = details;
+    }
   }
 }
 
 export function isStructuredHttpError(
   err: unknown,
-): err is Error & { code: string; httpStatus: number } {
+): err is Error & {
+  code: string;
+  httpStatus: number;
+  details?: Record<string, unknown>;
+} {
   if (!(err instanceof Error)) {
     return false;
   }
@@ -41,11 +54,13 @@ export function sendErrorResponse(
   httpStatus: number,
   code: string,
   message: string,
+  details?: Record<string, unknown>,
 ): void {
   res.status(httpStatus).json({
     error: {
       code,
       message,
+      ...(details ?? {}),
     },
   });
 }
@@ -63,7 +78,7 @@ export function createErrorHandler(log: Logger = defaultLogger) {
     }
 
     if (isStructuredHttpError(err)) {
-      sendErrorResponse(res, err.httpStatus, err.code, err.message);
+      sendErrorResponse(res, err.httpStatus, err.code, err.message, err.details);
       return;
     }
 

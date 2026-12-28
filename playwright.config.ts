@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { defineConfig } from '@playwright/test';
+import { ensureE2ePortsInEnv } from './tests/e2e/e2ePorts.js';
 
 const SYSTEM_CHROME_PATH =
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -18,6 +19,9 @@ function resolveBrowserExecutablePath(): string | undefined {
 
 const executablePath = resolveBrowserExecutablePath();
 
+const e2ePorts = ensureE2ePortsInEnv(process.env);
+const e2eClientUrl = `http://127.0.0.1:${e2ePorts.clientPort}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
   testMatch: '**/*.e2e.spec.ts',
@@ -30,7 +34,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: e2eClientUrl,
     headless: true,
     viewport: { width: 1280, height: 900 },
     actionTimeout: 15_000,
@@ -45,8 +49,14 @@ export default defineConfig({
   },
   webServer: {
     command: 'node node_modules/tsx/dist/cli.mjs tests/e2e/dev-mock-server.ts',
-    url: 'http://127.0.0.1:5173',
-    reuseExistingServer: !process.env.CI,
+    url: e2eClientUrl,
+    reuseExistingServer: false,
     timeout: 45_000,
+    env: {
+      ...process.env,
+      E2E_MOCK_PORT: String(e2ePorts.mockPort),
+      E2E_SERVER_PORT: String(e2ePorts.serverPort),
+      E2E_CLIENT_PORT: String(e2ePorts.clientPort),
+    },
   },
 });

@@ -30,9 +30,12 @@ import {
 } from './middleware/rateLimit.js';
 import {
   createCsrfMiddleware,
+  createRequireAnyPermissionMiddleware,
   createRequireAuthMiddleware,
-  createRequireSystemAdminMiddleware,
+  createRequirePermissionMiddleware,
   createSessionStore,
+  type RequireAnyPermissionFn,
+  type RequirePermissionFn,
   type SessionStore,
 } from './middleware/requireAuth.js';
 import { createAuthRouter, createConfigRouter } from './routes/auth.js';
@@ -40,6 +43,7 @@ import { createCertificatesRouter } from './routes/certificates.js';
 import { createCsltRouter } from './routes/cslt.js';
 import { healthRouter } from './routes/health.js';
 import { createImportRouter } from './routes/import.js';
+import { createRolesRouter } from './routes/roles.js';
 import { createSendRouter } from './routes/send.js';
 import { createSystemRouter } from './routes/system.js';
 import { createUsersRouter } from './routes/users.js';
@@ -60,6 +64,10 @@ import {
   type ImportService,
 } from './services/importService.js';
 import { createJobService, type JobService } from './services/jobService.js';
+import {
+  createRbacService,
+  type RbacService,
+} from './services/rbacService.js';
 import { createSendService, type SendService } from './services/sendService.js';
 
 export const DEFAULT_TEST_LOGIN_USER = 'admin';
@@ -90,6 +98,9 @@ export interface CreateAppOptions {
   sessionStore?: SessionStore;
   rateLimiter?: LoginRateLimiter;
   repos?: DbRepositories;
+  rbacService?: RbacService;
+  rbacCacheTtlMs?: number;
+  bcryptRounds?: number;
   gkskClient?: GkskClient;
   certificateService?: CertificateService;
   importService?: ImportService;
@@ -458,6 +469,40 @@ export function createApp(options?: CreateAppOptions): Express {
       logger: log,
     });
 
+  // Dịch vụ phân quyền động RBAC (lazy single-flight ensureReady() nên createApp vẫn đồng bộ)
+  const rbacService =
+    options?.rbacService ??
+    createRbacService({
+      repos,
+      envLoginUser: loginUser,
+      ...(options?.rbacCacheTtlMs !== undefined
+        ? { cacheTtlMs: options.rbacCacheTtlMs }
+        : {}),
+      ...(options?.bcryptRounds !== undefined
+        ? { bcryptRounds: options.bcryptRounds }
+        : {}),
+      ...(options?.now !== undefined ? { now: options.now } : {}),
+      logger: log,
+    });
+
+  const permissionGuardOptions = {
+    sessionStore,
+    appEnv,
+    csltSessionStore,
+  };
+  const requirePermission: RequirePermissionFn = (permission) =>
+    createRequirePermissionMiddleware(
+      rbacService,
+      permission,
+      permissionGuardOptions,
+    );
+  const requireAnyPermission: RequireAnyPermissionFn = (permissions) =>
+    createRequireAnyPermissionMiddleware(
+      rbacService,
+      permissions,
+      permissionGuardOptions,
+    );
+
   // Các route công khai / xác thực (miễn requireAuth)
   const configRouter = createConfigRouter(publicConfig);
   const authRouter = createAuthRouter({
@@ -465,22 +510,29 @@ export function createApp(options?: CreateAppOptions): Express {
     loginUser,
     loginPasswordHash,
     usersRepo: repos.users,
+    rbacService,
     sessionStore,
     csltSessionStore,
     rateLimiter,
     csrfMiddleware,
+    ...(options?.bcryptRounds !== undefined
+      ? { bcryptRounds: options.bcryptRounds }
+      : {}),
     logger: log,
   });
 
-  // Toàn bộ các route nghiệp vụ bắt buộc phải đăng nhập (401) và có CSRF header khi ghi (403)
-  const requireSystemAdmin = createRequireSystemAdminMiddleware();
+  // Toàn bộ các route nghiệp vụ & quản trị bắt buộc phải đăng nhập (401), có CSRF header khi ghi (403)
+  // và kiểm tra quyền RBAC trực tiếp trên từng route handler (tuyệt đối không dùng adminOnlyApi / root router.use)
   const protectedApi = Router();
   protectedApi.use(requireAuth);
   protectedApi.use(csrfMiddleware);
-  protectedApi.use(createImportRouter({ importService }));
-  protectedApi.use(createCertificatesRouter({ certificateService }));
-  protectedApi.use(createSendRouter({ sendService, jobService }));
-  // BẮT BUỘC gắn createCsltRouter TRƯỚC adminOnlyApi để nhân viên thường truy cập được /api/cslt/* (CSLT-SPEC.md §7)
+  protectedApi.use(createImportRouter({ importService, requirePermission }));
+  protectedApi.use(
+    createCertificatesRouter({ certificateService, requirePermission }),
+  );
+  protectedApi.use(
+    createSendRouter({ sendService, jobService, requirePermission }),
+  );
   protectedApi.use(
     createCsltRouter({
       repos,
@@ -490,6 +542,7 @@ export function createApp(options?: CreateAppOptions): Express {
       csltSyncService,
       csltPortalService,
       getCsltEnv,
+      requirePermission,
       ...(options?.csltTemplatesDir
         ? { templatesDir: options.csltTemplatesDir }
         : {}),
@@ -497,12 +550,21 @@ export function createApp(options?: CreateAppOptions): Express {
       logger: log,
     }),
   );
-
-  // Các route quản trị hệ thống & cấu hình nóng CSYT / HIS / CSLT chỉ cho phép 3 tài khoản: admin, thangnh, kienvd
-  const adminOnlyApi = Router();
-  adminOnlyApi.use(requireSystemAdmin);
-  adminOnlyApi.use(createUsersRouter({ usersRepo: repos.users, logger: log }));
-  adminOnlyApi.use(
+  protectedApi.use(
+    createUsersRouter({
+      rbacService,
+      requirePermission,
+      logger: log,
+    }),
+  );
+  protectedApi.use(
+    createRolesRouter({
+      rbacService,
+      requirePermission,
+      requireAnyPermission,
+    }),
+  );
+  protectedApi.use(
     createSystemRouter({
       repos,
       gkskClient,
@@ -517,10 +579,10 @@ export function createApp(options?: CreateAppOptions): Express {
       getCsltEnv,
       setCsltEnv,
       ...(options?.envFilePath ? { envFilePath: options.envFilePath } : {}),
+      requirePermission,
       logger: log,
     }),
   );
-  protectedApi.use(adminOnlyApi);
 
   const apiMountPoints = subpathPrefix
     ? ['/api', `${subpathPrefix}/api`]

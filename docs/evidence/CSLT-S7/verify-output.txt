@@ -1,13 +1,13 @@
 ========================================================================
 BIEN BAN KIEM CHUNG TOAN TRINH CSLT-S7 (TREN dev:mock CO LAP)
-Thoi diem: 2026-12-28T01:19:14.098Z
+Thoi diem: 2026-12-28T08:07:03.001Z
 Ngay Viet Nam (UTC+7): 2026-12-28
 Moi truong: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1, mock=http://127.0.0.1:4010
 ========================================================================
 
 [CAC BUOC KIEM THU TOAN TRINH]
   PASS  S7-00  Khởi động dev:mock cô lập & giữ 4 khóa /api/config — keys=[appEnv,baseUrlHost,facilityId,facilityName], appEnv=test, host=127.0.0.1:4010
-  PASS  S7-01  Đăng nhập user thường & kiểm tra phân quyền /cslt — staff_cslt vào /cslt (200), GET /api/system/cslt-config -> 403 FORBIDDEN_SYSTEM_ADMIN, badge=[DEMO]
+  PASS  S7-01  Đăng nhập user thường & kiểm tra phân quyền /cslt — staff_cslt (nhóm cslt_staff) vào /cslt (200), GET /api/system/cslt-config -> 403 FORBIDDEN_PERMISSION, badge=[DEMO]
   PASS  S7-02  Kiểm tra kết nối HIS/CSLT & Đăng nhập phiên CSLT cá nhân — User thường gọi check-connection (200), đăng nhập demo_tich_hop có quyền kbtt:create-3th
   PASS  S7-03  Kéo HIS toàn viện (khoa_id=0) & Lưu 3 HSBA VN mới — 3/3 HSBA TESTBA260001..003 đã lưu; Q15 (0=Nam, 1=Nữ) khớp; Q17 giữ rỗng DenNgay
   PASS  S7-04  Kéo lại HIS xác nhận bỏ qua trùng & Nạp thêm 2 HSBA NNN — VN re-pull: newCount=0, 3/3 defaultSelected=false; NNN inserted=2 (TESTBANN0001..002)
@@ -17,17 +17,17 @@ Moi truong: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1, mock=http://12
   PASS  S7-08  Xác nhận thủ công (manual_confirm + audit) & Mở khóa TS — TESTBA260002 note<5->400, manual_confirm->sent (audit manual-sync), TS->checked_out
   PASS  S7-09  Xuất mẫu Cổng BCA (VN/NNN) & Đối soát + Round-trip Import — VN(4 sheet, 19 cột, 3 dòng, 0 SoBenhAn, 0 1048576); NNN(2 sheet KBTT, 12 cột, 2 dòng, 0 SoBenhAn, 0 1048576); Đối soát(30 cột, giữ HH:mm:ss, round-trip OK)
   PASS  S7-10  Lỗi 500 dừng ngay, Revoke/Refresh 500 an toàn, API 2 Refresh & Logout tự Revoke API 3 — 500 halted=true (no retry), revoke500 & refresh500 OK, tokenCalls=2, refreshCalls=2, revokeCalls=2, mockSessions=2->1, serverSessionAfterRelogin=null
-  PASS  S7-11  Quét bảo mật log e2e-server.log (PII / token / query URL / secret) — 78 dòng log, 50 mẫu cấm -> 0 rò rỉ
+  PASS  S7-11  Quét bảo mật log e2e-server.log (PII / token / query URL / secret) — 80 dòng log, 50 mẫu cấm -> 0 rò rỉ
 
 [ANH CHUP MAN HINH PLAYWRIGHT]
-  PASS  docs/evidence/CSLT-S7/01-staff-login-cslt.png (105043 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png (164814 bytes, 1366x1122)
-  PASS  docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png (200730 bytes, 1366x1122)
-  PASS  docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png (248305 bytes, 1366x1309)
-  PASS  docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png (187867 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/06-submit-2step-fallback400.png (146614 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/07-manual-confirm-and-history.png (150488 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/08-final-reconcile-tabs.png (182032 bytes, 1366x1096)
+  PASS  docs/evidence/CSLT-S7/01-staff-login-cslt.png (101679 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png (161643 bytes, 1366x1122)
+  PASS  docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png (197244 bytes, 1366x1122)
+  PASS  docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png (244814 bytes, 1366x1309)
+  PASS  docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png (185990 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/06-submit-2step-fallback400.png (143884 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/07-manual-confirm-and-history.png (148467 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/08-final-reconcile-tabs.png (179223 bytes, 1366x1096)
 
 [FILE EXCEL MAU XUAT RA]
   PASS  docs/evidence/CSLT-S7/tblt_vn_import_S7.xlsx
@@ -35,7 +35,7 @@ Moi truong: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1, mock=http://12
   PASS  docs/evidence/CSLT-S7/CSLT_doi_soat_VN_S7.xlsx
 
 [QUET BAO MAT]
-  PASS  78 dong log x 50 mau cam -> 0 ro ri
+  PASS  80 dong log x 50 mau cam -> 0 ro ri
   PASS  Browser console errors: 0 | Page errors: 0 | API JSON leaks: 0
 
 KET LUAN CSLT-S7 (MOCK E2E): PASS 12/12 HANG MUC.

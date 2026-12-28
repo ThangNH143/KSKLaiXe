@@ -6,13 +6,14 @@
 ## Trạng thái hiện tại
 - Phân hệ 1 (GKSK Lái xe — Sở Y tế Đồng Nai): **`v1.0.0`** (Hoàn thành toàn bộ 20/20 bước `S0`–`S19`)
 - Phân hệ 2 (Lưu trú CSLT — Bộ Công An v1.5): **Hoàn thành kiểm thử & nghiệm thu trên `dev:mock` (7/7 bước `CSLT-S1`–`CSLT-S7`); chờ người dùng đối chiếu thực tế `Q14` (API 7 thật), `Q15` (1 mẫu JSON HIS thật ẩn danh) và `npm run test:mssql` với DB test thật trước khi go-live production**
-- Phân quyền theo Nhóm & Chi tiết theo User (RBAC — v1.3): **Đã chốt 100% đặc tả & 8 quyết định thiết kế (`/grill-me`), cập nhật tài liệu & bộ prompt `RBAC-S1`–`RBAC-S3` — sẵn sàng bắt đầu code `RBAC-S1`**
-- Bước kế tiếp: **`RBAC-S1` — Shared RBAC Catalog, Migration `004_rbac.sql` (12 bảng `gksk_*`), Repository Parity & CLI `--super-admin`** (song song vẫn giữ danh mục đối chiếu production CSLT tại `docs/evidence/CSLT-S7/CSLT-S7-report.md §6`)
-- Môi trường đã thử (Phân hệ 1): mock: ☑ · máy chủ kiểm thử thật: ☑ · (Phân hệ 2: mock toàn trình `dev:mock` + Playwright E2E + quét bảo mật log 0 rò rỉ + Stateful T-SQL Emulator ☑ · HIS/CSLT/MSSQL thật: ⏳ chờ đối chiếu trước go-live)
+- Phân quyền theo Nhóm & Chi tiết theo User (RBAC — v1.3): **Hoàn thành trọn bộ 3/3 bước `RBAC-S1`–`RBAC-S3`** (shared 17 mã quyền + migration `004_rbac.sql` 12 bảng `gksk_*` + backend `rbacService`/48 route bảo vệ + frontend `SystemAdminModal`/`RolesAdminTab`/`UserPermissionsModal`/`NoPermissionPage`, ẩn UI theo 17 quyền, `docs/USER-GUIDE.md` v1.3, E2E trên `dev:mock` & 0 hồi quy GKSK/CSLT)
+- Bước kế tiếp: **Nghiệm thu vận hành thực tế RBAC v1.3 trên MSSQL thật (đã tạo đủ 12 bảng ở `RBAC-S1`) & tiếp tục đối chiếu production CSLT (`Q14`, `Q15`) tại `docs/evidence/CSLT-S7/CSLT-S7-report.md §6`**
+- Môi trường đã thử (Phân hệ 1): mock: ☑ · máy chủ kiểm thử thật: ☑ · (Phân hệ 2: mock toàn trình `dev:mock` + Playwright E2E + quét bảo mật log 0 rò rỉ + Stateful T-SQL Emulator ☑ · HIS/CSLT/MSSQL thật: ⏳ chờ đối chiếu trước go-live) · (RBAC v1.3: mock toàn trình `dev:mock` + 7 ảnh chụp Playwright + 0 hồi quy CSLT-S7 & GKSK E2E + `test:mssql` 12/12 ☑)
 
 ## Thay đổi tài liệu
 | Ngày | File | Thay đổi | Lý do |
 |---|---|---|---|
+| 2026-12-28 | `docs/TEST-PLAN.md` | Cập nhật §1 hàng `E2E`: ghi rõ `npm run test:e2e` luôn tự khởi chạy `tests/e2e/dev-mock-server.ts` cô lập (`reuseExistingServer: false`, `InMemoryRepositories` + `mock-gksk-api`), tự chọn bộ 3 cổng loopback trống (ưu tiên `4110`/`3101`/`5273`, fallback ephemeral nếu bận) | Ngăn xung đột/tái sử dụng nhầm phiên `npm run dev` trên cổng `3001`/`5173` (`CR-20261228-fix-gksk-e2e-port-isolation`) |
 | 2026-12-28 | `docs/STEP-PROMPTS.md`, `CHANGELOG.md` | Hoàn thiện bộ prompt `RBAC-S1`–`RBAC-S3`: bổ sung lệnh `/` khuyên dùng (`/boost` cho `RBAC-S2`, `/goal` cho `RBAC-S3`), gộp gọn các mục `6b`/`7b` vào đúng trình tự trước bước kiểm chứng, và thêm đầy đủ lệnh chạy kiểm chứng chuẩn trên Windows (`tsx verify-RBAC-S1/S2.ts`, `npm run build`, `node scripts/verify-RBAC-S3.mjs`, `node scripts/verify-CSLT-S7.mjs`) | Giúp copy-paste bàn giao từng phiên code mượt mà, không bỏ sót bước xác minh |
 | 2026-12-28 | `docs/{ARCHITECTURE §4.2,IMPLEMENTATION-PLAN,STEP-PROMPTS,TEST-PLAN §9.2b}.md`, `AGENTS.md`, `CHANGELOG.md` | Rà soát RBAC lần 3 (`CR-20261228-rbac-review-3`): (1) tài khoản `.env` là `super_admin` ngầm định (vá lockout sau `change-password` tự upsert 0 nhóm); (2) thêm phụ thuộc quyền `*.view` + `400 PERMISSION_DEPENDENCY_VIOLATION`; (3) mở rộng anti-lockout cho thao tác Role (`CANNOT_REVOKE_OWN_ADMIN`); (4) nhật ký `pino` `rbac_*` không thêm bảng; (5) chuẩn hóa validate Role & bảng mã lỗi RBAC | Lấp các lỗ hổng còn lại trước khi bàn giao code |
 | 2026-12-28 | `AGENTS.md`, `project_context.md`, `.agents/skills/{gksk-step-runner,gksk-protocol-guard}/SKILL.md`, `docs/{ARCHITECTURE,PROJECT-RULES,CSLT-SPEC,TEST-PLAN,IMPLEMENTATION-PLAN,STEP-PROMPTS,DEPLOY}.md`, `CHANGELOG.md` | Rà soát toàn bộ tài liệu RBAC trước khi giao agent code (`CR-20261228-rbac-doc-audit`), chốt & vá dứt điểm toàn bộ mục A1–A6, B, C1–C7, D: (1) áp dụng **luật chống leo thang đối xứng** cho MỌI thao tác ghi User (gồm cả `POST /api/users` upsert, giữ nguyên nhóm khi upsert không truyền `roleIds`) và Role (`POST/PUT/DELETE`, tập quyền trước & sau sửa đều ⊆ tập quyền người sửa — chặn cả gỡ `deny`); (2) tách **Bootstrap 2 pha** với marker 1 lần duy nhất `'rbac_bootstrap_v1'` trong `gksk_schema_migrations` (không tạo lại role mẫu đã xóa / không tự cấp lại `super_admin` cho user đã gỡ); (3) **cấm gắn ghi đè trên `super_admin`** (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`, `super_admin` luôn đủ 17/17); (4) cache quyền RAM dùng **TTL 30 giây** + invalidate tức thì + bypass/xóa cache lúc `POST /api/auth/login` để CLI `--super-admin` có hiệu lực ngay; (5) liệt kê tường minh 4 quyền nhóm `viewer` (`gksk.view`, `gksk.export`, `cslt.view`, `cslt.export`); (6) ghi rõ mọi bẫy code vào plan & prompt (`createApp()` đồng bộ dùng lazy `ensureReady()`, bootstrap sau seed `.env`, gắn `requirePermission` theo từng route không dùng root `router.use`, tách flag `--super-admin` khỏi positional args ở `set-user.ts`, `repo.test.ts` 12 bảng / 8 chỉ mục / `DELETE WHERE` tham số hóa cho bảng nối, `resetAll()` ở E2E, kiểm tra `isActive` ở `/auth/me` & `/auth/change-password`, Drawer Tab 2 XML xem & sao chép bằng `gksk.view` vs tải file bằng `gksk.export`); (7) đồng bộ toàn bộ `AGENTS.md`, `PROJECT-RULES.md`, 2 `SKILL.md`, `CSLT-SPEC.md §7`, `TEST-PLAN.md §9`, `DEPLOY.md` (cấp tạm `db_ddladmin` & cảnh báo nâng cấp ngoài giờ do Q3) và đưa cập nhật `USER-GUIDE.md` vào `RBAC-S3` | Loại bỏ 100% mâu thuẫn tài liệu, vá toàn bộ lỗ hổng bảo mật phân quyền & bẫy kỹ thuật trước khi bắt đầu code `RBAC-S1` |
@@ -55,6 +56,234 @@
 ### Quyết định & sai khác so với tài liệu (nếu có)
 ### Ghi chú cho Agent sau
 ```
+
+## [CR-20261228-full-system-audit] Kiểm chứng & Kiểm toán Toàn diện Hệ thống v1.3 (GKSK Lái xe + Lưu trú CSLT + Phân quyền RBAC + Production S19) — 2026-12-28 — Antigravity
+### Đã làm
+- Tạo script kiểm toán & kiểm chứng tổng hợp [verify-full-system.mjs](scripts/verify-full-system.mjs) chạy tuần tự **7 cổng kiểm chứng** toàn bộ hệ thống mà tuyệt đối không chạm vào MSSQL thật trong `.env` và không làm gián đoạn phiên `npm run dev` trên cổng `3001`/`5173`.
+- Cấu hình ổn định cho bộ test tích hợp backend trong `server/vitest.config.ts` (`maxWorkers: 4`, `testTimeout: 15_000`) nhằm loại bỏ hiện tượng tranh chấp CPU khiến các ca xuất ExcelJS/bcrypt lớn chạm ngưỡng mặc định 5000ms khi máy chạy song song 2 dev server — giữ nguyên 100% 473 ca test và toàn bộ ngưỡng benchmark hiệu năng (`< 2000ms` ở `excelTemplate.test.ts`, `< 10_000ms` ở `import.test.ts`).
+- Ghi nhận minh bạch cảnh báo mới từ `npm audit --omit=dev` (**`critical=0`, `high=4`, `moderate=1`** — 0 tự động chạy `npm audit fix --force`):
+  - `tedious <=20.4.0` / `mssql` (`high`): `GHSA-2mw9-3rwf-qwcg` (cần nâng cấp breaking `mssql@12.8.9`).
+  - `unzipper <=0.12.4` / `exceljs` (`high`): `GHSA-2756-j7rr-9464` (Zip Slip khi giải nén ra đĩa — ứng dụng chỉ nạp buffer trên RAM bằng `multer.memoryStorage()` + `workbook.xlsx.load(buffer)`, không giải nén ra đĩa; fix npm gợi ý hạ cấp breaking `exceljs@1.7.0`).
+  - `uuid <11.1.1` / `exceljs` (`moderate`): `GHSA-w5hq-g745-h8pq` (đã ghi nhận tại `docs/SECURITY-CHECKLIST.md`).
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tạo mới: `scripts/verify-full-system.mjs`.
+- Chỉnh sửa: `server/vitest.config.ts`, `CHANGELOG.md`.
+- Bằng chứng (`docs/evidence/CR-20261228-full-system-audit/`): `verify-output.txt`, `system-audit-summary.json`.
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint; node scripts/verify-full-system.mjs`: **PASS 7/7 cổng (`156893 ms`)**:
+  - `GATE-1`: quét `126` file, `0` `dangerouslySetInnerHTML`/`TODO`/`FIXME`/`.skip`/`.only`/hardcode admin/`window.alert`/`window.confirm`/`DROP`/`TRUNCATE`, `0` file `.env` trong git, `npm audit`: `critical=0`, `high=4` (`WARN`), `moderate=1`.
+  - `GATE-2`: `lint` PASS, `typecheck` 4/4 workspaces PASS, `test` **33/33 files / 473/473 tests** PASS (`shared` 7/242, `server` 18/177, `client` 6/41, `mock-gksk-api` 2/13), `build` PASS (`server/dist/index.js` đúng gốc).
+  - `GATE-3`: `scripts/test-mssql.ts` (cô lập bằng env giả) **PASS 12/12** nhóm kiểm thử `MssqlRepositories` (`118` câu T-SQL tham số hóa trên **12 bảng `gksk_*`**).
+  - `GATE-4`: `npm run test:e2e` **3/3 luồng** (`20483 ms`, Excel 29 cột, `0` PII leak), `verify-S19.mjs` **PASS** (`16679 ms`, cổng `3019`).
+  - `GATE-5`: `verify-CSLT-S7.mjs` **PASS 12/12** hạng mục (`21191 ms`, đủ 8 ảnh PNG, 2 mẫu Excel BCA + 1 đối soát, `0` rò rỉ log).
+  - `GATE-6`: `verify-RBAC-S1.ts` (`1467 ms`), `verify-RBAC-S2.ts` (`4392 ms`), `verify-RBAC-S3.mjs` (`16794 ms`, đủ 7 ảnh PNG) đều **PASS**.
+  - `GATE-7`: `127.0.0.1:3001` & `127.0.0.1:5173` của người dùng giữ nguyên vẹn.
+
+### Cổng qua bước
+- ✔ Cả 7/7 cổng kiểm toán & kiểm chứng toàn hệ thống PASS (`156893 ms`).
+- ✔ Toàn bộ 33/33 file test, 473/473 ca test xanh 100%, 0 `skip`/`only`.
+- ✔ Đã kiểm tra trực quan 4 ảnh đại diện mới nhất (`S17`, `CSLT-S7`, `RBAC-S3`, `S19`).
+- ✔ Phiên `npm run dev` của người dùng trên cổng `3001`/`5173` và MSSQL thật không bị ảnh hưởng.
+
+### Ghi chú cho Agent sau
+- Nếu người dùng muốn xử lý 2 cảnh báo `high` phụ thuộc bắc cầu của `npm audit --omit=dev` (`tedious`/`mssql@12.8.9`), cần thực hiện trong 1 CR nâng cấp riêng có kiểm thử tương thích trực tiếp với SQL Server thật.
+
+## [CR-20261228-fix-gksk-e2e-port-isolation] Sửa lỗi xung đột cổng & cô lập tuyệt đối Playwright E2E GKSK (`npm run test:e2e`) — 2026-12-28 — Antigravity
+### Đã làm
+- **Phân tích nguyên nhân gốc lỗi `ECONNREFUSED 127.0.0.1:4010`**: khi máy dev đang mở sẵn `npm run dev` (giữ `3001`/`5173`), `playwright.config.ts` để `reuseExistingServer: !process.env.CI && !hasCustomPorts` (`true`) và trỏ mặc định `http://127.0.0.1:5173`, khiến Playwright tái sử dụng nhầm Vite của `npm run dev` thay vì khởi chạy `tests/e2e/dev-mock-server.ts` (không có Mock API ở cổng `4010`, đồng thời phá vỡ cam kết cô lập `InMemoryRepositories` tại `docs/SECURITY-CHECKLIST.md` #10).
+- **Cập nhật tài liệu đi trước**: bổ sung quy tắc cô lập cổng E2E tại `docs/TEST-PLAN.md` §1.
+- **Tạo `tests/e2e/e2ePorts.ts`** (ESM thuần `node:net`, không nạp `tsx`/`esbuild` khi phân giải cổng đồng bộ): cung cấp `DEFAULT_E2E_PORTS` (`4110`/`3101`/`5273`), `parseValidPort`, `isLoopbackPortBusy`, `allocateFreeLoopbackPort`, `resolveIsolatedE2ePorts`, và `ensureE2ePortsInEnv` (sử dụng chuỗi hằng số ESM thuần `PROBE_PORTS_ESM_SCRIPT` qua `node --input-type=module -e`, không có dữ liệu đầu vào động, khóa xuyên tiến trình Runner → WebServer → Worker và từ chối cổng explicit trùng nhau).
+- **Cập nhật cấu hình E2E & kiểm thử**:
+  - `playwright.config.ts`: gọi `ensureE2ePortsInEnv(process.env)`, khóa cứng **`reuseExistingServer: false`**, truyền tường minh `E2E_MOCK_PORT`/`E2E_SERVER_PORT`/`E2E_CLIENT_PORT` cho `webServer`.
+  - `tests/e2e/dev-mock-server.ts`: dùng `DEFAULT_E2E_PORTS`/`parseValidPort`, gán `process.env.VITE_BASE_PATH = '/'` cô lập khỏi `.env`, gắn `.once('error', reject)` cho `listen` và đóng gọn `vite`/`apiServer`/`mockServer`/`logFileStream` khi nhận `SIGINT`/`SIGTERM`.
+  - `tests/e2e/gksk.e2e.spec.ts`: dùng `DEFAULT_E2E_PORTS`/`parseValidPort` dựng `E2E_MOCK_URL`.
+  - `server/tsconfig.json`: giữ nguyên `rootDir: ".."`, mở rộng `include` thêm `../tests/e2e/e2ePorts.ts` để `npm run typecheck` kiểm tra strict mà không xuất vào `server/dist/`.
+- **Viết unit test hồi quy `server/src/e2ePorts.test.ts`** (5 ca): biên `parseValidPort`, tái hiện 2 cổng `server`/`client` bận, cả 3 cổng ưu tiên đều bận, khóa cổng xuyên tiến trình & chặn trùng explicit, và chốt tĩnh `playwright.config.ts` (`reuseExistingServer: false`).
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tài liệu: `docs/TEST-PLAN.md` (§1), `CHANGELOG.md`.
+- Mã nguồn & Cấu hình: `tests/e2e/e2ePorts.ts`, `playwright.config.ts`, `tests/e2e/dev-mock-server.ts`, `tests/e2e/gksk.e2e.spec.ts`, `server/tsconfig.json`.
+- Test & Script kiểm chứng: `server/src/e2ePorts.test.ts`, `scripts/verify-CR-20261228-fix-gksk-e2e-port-isolation.mjs`.
+- Bằng chứng bàn giao (`docs/evidence/CR-20261228-fix-gksk-e2e-port-isolation/`): `verify-output.txt`, `e2e-flow1-import-reconcile.png`, `e2e-flow2-drawer-xml-send-export.png`, `e2e-flow3-reimport-retry-same-msgid.png`, `GKSK_doi_soat_da_sua_loi.xlsx`.
+
+### Bằng chứng bàn giao (`docs/evidence/CR-20261228-fix-gksk-e2e-port-isolation/`)
+- `verify-output.txt`: PASS 100% cả 2 kịch bản không truyền `E2E_*_PORT` — Kịch bản 1 (`3001`/`5173` bận, `4010` trống — `3 passed` trong `20351 ms`) và Kịch bản 2 (`3001`/`5173` + `4110`/`3101`/`5273` đều bận — fallback ephemeral, `3 passed` trong `20158 ms`); tiến trình người dùng trên `3001`/`5173` giữ nguyên vẹn; 310 dòng `e2e-server.log` đạt `0` rò rỉ (`TEST NGUYEN`, `TESTGKSK`, `Bearer`, `eyJ`, `DB_PASSWORD`).
+- 3 ảnh PNG thực tế (1280×900 px) và file Excel `GKSK_doi_soat_da_sua_loi.xlsx` (sheet `GKSK`, đúng 29 cột, 6 dòng).
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/mock-gksk-api`, `@gksk/server`, `@gksk/client`).
+- `npm.cmd test`: PASS — **33/33 test files, 473/473 tests** (`shared`: 7/242, `server`: 18/177 [+5 ca `e2ePorts.test.ts`], `client`: 6/41, `mock-gksk-api`: 2/13), **0 skip/only**.
+- `npm.cmd run build`: PASS (`server/dist/index.js` = `True`, `server/dist/src/index.js` = `False`, client Vite bundle `dist/assets/index-DWhuMRok.js` 437.44 kB).
+- `node scripts/verify-CR-20261228-fix-gksk-e2e-port-isolation.mjs`: PASS 100% (2/2 kịch bản `3 passed`, 0 rò rỉ PII).
+
+### Cổng qua bước
+- ✔ `npm run test:e2e` chạy xanh 3/3 luồng GKSK mà không cần truyền tay `E2E_*_PORT`, kể cả khi `3001`/`5173` đang chạy `npm run dev` hoặc khi cả `4110`/`3101`/`5273` cũng bị chiếm.
+- ✔ Cô lập tuyệt đối `InMemoryRepositories` + `mock-gksk-api` (`reuseExistingServer: false`), không bao giờ đụng MSSQL thật hay tắt tiến trình người dùng.
+- ✔ Không thay đổi schema MSSQL `gksk_*`, XML/API runtime, hay giao diện `client/src/**`.
+- ✔ Đủ bằng chứng PNG/Excel/log tại `docs/evidence/CR-20261228-fix-gksk-e2e-port-isolation/`.
+- ✔ `lint`, `typecheck`, `test`, `build` xanh 100%, 0 `skip`/`only`.
+
+### Ghi chú cho Agent sau
+- Lần chạy đầu dùng tiến trình con `tsx` trong `ensureE2ePortsInEnv` gây tranh chấp CPU (~450–515ms) làm `server/src/routes/cslt.test.ts` ca #6 chạm ngưỡng 5000ms; đã chuyển sang chuỗi ESM thuần `node:net` nên toàn bộ `npm test` xanh ổn định mà không cần chỉnh `cslt.test.ts`.
+
+## [RBAC-S3] Frontend Quản lý Nhóm quyền & Phân quyền User (`SystemAdminModal`), Ẩn UI theo 17 Quyền & E2E trên `dev:mock` — 2026-12-28 — Antigravity
+### Đã làm
+- **Gỡ bỏ hoàn toàn hardcode quản trị phía Client**:
+  - Xóa `SYSTEM_ADMIN_USERNAMES`, `SYSTEM_ADMIN_SET` & `isSystemAdminUsername` ở `client/src/api/auth.ts`; bổ sung `AuthRoleSummary`, `normalizeAuthSession`, `resolveDefaultRoute` và chuẩn hóa `AuthSessionResponse` đủ `isSystemAdmin`, `isSuperAdmin`, `roles`, `permissions`.
+  - Tạo `client/src/api/roles.ts` (`listRoles`, `createRole`, `updateRole`, `deleteRole`), cập nhật `client/src/api/users.ts` (`roles`, `overrideCount`, `isSuperAdmin`, `isEnvBreakGlass`, `roleIds`, `getUserPermissions`, `updateUserPermissions`) và re-export tại `client/src/api/index.ts` (100% đi qua `http.ts` gắn `X-Requested-With: gksk`).
+- **Điều hướng động & Trang `NoPermissionPage.tsx`**:
+  - Tạo `client/src/pages/NoPermissionPage.tsx` hiển thị thông báo thân thiện cho tài khoản chưa có quyền xem phân hệ nào (vẫn mở **Đổi mật khẩu** & **Đăng xuất**, và mở **Hệ thống & Tài khoản** nếu có quyền quản trị).
+  - Cập nhật `client/src/pages/LoginPage.tsx` và `client/src/App.tsx`: ẩn hẳn link topbar không có quyền (`gksk.view`, `gksk.import`, `cslt.view`); nút góc phải hiện `⚙️ Hệ thống & Tài khoản` khi user có ≥ 1 quyền quản trị, ngược lại hiện `🔑 Đổi mật khẩu`; tự redirect về trang hợp lệ đầu tiên khi truy cập tay URL không có quyền; hiển thị thông báo `ACCOUNT_DISABLED` khi bị khóa phiên Realtime; hỗ trợ `refreshSession()` cập nhật quyền tức thì.
+- **Ẩn hẳn nút thao tác theo 17 mã quyền trên cả 2 phân hệ** *(không dùng `alert()`/`confirm()`, không tạo form nhập liệu GKSK)*:
+  - `XmlPreview.tsx` & `CertificateDetailDrawer.tsx`: user chỉ có `gksk.view` vẫn xem & sao chép XML ở Tab 2 Drawer; chỉ ẩn nút `Tải <SO>.xml` khi thiếu `gksk.export`, ẩn nút Đẩy cổng / Tra lại trạng thái khi thiếu `gksk.send`.
+  - `ListPage.tsx`: ẩn nút Xuất Excel đối soát / Tải `.zip` / Tải lẻ khi thiếu `gksk.export`; ẩn nút Đẩy cổng / Gửi hàng loạt / Tra trạng thái khi thiếu `gksk.send`; ẩn link Import khi thiếu `gksk.import`; bổ sung nút `🗑️ Xóa` (modal xác nhận inline, chỉ hiện khi có `gksk.delete`).
+  - `CsltPage.tsx` & `CsltCaseDrawer.tsx`: ẩn nút Sync HIS/Excel (`cslt.sync`), Đặt ngày đi hàng loạt & Sửa nhanh Drawer (`cslt.edit`), Khai báo/`TS`/`GH` (`cslt.submit`), Xác nhận thủ công (`cslt.manual_confirm`), 2 nút Xuất Excel (`cslt.export`), Xóa cục bộ (`cslt.delete`).
+- **Mở rộng `SystemAdminModal.tsx` & Tạo bộ component `client/src/components/rbac/*`**:
+  - `rbacUiHelpers.ts`: áp dụng phụ thuộc `PERMISSION_DEPENDENCIES` cho cả chế độ nhóm (`role`) lẫn ghi đè 3 trạng thái (`override`); hàm `formatRbacErrorMessage` hiển thị tiếng Việt rõ ràng cho toàn bộ mã lỗi RBAC (gồm `PERMISSION_DEPENDENCY_VIOLATION`, `CANNOT_REVOKE_OWN_ADMIN`, `ROLE_IN_USE`, `PRIVILEGE_ESCALATION_DENIED`).
+  - `PermissionMatrix.tsx`: ma trận 17 quyền 3 khối (GKSK / CSLT / Hệ thống & Quản trị), tick quyền khác tự tick `*.view`, bỏ `*.view` tự bỏ các quyền phụ thuộc.
+  - `RolesAdminTab.tsx`: tab thứ 4 `🛡️ Nhóm quyền` (`roles.manage`) quản lý CRUD nhóm, khóa cứng `super_admin`, xác nhận xóa inline (`409 ROLE_IN_USE`). *(Đã phát hiện & sửa lỗi vòng lặp tải lại vô hạn khi chạy Playwright thật bằng `useRef` cho callback `onRolesChanged`.)*
+  - `UserPermissionsModal.tsx`: chọn nhiều nhóm + ghi đè 3 trạng thái (`Theo nhóm` / `+ Allow` / `⛔ Deny`) + xem trước **Quyền hiệu lực cuối cùng** theo thời gian thực (khóa/ẩn ghi đè cho `super_admin` & tài khoản dự phòng `.env`, khóa thao tác cho Admin phụ đối với user quyền cao hơn).
+  - `SystemAdminModal.tsx` & `App.css`: tách độc lập 3 khối trong tab Kết nối (`system.check_connection`, `system.config_gksk`, `system.config_cslt`); tab Quản trị người dùng chọn `roleIds` khi tạo user (bỏ trống khi upsert user cũ sẽ giữ nhóm hiện có), hiển thị badge nhóm & ghi đè, badge `super_admin (tài khoản dự phòng .env)`; tinh chỉnh `.effective-chip-deny code` chỉ gạch ngang mã quyền, giữ nhãn `Chặn (Deny)` rõ nét.
+- **Hỗ trợ cổng tùy chọn cô lập cho kiểm thử tự động** (`client/vite.config.ts`, `scripts/dev-mock.mjs`, `playwright.config.ts`, `tests/e2e/dev-mock-server.ts`, `tests/e2e/gksk.e2e.spec.ts`, `scripts/verify-CSLT-S7.mjs`, `scripts/verify-RBAC-S3.mjs`): mặc định vẫn giữ nguyên `4010`/`3001`/`5173`, nhưng tự chọn/nhận cổng trống khi máy đang mở sẵn tiến trình khác để không bao giờ đụng chạm phiên làm việc của người dùng.
+- **Tests & Tài liệu**:
+  - Viết mới `client/src/components/rbac/RbacAdmin.test.tsx` (5 ca), cập nhật `App.test.tsx` (+3 ca), `ListPage.test.tsx` (+2 ca), `CsltPage.test.tsx` (+1 ca), và `scripts/verify-CSLT-S7.mjs` (gán nhóm `cslt_staff` cho `staff_cslt`, kiểm tra `403 FORBIDDEN_PERMISSION`).
+  - Cập nhật `docs/USER-GUIDE.md` lên **v1.3** (bỏ mô tả 3 admin hardcode, bổ sung Phần III hướng dẫn Quản trị Nhóm quyền & Phân quyền User kèm nhúng đủ 7 ảnh `evidence/RBAC-S3/01..07.png`).
+
+### Đầu ra (file/đường dẫn/lệnh)
+- API & Pages: `client/src/api/{auth,roles,users,index}.ts`, `client/src/pages/{NoPermissionPage,LoginPage,ListPage,CsltPage}.tsx`, `client/src/{App,App.css}.tsx`.
+- Components RBAC & Phân hệ: `client/src/components/rbac/{rbacUiHelpers.ts,PermissionMatrix.tsx,RolesAdminTab.tsx,UserPermissionsModal.tsx,RbacAdmin.test.tsx}`, `client/src/components/{SystemAdminModal,CertificateDetailDrawer,XmlPreview,cslt/CsltCaseDrawer}.tsx`.
+- Tests & Scripts: `client/src/{App,pages/ListPage,pages/CsltPage}.test.tsx`, `scripts/{verify-RBAC-S3,verify-CSLT-S7,dev-mock}.mjs`, `client/vite.config.ts`, `playwright.config.ts`, `tests/e2e/{dev-mock-server.ts,gksk.e2e.spec.ts}`.
+- Tài liệu: `docs/USER-GUIDE.md` (v1.3), `CHANGELOG.md`.
+- Bằng chứng (`docs/evidence/RBAC-S3/`): `verify-output.txt`, `e2e-server.log`, và đủ 7 ảnh PNG (`01-roles-admin-tab.png` .. `07-sub-admin-anti-escalation.png`).
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `node scripts/verify-RBAC-S3.mjs`: PASS **10/10 hạng mục**, đủ 7 ảnh PNG thực tế, quét tĩnh 41 file client (0 hardcode admin, 0 `alert`/`confirm`), 0 lỗi console bất ngờ (bỏ qua 8 bootstrap 401 `/api/auth/me`), 0 rò rỉ JSON API, 35 dòng log × 12 mẫu cấm → 0 rò rỉ.
+- `node scripts/verify-CSLT-S7.mjs`: PASS **12/12 hạng mục** (0 hồi quy toàn trình CSLT sau RBAC, `staff_cslt` thuộc `cslt_staff`, 80 dòng log × 50 mẫu cấm → 0 rò rỉ).
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **32/32 test files, 468/468 tests** (`shared`: 7/242, `server`: 17/172, `client`: 6/41, `mock-gksk-api`: 2/13), **0 skip/only**.
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-DWhuMRok.js` 437.44 kB, CSS `52.02 kB`).
+- `$env:E2E_MOCK_PORT='4110'; $env:E2E_SERVER_PORT='3101'; $env:E2E_CLIENT_PORT='5273'; npm.cmd run test:e2e`: PASS **3/3 luồng E2E GKSK** (`18.3s`).
+
+### Cổng qua bước
+- ✔ Không còn `SYSTEM_ADMIN_USERNAMES` / `isSystemAdminUsername` hardcode ở `client/src/`.
+- ✔ Ẩn sạch menu/tab/khung cấu hình/nút thao tác theo 17 mã quyền; user `gksk.view` xem & sao chép XML được ở Tab 2 Drawer nhưng ẩn tải `.xml`/`.zip`/Excel.
+- ✔ Giao diện Quản lý Nhóm quyền & Phân quyền User (nhiều nhóm + Allow/Deny + xem trước quyền hiệu lực + khóa `super_admin` & `.env`) hoạt động trọn vẹn.
+- ✔ Đủ 7 ảnh chụp màn hình thực tế tại `docs/evidence/RBAC-S3/01..07.png` (đã mở kiểm tra trực quan từng ảnh).
+- ✔ `docs/USER-GUIDE.md` cập nhật lên v1.3.
+- ✔ `verify-RBAC-S3.mjs`, `verify-CSLT-S7.mjs`, `lint`, `typecheck`, `test`, `build`, `test:e2e` xanh 100%.
+
+### Quyết định & sai khác so với tài liệu (nếu có)
+- Do máy đang có sẵn tiến trình quyền cao giữ cổng `3001`/`5173`, bổ sung hỗ trợ cổng tùy chọn (`PORT`/`CLIENT_PORT`/`VITE_API_PROXY_TARGET`/`E2E_*`, mặc định giữ nguyên `4010`/`3001`/`5173`) để script kiểm chứng và Playwright E2E chạy cô lập hoàn toàn mà không đụng chạm tiến trình của người dùng.
+
+### Ghi chú cho Agent sau
+- Toàn bộ lộ trình RBAC v1.3 (`RBAC-S1`–`RBAC-S3`) đã hoàn thành. Công việc tiếp theo (nếu người dùng yêu cầu) là nghiệm thu production CSLT (`Q14`/`Q15`), đóng gói triển khai, hoặc nâng cấp v2.
+
+## [RBAC-S2] Backend `rbacService`, Middleware `requirePermission`, Routes `/api/roles*` & Nâng cấp toàn bộ Routes/Tests — 2026-12-28 — Antigravity
+### Đã làm
+- **Tạo `server/src/services/rbacService.ts`**:
+  - **Bootstrap 2 pha (`ensureBootstrapRbac`)**: Pha 1 luôn đảm bảo nhóm hệ thống `super_admin` (`is_system = 1`) tồn tại và đủ 17/17 quyền; Pha 2 **chỉ chạy duy nhất 1 lần** khi chưa có marker `'rbac_bootstrap_v1'` trong `gksk_schema_migrations` để seed 4 nhóm mẫu (`staff_all`, `gksk_staff`, `cslt_staff`, `viewer`) và gán `super_admin` cho các tài khoản đang có trong `dbo.gksk_users` thuộc `['admin', 'thangnh', 'kienvd', envLoginUser]`, **giữ nguyên 0 quyền cho nhân viên thường khác**, rồi đánh dấu `'rbac_bootstrap_v1'`. Khi đã có marker, khởi động lại không tạo lại nhóm mẫu đã xóa và không tự cấp lại `super_admin`.
+  - **Khởi tạo an toàn (`createApp()` đồng bộ)**: cài đặt lazy single-flight `ensureReady()` (tự dọn cache & re-bootstrap sau `repos.resetAll()` ở E2E) và gọi `await ensureBootstrapRbac(...)` trong `server/src/index.ts` **sau** bước seed tài khoản `.env`.
+  - **Break-glass `.env` (`APP_LOGIN_USER` — `ARCHITECTURE.md §4.2`)**: so khớp không phân biệt hoa/thường, **xét trước khi đọc nhóm DB** — luôn giữ `super_admin` (17/17 quyền, cấm ghi đè) kể cả khi `gksk_users` có dòng 0 nhóm (sau `POST /api/auth/change-password`), vẫn tuân theo `isActive` (`401 ACCOUNT_DISABLED`) và được tính vào `LAST_SUPER_ADMIN_PROTECTED`.
+  - **Cache Realtime TTL 30 giây (`getUserAuthContext`)**: hỗ trợ inject `cacheTtlMs` (mặc định `30_000`) & `now`, tự `invalidateAll()` ngay khi API sửa quyền/trạng thái, và xóa/bypass cache user khi `POST /api/auth/login` (để CLI `--super-admin` có hiệu lực tức thì khi đăng nhập lại hoặc tối đa 30s).
+  - **Anti-Lockout, Phụ thuộc quyền, Validate Role & Luật chống leo thang đối xứng**: thực thi `CANNOT_DISABLE_SELF`, `CANNOT_REVOKE_OWN_ADMIN` (cả thao tác Role lẫn User), `LAST_SUPER_ADMIN_PROTECTED`, `SYSTEM_ROLE_IMMUTABLE`, `SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`, `PERMISSION_DEPENDENCY_VIOLATION` (`*.view`), `INVALID_ROLE_CODE` (cấm mã `super_admin`), `ROLE_CODE_EXISTS`, `UNKNOWN_PERMISSION_CODE`, `ROLE_IN_USE`, và `PRIVILEGE_ESCALATION_DENIED` đối xứng trên mọi thao tác ghi User (`POST /api/users` upsert, `PATCH /password`, `PATCH /status`, `PUT /permissions` — kể cả gỡ `deny`) và Role (`POST/PUT/DELETE`).
+  - **Nhật ký quản trị `pino`**: ghi `rbac_bootstrap_completed`, `rbac_role_created`, `rbac_role_updated`, `rbac_role_deleted`, `rbac_user_access_updated` (0 rò rỉ mật khẩu/hash/họ tên PII, không thêm bảng audit).
+  - Bổ sung tham số tùy chọn `bcryptRounds?: number` (mặc định giữ nguyên `DEFAULT_BCRYPT_ROUNDS = 10`) trên `rbacService`, `authRouter` và `createApp` để tối ưu tốc độ bộ test tích hợp mà không giảm chuẩn bảo mật runtime.
+- **Cập nhật `server/src/middleware/requireAuth.ts`**: gỡ bỏ hoàn toàn `SYSTEM_ADMIN_USERNAMES`, `isSystemAdminUsername`, `createRequireSystemAdminMiddleware`; bổ sung `createRequirePermissionMiddleware` & `createRequireAnyPermissionMiddleware` (kiểm tra Realtime `isActive` -> thu hồi phiên + revoke CSLT best-effort + `401 ACCOUNT_DISABLED`, thiếu quyền -> `403 FORBIDDEN_PERMISSION` kèm `requiredPermission`).
+- **Tạo `server/src/routes/roles.ts` và nâng cấp `server/src/routes/{users,auth,import,certificates,send,cslt,system}.ts`, `server/src/app.ts`, `server/src/index.ts`, `server/src/middleware/errorHandler.ts`, `server/src/logger.ts`, `tests/e2e/dev-mock-server.ts`**:
+  - `GET /api/roles` (`roles.manage` hoặc `users.manage`), `POST/PUT/DELETE /api/roles*` (`roles.manage`).
+  - `POST /api/users` upsert (tạo mới thiếu `roleIds` → `[]`; cập nhật user đã có thiếu `roleIds` → giữ nguyên nhóm cũ); `GET /api/users` trả kèm `roles`, `overrideCount`, `isSuperAdmin`, `isEnvBreakGlass`; bổ sung `GET/PUT /api/users/:id/permissions`.
+  - `POST /api/auth/login` xóa/bypass cache & trả `isSystemAdmin`, `isSuperAdmin`, `roles`, `permissions`; cả `GET /api/auth/me` lẫn `POST /api/auth/change-password` kiểm tra `isActive` Realtime (`401 ACCOUNT_DISABLED`). Giữ nguyên thứ tự `POST /api/auth/logout` thu hồi CSLT API 3 và giữ nguyên 4 khóa của `GET /api/config`.
+  - Gỡ `adminOnlyApi`, gắn `requirePermission(...)` trực tiếp trên **từng route handler** (48/48 route bảo vệ, 0 `router.use` trên router không prefix), và xóa cache RBAC trong `/__e2e/reset`.
+- **Kiểm thử & Sửa lỗi phát hiện khi chạy cổng chất lượng**:
+  - Viết `server/src/routes/rbac.test.ts` (**29 ca tích hợp**, gồm ca mặc định `bcrypt` cost=10), cập nhật `auth.test.ts` & `cslt.test.ts` (gán `cslt_staff` cho `staff_cslt`).
+  - Sửa mock `fakeCsltClient` ở `rbac.test.ts` ca #9 (chuyển `login` → `getToken` trả PascalCase `CsltTokenData` và `revokeToken` đúng contract `CsltClient`).
+  - Sử dụng `bcryptRounds: 4` trong `rbac.test.ts` và `verify-RBAC-S2.ts` để loại bỏ tranh chấp CPU giữa các worker Vitest (đưa toàn bộ `excelTemplate.test.ts`, `cslt.test.ts`, `send.test.ts` về xanh ổn định).
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Dịch vụ & Middleware: `server/src/services/rbacService.ts`, `server/src/middleware/{requireAuth,errorHandler}.ts`, `server/src/logger.ts`.
+- Routes & App: `server/src/routes/roles.ts`, `server/src/routes/{auth,users,system,import,certificates,send,cslt}.ts`, `server/src/{app,index}.ts`, `tests/e2e/dev-mock-server.ts`.
+- Tests & Kiểm chứng: `server/src/routes/{rbac,auth,cslt}.test.ts`, `scripts/verify-RBAC-S2.ts`.
+- Bằng chứng bàn giao (`docs/evidence/RBAC-S2/`): `verify-output.txt`, `route-rbac-audit.json`.
+
+### Bằng chứng bàn giao (`docs/evidence/RBAC-S2/`)
+- `verify-output.txt`: biên bản kiểm chứng độc lập **PASS 7/7 hạng mục** (quét tĩnh 0 hardcode admin / 0 root `router.use` / 12 bảng `gksk_*`, bootstrap 2 pha & E2E `resetAll()`, kiểm toán 54 route Express [48/48 route bảo vệ], break-glass `.env`, Realtime revoke + CSLT API 3 + cache TTL 30s + login bypass, ma trận 21 ca âm Anti-Lockout/Dependencies/Validate/Anti-Escalation, và nhật ký `pino` `rbac_*` 0 rò rỉ PII/mật khẩu/hash).
+- `route-rbac-audit.json`: bản chụp JSON chi tiết 54 route Express, 5 nhóm mặc định, 21 ca ma trận bảo mật âm và kết quả quét log `pino`.
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `node node_modules/tsx/dist/cli.mjs scripts/verify-RBAC-S2.ts`: PASS **7/7** hạng mục.
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **31/31 test files, 457/457 tests** (`shared`: 7/242, `server`: 17/172 [+29 ca `rbac.test.ts`], `client`: 5/30, `mock-gksk-api`: 2/13), **0 skip/only** (100% `InMemoryRepositories`).
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-DnKXd-8A.js` 394.24 kB).
+
+### Cổng qua bước
+- ✔ Không còn hardcode `SYSTEM_ADMIN_USERNAMES` / `isSystemAdminUsername` / `FORBIDDEN_SYSTEM_ADMIN` ở `server/src/middleware/requireAuth.ts` và `server/src/routes/*.ts` (0 `router.use` trên router không prefix).
+- ✔ 100% route Express được bảo vệ đúng 17 mã quyền (48/48 route trả `401 UNAUTHORIZED`, `403 CSRF_HEADER_REQUIRED` với write, `403 FORBIDDEN_PERMISSION` kèm `requiredPermission` với user 0 quyền).
+- ✔ Realtime khóa/tước quyền có hiệu lực ngay (`401 ACCOUNT_DISABLED` trên route nghiệp vụ + revoke CSLT API 3 + `/api/auth/me` + `/api/auth/change-password`; cache TTL 30s + bypass khi login).
+- ✔ Break-glass `.env`, phụ thuộc `*.view`, Anti-Lockout & luật chống leo thang đối xứng vượt qua đủ 21/21 ca kiểm chứng âm & 29/29 test tích hợp `rbac.test.ts`.
+- ✔ `GET /api/config` giữ nguyên đúng 4 khóa (`appEnv`, `baseUrlHost`, `facilityId`, `facilityName`).
+- ✔ Nhật ký `pino` ghi đủ 5 loại sự kiện `rbac_*` với `0` rò rỉ mật khẩu/hash/họ tên PII (không thêm bảng audit, giữ đúng 12 bảng `gksk_*`).
+- ✔ `lint`, `typecheck`, `test`, `build` xanh 100%.
+
+### Quyết định & sai khác so với tài liệu (nếu có)
+- Bổ sung tham số tùy chọn `bcryptRounds?: number` (mặc định giữ nguyên `10` trong `rbacService.ts` & `auth.ts`) chỉ để test tích hợp & script verify tránh nghẽn CPU từ `bcryptjs` pure-JS; đã bổ sung ca test #29 khẳng định mặc định runtime vẫn băm bcrypt cost `10` (`/^\$2[ab]\$10\$/`).
+
+### Ghi chú cho Agent sau
+- Thực hiện bước kế tiếp **`RBAC-S3`**: gỡ hardcode `SYSTEM_ADMIN_USERNAMES` / `isSystemAdminUsername` ở `client/src/api/auth.ts`, cập nhật điều hướng & ẩn nút/tab theo 17 mã quyền (`NoPermissionPage.tsx`, `ListPage.tsx`, `CertificateDetailDrawer.tsx`, `CsltPage.tsx`, `CsltCaseDrawer.tsx`), mở rộng `SystemAdminModal.tsx` (thêm tab `🛡️ Nhóm quyền`, `PermissionMatrix`, `RolesAdminTab`, `UserPermissionsModal`), cập nhật `docs/USER-GUIDE.md`, chụp 7 ảnh bằng chứng trên `dev:mock` (`docs/evidence/RBAC-S3/01..07.png`) và chạy `scripts/verify-CSLT-S7.mjs` / `npm run test:e2e`.
+
+## [RBAC-S1] Shared RBAC Catalog, Migration `004_rbac.sql` (12 bảng `gksk_*`), Repository Parity & CLI `--super-admin` — 2026-12-28 — Antigravity
+### Đã làm
+- **Tạo nguồn sự thật dùng chung `@gksk/shared/rbac` (`packages/shared/src/rbac/{permissions,resolver,index}.ts`, re-export từ `packages/shared/src/index.ts`)**:
+  - Khai báo đầy đủ **17 mã quyền chuẩn (`ALL_PERMISSIONS`)**: 5 GKSK (`gksk.{view,import,export,send,delete}`), 7 CSLT (`cslt.{view,sync,edit,submit,manual_confirm,export,delete}`), 5 Hệ thống/Admin (`SYSTEM_ADMIN_PERMISSIONS`: `system.{check_connection,config_gksk,config_cslt}`, `users.manage`, `roles.manage`), chia 3 khối `PERMISSION_GROUPS` kèm nhãn & mô tả tiếng Việt.
+  - Khai báo `SUPER_ADMIN_ROLE_CODE = 'super_admin'`, `ROLE_CODE_REGEX = /^[a-z0-9_]{2,64}$/`, và **5 nhóm mẫu `DEFAULT_ROLE_SEEDS`**: `super_admin` (`isSystem: true`, đủ 17/17 quyền), `staff_all` (12 quyền nghiệp vụ), `gksk_staff` (5 quyền GKSK), `cslt_staff` (7 quyền CSLT), và `viewer` (đúng 4 quyền `['gksk.view', 'gksk.export', 'cslt.view', 'cslt.export']`).
+  - Khai báo `PERMISSION_DEPENDENCIES` (mọi `gksk.*` khác cần `gksk.view`; mọi `cslt.*` khác cần `cslt.view`; 5 quyền quản trị độc lập) và cài đặt hàm thuần `validatePermissionDependencies(effectivePermissions)` (xác nhận cả 5 nhóm seed đạt 0 vi phạm).
+  - Cài đặt hàm thuần `resolveEffectivePermissions({ isSuperAdmin, rolePermissions, overrides })`: khi `isSuperAdmin === true` trả thẳng `[...ALL_PERMISSIONS]` (bỏ qua `overrides`); ngược lại áp dụng đúng thứ tự ưu tiên **`User Deny > User Allow > Role Grants`** và sắp xếp kết quả theo thứ tự chuẩn `ALL_PERMISSIONS`; kèm `hasPermission`, `hasAnyPermission`, `isSystemAdminPermissions`.
+- **Tạo migration `server/src/db/migrations/004_rbac.sql` (nâng tổng số bảng `gksk_*` lên 12 bảng & 8 chỉ mục)**:
+  - Tạo 4 bảng mới 100% tiền tố `gksk_` (`dbo.gksk_roles`, `dbo.gksk_role_permissions`, `dbo.gksk_user_roles`, `dbo.gksk_user_permissions`) bọc trong `IF OBJECT_ID(..., N'U') IS NULL`, khóa ngoại `ON DELETE CASCADE`, ràng buộc `CHECK (effect IN ('allow', 'deny'))`, và chỉ mục `ix_gksk_user_roles_role` (0 câu lệnh `DROP`/`TRUNCATE`).
+- **Mở rộng `server/src/db/types.ts` và cài đặt đồng bộ `RolesRepository` trên `InMemoryRepositories` & `MssqlRepositories`**:
+  - Nâng `GKSK_TABLE_NAMES` lên **12 bảng `gksk_*`** đúng thứ tự tạo trong `001`–`004`; bổ sung `RolesRepository` (`list`, `findById`, `findByCode`, `create`, `update`, `deleteById`, `setRolePermissions`, `getUserAccess`, `getUserAccessMap`, `setUserRoles`, `setUserPermissionOverrides`, `countUsersInRole`, `countActiveUsersWithRoleCode`, `hasMigrationMarker`, `markMigrationApplied`) và `users.deleteById`.
+  - `InMemoryRepositories`: `resetAll()` dọn sạch toàn bộ store RBAC và `migrationMarkers`.
+  - `MssqlRepositories`: 100% truy vấn dùng `.input()` tham số hóa (92/92 `@param` đăng ký qua `.input()`, 0 nội suy `${...}`, 7/7 lệnh `DELETE` có mệnh đề `WHERE` tham số hóa theo khóa).
+- **Cập nhật `server/src/db/repo.test.ts` và `scripts/test-mssql.ts`**:
+  - Mở rộng 4 chốt quét tĩnh ở `repo.test.ts` test #10 (`4` file migration `001`–`004`, `12` bảng `GKSK_TABLE_NAMES`, `8` chỉ mục `ix_gksk_*`, kiểm tra `DELETE WHERE (id = @id | role_id = @roleId | user_id = @userId)`), thêm contract tests đồng bộ `InMemory` vs `MssqlRepositories` (Emulator) và nâng cấp Stateful T-SQL Pool Emulator hỗ trợ đủ 12 bảng / 8 chỉ mục / 12 nhóm kiểm thử.
+- **Cập nhật CLI cứu hộ `scripts/set-user.ts`**:
+  - Tách riêng các cờ bắt đầu bằng `--` (`--super-admin`) khỏi `positionalArgs` **trước khi** đọc `username`, `password`, `fullName` (tuyệt đối không lưu nhầm `"--super-admin"` thành `fullName` khi bỏ trống họ tên); khi bật `--super-admin`, tự đảm bảo nhóm `super_admin` tồn tại đủ 17/17 quyền, gán cho tài khoản và xóa sạch ghi đè cá nhân.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Shared RBAC: `packages/shared/src/rbac/{permissions,resolver,index,rbac.test}.ts`, `packages/shared/src/index.ts`.
+- Migration & Repository: `server/src/db/migrations/004_rbac.sql`, `server/src/db/{types,inMemoryRepo,mssqlRepo,repo.test}.ts`.
+- CLI & Kiểm chứng: `scripts/set-user.ts`, `scripts/test-mssql.ts`, `scripts/verify-RBAC-S1.ts`.
+- Bằng chứng bàn giao (`docs/evidence/RBAC-S1/`): `verify-output.txt`, `rbac-catalog-and-seeds.json`.
+
+### Bằng chứng bàn giao (`docs/evidence/RBAC-S1/`)
+- `verify-output.txt`: biên bản kiểm chứng độc lập **PASS 6/6 hạng mục** (17 mã quyền + 5 nhóm mẫu + phụ thuộc `*.view`, công thức `Deny > Allow > Role`, quét tĩnh 12 bảng / 8 chỉ mục / 79 khối `.query()` / 0 `DROP`/`TRUNCATE`, đồng bộ hợp đồng `InMemory` vs `MssqlRepositories`, tách cờ `--super-admin` ở `set-user.ts`, và 12/12 nhóm kiểm thử trên Stateful T-SQL Emulator).
+- `rbac-catalog-and-seeds.json`: bản chụp JSON đầy đủ 17 mã quyền, 3 nhóm giao diện, bảng phụ thuộc `PERMISSION_DEPENDENCIES`, 12 bảng `GKSK_TABLE_NAMES` và 5 nhóm mặc định `DEFAULT_ROLE_SEEDS`.
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `node node_modules/tsx/dist/cli.mjs scripts/verify-RBAC-S1.ts`: PASS 6/6 hạng mục.
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **30/30 test files, 428/428 tests** (`shared`: 242 [+26 ca RBAC], `server`: 143 [+3 ca parity & CLI], `client`: 30, `mock-gksk-api`: 13), **0 skip/only** (100% chạy trên `InMemoryRepositories`).
+- `npm.cmd run test:mssql`: PASS 100% — **12/12 nhóm kiểm thử trên MSSQL thật** (`192.168.1.140:1434/GKSKLaiXe`, khởi tạo an toàn đủ 12 bảng `gksk_*` và tự dọn sạch bản ghi test tạm thời; đồng thời PASS 12/12 nhóm trên Stateful T-SQL Pool Emulator qua `verify-RBAC-S1.ts`).
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-DnKXd-8A.js` 394.24 kB).
+
+### Cổng qua bước
+- ✔ Đủ 12 bảng tiền tố `gksk_*` (`001_init` + `002_users` + `003_cslt` + `004_rbac`) & 8 chỉ mục `ix_gksk_*`, 0 `DROP`/`TRUNCATE`.
+- ✔ 100% truy vấn SQL dùng `.input()` tham số hóa (92/92 `@param`, 0 nội suy `${...}`, 7/7 lệnh `DELETE` có `WHERE` tham số hóa).
+- ✔ `resolveEffectivePermissions` đúng ưu tiên `User Deny > User Allow > Role Grants` (`isSuperAdmin=true` luôn trả 17/17 quyền) và `validatePermissionDependencies` kiểm đúng phụ thuộc `*.view`.
+- ✔ `npm test` chỉ dùng `InMemoryRepositories` (428/428 xanh, 0 skip/only).
+- ✔ `npm run test:mssql` xanh 12/12 nhóm (cả MSSQL thật lẫn Stateful T-SQL Pool Emulator).
+- ✔ `lint`, `typecheck`, `test`, `build` xanh 100%.
+
+### Quyết định & sai khác so với tài liệu (nếu có)
+- Không có sai khác. Bổ sung thêm phương thức `getUserAccessMap` trên `RolesRepository` (100% tham số hóa) để bước `RBAC-S2` tải danh sách nhóm & ghi đè cho `GET /api/users` mà không bị truy vấn N+1, và bổ sung `users.deleteById` để kiểm chứng trọn vẹn `ON DELETE CASCADE` khi xóa tài khoản trên cả `InMemory` và `MSSQL`.
+
+### Ghi chú cho Agent sau
+- Thực hiện bước kế tiếp **`RBAC-S2`**: xây dựng `server/src/services/rbacService.ts` (Bootstrap 2 pha với marker `'rbac_bootstrap_v1'` qua `repos.roles.hasMigrationMarker`/`markMigrationApplied`, tài khoản `.env` là `super_admin` ngầm định theo `ARCHITECTURE.md §4.2`, cache Realtime TTL 30s + login bypass, Anti-Lockout & luật chống leo thang đối xứng trên mọi thao tác User/Role, kiểm tra `validatePermissionDependencies` → `400 PERMISSION_DEPENDENCY_VIOLATION`, log `pino` `rbac_*`), gắn `requirePermission(...)` trực tiếp trên từng route handler (cấm `router.use` trên router không prefix), và viết `server/src/routes/rbac.test.ts`.
 
 ## [CSLT-S7] Kiểm thử toàn trình trên `dev:mock`, Quét bảo mật & Nghiệm thu — 2026-12-28 — Antigravity
 ### Đã làm

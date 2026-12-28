@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import type sql from 'mssql';
 import {
+  ALL_PERMISSIONS,
   createEmptyRecord,
   FIELD_ORDER,
   normalizeHisRowToCsltCase,
+  SUPER_ADMIN_ROLE_CODE,
   type CertificateStatus,
   type CsltCaseStatus,
   type GkskRecord,
-} from '../packages/shared/src/index.js';
+} from '@gksk/shared';
 import type { AppConfig } from '../server/src/config.js';
 import {
   buildMssqlPoolConfig,
@@ -159,6 +161,37 @@ export interface MssqlEmulatorState {
     response_message: string | null;
     created_at: Date;
   }>;
+  users: Array<{
+    id: number;
+    username: string;
+    password_hash: string;
+    full_name: string;
+    is_active: boolean;
+    created_at: Date;
+    updated_at: Date;
+  }>;
+  roles: Array<{
+    id: number;
+    code: string;
+    name: string;
+    description: string;
+    is_system: boolean;
+    created_at: Date;
+    updated_at: Date;
+  }>;
+  rolePermissions: Array<{
+    role_id: number;
+    permission_code: string;
+  }>;
+  userRoles: Array<{
+    user_id: number;
+    role_id: number;
+  }>;
+  userPermissions: Array<{
+    user_id: number;
+    permission_code: string;
+    effect: string;
+  }>;
   sqlCallLog: Array<{
     sqlText: string;
     params: Record<string, unknown>;
@@ -166,7 +199,7 @@ export interface MssqlEmulatorState {
 }
 
 /**
- * Tạo `sql.ConnectionPool` giả lập động cơ T-SQL cho đủ 8 bảng `dbo.gksk_*`
+ * Tạo `sql.ConnectionPool` giả lập động cơ T-SQL cho đủ 12 bảng `dbo.gksk_*`
  * để kiểm thử 100% đường chạy `runMigrations(pool)` và `MssqlRepositories(pool)`
  * ngay cả khi máy trạm kiểm thử chưa mở cổng TCP 1433.
  */
@@ -180,6 +213,8 @@ export function createStatefulMssqlPoolEmulator(): {
   let nextCsltBatchId = 1;
   let nextCsltCaseId = 1;
   let nextCsltSubId = 1;
+  let nextUserId = 1;
+  let nextRoleId = 1;
 
   const state: MssqlEmulatorState = {
     tablesCreated: new Set<string>(),
@@ -191,6 +226,11 @@ export function createStatefulMssqlPoolEmulator(): {
     csltBatches: [],
     csltCases: [],
     csltSubmissions: [],
+    users: [],
+    roles: [],
+    rolePermissions: [],
+    userRoles: [],
+    userPermissions: [],
     sqlCallLog: [],
   };
 
@@ -386,13 +426,28 @@ export function createStatefulMssqlPoolEmulator(): {
             return { recordset: [], rowsAffected: [0] };
           }
 
-          // 2. Ghi nhận phiên bản vào gksk_schema_migrations
+          // 2. Ghi nhận & kiểm tra dấu mốc phiên bản trong gksk_schema_migrations
           if (sqlText.includes('INSERT INTO dbo.gksk_schema_migrations')) {
             const version = String(params.version ?? '');
+            const appliedAt =
+              params.appliedAt instanceof Date ? params.appliedAt : new Date();
             if (!state.migrations.some((m) => m.version === version)) {
-              state.migrations.push({ version, applied_at: new Date() });
+              state.migrations.push({ version, applied_at: appliedAt });
+              return { recordset: [], rowsAffected: [1] };
             }
-            return { recordset: [], rowsAffected: [1] };
+            return { recordset: [], rowsAffected: [0] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_schema_migrations') &&
+            sqlText.includes('WHERE version = @version')
+          ) {
+            const version = String(params.version ?? '');
+            const found = state.migrations.find((m) => m.version === version);
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
           }
 
           // 3. gksk_import_batches
@@ -1281,6 +1336,484 @@ export function createStatefulMssqlPoolEmulator(): {
             return { recordset: rows, rowsAffected: [rows.length] };
           }
 
+          // 9. gksk_users + thống kê JOIN active users với role
+          if (
+            sqlText.includes('COUNT(DISTINCT u.id) AS cnt') &&
+            sqlText.includes('INNER JOIN dbo.gksk_user_roles ur') &&
+            sqlText.includes('INNER JOIN dbo.gksk_roles r')
+          ) {
+            const wantActive = Boolean(params.isActive);
+            const codeLower = String(params.codeLower ?? '').toLowerCase();
+            const matchingRoleIds = new Set<number>(
+              state.roles
+                .filter((r) => r.code.toLowerCase() === codeLower)
+                .map((r) => r.id),
+            );
+            const activeUserIds = new Set<number>();
+            for (const ur of state.userRoles) {
+              if (!matchingRoleIds.has(ur.role_id)) {
+                continue;
+              }
+              const userRow = state.users.find((u) => u.id === ur.user_id);
+              if (userRow && userRow.is_active === wantActive) {
+                activeUserIds.add(userRow.id);
+              }
+            }
+            return {
+              recordset: [{ cnt: activeUserIds.size }],
+              rowsAffected: [1],
+            };
+          }
+
+          if (sqlText.includes('INSERT INTO dbo.gksk_users')) {
+            const uname = String(params.username ?? '');
+            if (
+              state.users.some(
+                (u) => u.username.toLowerCase() === uname.toLowerCase(),
+              )
+            ) {
+              throw new Error(
+                `Vi phạm ràng buộc ux_gksk_users_username: trùng username=${uname}`,
+              );
+            }
+            const row = {
+              id: nextUserId++,
+              username: uname,
+              password_hash: String(params.passwordHash ?? ''),
+              full_name: String(params.fullName ?? ''),
+              is_active: Boolean(params.isActive ?? true),
+              created_at:
+                params.createdAt instanceof Date ? params.createdAt : new Date(),
+              updated_at:
+                params.updatedAt instanceof Date ? params.updatedAt : new Date(),
+            };
+            state.users.push(row);
+            return { recordset: [row], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_users') &&
+            sqlText.includes('full_name = @fullName')
+          ) {
+            const target = state.users.find((u) => u.id === Number(params.id));
+            if (!target) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            target.password_hash = String(
+              params.passwordHash ?? target.password_hash,
+            );
+            target.full_name = String(params.fullName ?? target.full_name);
+            target.is_active = Boolean(params.isActive ?? target.is_active);
+            target.updated_at =
+              params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            return { recordset: [target], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_users') &&
+            sqlText.includes('SET password_hash = @passwordHash')
+          ) {
+            const target = state.users.find((u) => u.id === Number(params.id));
+            if (!target) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            target.password_hash = String(
+              params.passwordHash ?? target.password_hash,
+            );
+            target.updated_at =
+              params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            return { recordset: [target], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_users') &&
+            sqlText.includes('SET is_active = @isActive')
+          ) {
+            const target = state.users.find((u) => u.id === Number(params.id));
+            if (!target) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            target.is_active = Boolean(params.isActive);
+            target.updated_at =
+              params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            return { recordset: [target], rowsAffected: [1] };
+          }
+
+          if (sqlText.includes('DELETE FROM dbo.gksk_users')) {
+            const id = Number(params.id);
+            const idx = state.users.findIndex((u) => u.id === id);
+            if (idx === -1) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            state.users.splice(idx, 1);
+            // ON DELETE CASCADE cho gksk_user_roles & gksk_user_permissions
+            for (let i = state.userRoles.length - 1; i >= 0; i -= 1) {
+              if (state.userRoles[i]?.user_id === id) {
+                state.userRoles.splice(i, 1);
+              }
+            }
+            for (let i = state.userPermissions.length - 1; i >= 0; i -= 1) {
+              if (state.userPermissions[i]?.user_id === id) {
+                state.userPermissions.splice(i, 1);
+              }
+            }
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_users') &&
+            sqlText.includes('WHERE username = @username')
+          ) {
+            const unameLower = String(params.username ?? '').toLowerCase();
+            const found = state.users.find(
+              (u) => u.username.toLowerCase() === unameLower,
+            );
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_users') &&
+            sqlText.includes('WHERE id = @id')
+          ) {
+            const found = state.users.find((u) => u.id === Number(params.id));
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_users') &&
+            sqlText.includes('ORDER BY id ASC')
+          ) {
+            const sorted = [...state.users].sort((a, b) => a.id - b.id);
+            return { recordset: sorted, rowsAffected: [sorted.length] };
+          }
+
+          // 10. gksk_roles (004_rbac.sql)
+          if (sqlText.includes('INSERT INTO dbo.gksk_roles')) {
+            const code = String(params.code ?? '').toLowerCase();
+            if (state.roles.some((r) => r.code.toLowerCase() === code)) {
+              throw new Error(
+                `Vi phạm ràng buộc ux_gksk_roles_code: trùng code=${code}`,
+              );
+            }
+            const row = {
+              id: nextRoleId++,
+              code,
+              name: String(params.name ?? ''),
+              description: String(params.description ?? ''),
+              is_system: Boolean(params.isSystem),
+              created_at:
+                params.createdAt instanceof Date ? params.createdAt : new Date(),
+              updated_at:
+                params.updatedAt instanceof Date ? params.updatedAt : new Date(),
+            };
+            state.roles.push(row);
+            return { recordset: [row], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_roles') &&
+            sqlText.includes('SET code = @code')
+          ) {
+            const id = Number(params.id);
+            const target = state.roles.find((r) => r.id === id);
+            if (!target) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            const nextCode = String(params.code ?? target.code).toLowerCase();
+            if (
+              state.roles.some(
+                (r) => r.id !== id && r.code.toLowerCase() === nextCode,
+              )
+            ) {
+              throw new Error(
+                `Vi phạm ràng buộc ux_gksk_roles_code: trùng code=${nextCode}`,
+              );
+            }
+            target.code = nextCode;
+            target.name = String(params.name ?? target.name);
+            target.description = String(params.description ?? target.description);
+            target.is_system = Boolean(params.isSystem);
+            target.updated_at =
+              params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('UPDATE dbo.gksk_roles') &&
+            sqlText.includes('SET updated_at = @updatedAt')
+          ) {
+            const target = state.roles.find((r) => r.id === Number(params.id));
+            if (target) {
+              target.updated_at =
+                params.updatedAt instanceof Date ? params.updatedAt : new Date();
+            }
+            return { recordset: [], rowsAffected: [target ? 1 : 0] };
+          }
+
+          if (sqlText.includes('DELETE FROM dbo.gksk_roles')) {
+            const id = Number(params.id);
+            const idx = state.roles.findIndex((r) => r.id === id);
+            if (idx === -1) {
+              return { recordset: [], rowsAffected: [0] };
+            }
+            state.roles.splice(idx, 1);
+            // ON DELETE CASCADE cho gksk_role_permissions & gksk_user_roles
+            for (let i = state.rolePermissions.length - 1; i >= 0; i -= 1) {
+              if (state.rolePermissions[i]?.role_id === id) {
+                state.rolePermissions.splice(i, 1);
+              }
+            }
+            for (let i = state.userRoles.length - 1; i >= 0; i -= 1) {
+              if (state.userRoles[i]?.role_id === id) {
+                state.userRoles.splice(i, 1);
+              }
+            }
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_roles') &&
+            sqlText.includes('WHERE id = @id')
+          ) {
+            const found = state.roles.find((r) => r.id === Number(params.id));
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_roles') &&
+            sqlText.includes('WHERE LOWER(code) = @codeLower')
+          ) {
+            const codeLower = String(params.codeLower ?? '').toLowerCase();
+            const found = state.roles.find(
+              (r) => r.code.toLowerCase() === codeLower,
+            );
+            return {
+              recordset: found ? [found] : [],
+              rowsAffected: [found ? 1 : 0],
+            };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_roles') &&
+            sqlText.includes('ORDER BY id ASC')
+          ) {
+            const sorted = [...state.roles].sort((a, b) => a.id - b.id);
+            return { recordset: sorted, rowsAffected: [sorted.length] };
+          }
+
+          // 11. gksk_role_permissions
+          if (sqlText.includes('DELETE FROM dbo.gksk_role_permissions')) {
+            const roleId = Number(params.roleId);
+            let removed = 0;
+            for (let i = state.rolePermissions.length - 1; i >= 0; i -= 1) {
+              if (state.rolePermissions[i]?.role_id === roleId) {
+                state.rolePermissions.splice(i, 1);
+                removed += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [removed] };
+          }
+
+          if (sqlText.includes('INSERT INTO dbo.gksk_role_permissions')) {
+            const roleId = Number(params.roleId);
+            const permCode = String(params.permissionCode ?? '');
+            if (!state.roles.some((r) => r.id === roleId)) {
+              throw new Error(
+                `Vi phạm khóa ngoại gksk_role_permissions: role_id=${roleId}`,
+              );
+            }
+            if (
+              state.rolePermissions.some(
+                (rp) =>
+                  rp.role_id === roleId && rp.permission_code === permCode,
+              )
+            ) {
+              throw new Error(
+                `Vi phạm khóa chính pk_gksk_role_permissions (${roleId}, ${permCode})`,
+              );
+            }
+            state.rolePermissions.push({
+              role_id: roleId,
+              permission_code: permCode,
+            });
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_role_permissions') &&
+            sqlText.includes('WHERE role_id = @roleId')
+          ) {
+            const roleId = Number(params.roleId);
+            const rows = state.rolePermissions.filter(
+              (rp) => rp.role_id === roleId,
+            );
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (sqlText.includes('FROM dbo.gksk_role_permissions')) {
+            return {
+              recordset: [...state.rolePermissions],
+              rowsAffected: [state.rolePermissions.length],
+            };
+          }
+
+          // 12. gksk_user_roles
+          if (sqlText.includes('DELETE FROM dbo.gksk_user_roles')) {
+            const userId = Number(params.userId);
+            let removed = 0;
+            for (let i = state.userRoles.length - 1; i >= 0; i -= 1) {
+              if (state.userRoles[i]?.user_id === userId) {
+                state.userRoles.splice(i, 1);
+                removed += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [removed] };
+          }
+
+          if (sqlText.includes('INSERT INTO dbo.gksk_user_roles')) {
+            const userId = Number(params.userId);
+            const roleId = Number(params.roleId);
+            if (!state.users.some((u) => u.id === userId)) {
+              throw new Error(
+                `Vi phạm khóa ngoại gksk_user_roles: user_id=${userId}`,
+              );
+            }
+            if (!state.roles.some((r) => r.id === roleId)) {
+              throw new Error(
+                `Vi phạm khóa ngoại gksk_user_roles: role_id=${roleId}`,
+              );
+            }
+            if (
+              state.userRoles.some(
+                (ur) => ur.user_id === userId && ur.role_id === roleId,
+              )
+            ) {
+              throw new Error(
+                `Vi phạm khóa chính pk_gksk_user_roles (${userId}, ${roleId})`,
+              );
+            }
+            state.userRoles.push({ user_id: userId, role_id: roleId });
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_user_roles') &&
+            sqlText.includes('GROUP BY role_id')
+          ) {
+            const grouped = new Map<number, number>();
+            for (const ur of state.userRoles) {
+              grouped.set(ur.role_id, (grouped.get(ur.role_id) ?? 0) + 1);
+            }
+            const recordset = Array.from(grouped.entries()).map(
+              ([role_id, cnt]) => ({ role_id, cnt }),
+            );
+            return { recordset, rowsAffected: [recordset.length] };
+          }
+
+          if (
+            sqlText.includes('SELECT COUNT(1) AS cnt') &&
+            sqlText.includes('FROM dbo.gksk_user_roles') &&
+            sqlText.includes('WHERE role_id = @roleId')
+          ) {
+            const roleId = Number(params.roleId);
+            const cnt = state.userRoles.filter(
+              (ur) => ur.role_id === roleId,
+            ).length;
+            return { recordset: [{ cnt }], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_user_roles') &&
+            sqlText.includes('WHERE user_id = @userId')
+          ) {
+            const userId = Number(params.userId);
+            const rows = [...state.userRoles]
+              .filter((ur) => ur.user_id === userId)
+              .sort((a, b) => a.role_id - b.role_id);
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (sqlText.includes('FROM dbo.gksk_user_roles')) {
+            const rows = [...state.userRoles].sort((a, b) =>
+              a.user_id !== b.user_id
+                ? a.user_id - b.user_id
+                : a.role_id - b.role_id,
+            );
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          // 13. gksk_user_permissions
+          if (sqlText.includes('DELETE FROM dbo.gksk_user_permissions')) {
+            const userId = Number(params.userId);
+            let removed = 0;
+            for (let i = state.userPermissions.length - 1; i >= 0; i -= 1) {
+              if (state.userPermissions[i]?.user_id === userId) {
+                state.userPermissions.splice(i, 1);
+                removed += 1;
+              }
+            }
+            return { recordset: [], rowsAffected: [removed] };
+          }
+
+          if (sqlText.includes('INSERT INTO dbo.gksk_user_permissions')) {
+            const userId = Number(params.userId);
+            const permCode = String(params.permissionCode ?? '');
+            const effect = String(params.effect ?? '');
+            if (!state.users.some((u) => u.id === userId)) {
+              throw new Error(
+                `Vi phạm khóa ngoại gksk_user_permissions: user_id=${userId}`,
+              );
+            }
+            if (effect !== 'allow' && effect !== 'deny') {
+              throw new Error(
+                `Vi phạm ràng buộc ck_gksk_user_permissions_effect: effect=${effect}`,
+              );
+            }
+            if (
+              state.userPermissions.some(
+                (up) =>
+                  up.user_id === userId && up.permission_code === permCode,
+              )
+            ) {
+              throw new Error(
+                `Vi phạm khóa chính pk_gksk_user_permissions (${userId}, ${permCode})`,
+              );
+            }
+            state.userPermissions.push({
+              user_id: userId,
+              permission_code: permCode,
+              effect,
+            });
+            return { recordset: [], rowsAffected: [1] };
+          }
+
+          if (
+            sqlText.includes('FROM dbo.gksk_user_permissions') &&
+            sqlText.includes('WHERE user_id = @userId')
+          ) {
+            const userId = Number(params.userId);
+            const rows = state.userPermissions.filter(
+              (up) => up.user_id === userId,
+            );
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
+          if (sqlText.includes('FROM dbo.gksk_user_permissions')) {
+            const rows = [...state.userPermissions].sort(
+              (a, b) => a.user_id - b.user_id,
+            );
+            return { recordset: rows, rowsAffected: [rows.length] };
+          }
+
           return { recordset: [], rowsAffected: [0] };
         },
       };
@@ -1311,13 +1844,14 @@ export async function runMssqlIntegrationSuite(
 }> {
   let testsPassed = 0;
 
-  // Test 1: runMigrations tạo đủ 8 bảng gksk_* an toàn (001_init, 002_users, 003_cslt)
+  // Test 1: runMigrations tạo đủ 12 bảng gksk_* an toàn (001_init, 002_users, 003_cslt, 004_rbac)
   const applied = await runMigrations(pool);
   assert(
     applied.includes('001_init') &&
       applied.includes('002_users') &&
-      applied.includes('003_cslt'),
-    'runMigrations phải thực thi đầy đủ 001_init, 002_users và 003_cslt',
+      applied.includes('003_cslt') &&
+      applied.includes('004_rbac'),
+    'runMigrations phải thực thi đầy đủ 001_init, 002_users, 003_cslt và 004_rbac',
   );
 
   const repo = createRepositories(pool);
@@ -1585,6 +2119,134 @@ export async function runMssqlIntegrationSuite(
   );
   testsPassed += 1;
 
+  // Test 11: Kiểm thử 4 bảng RBAC (gksk_roles, gksk_role_permissions, gksk_user_roles, gksk_user_permissions) & ON DELETE CASCADE
+  const rbacRoleCode1 = `test_role_a_${uniqueSuffix}`;
+  const rbacRoleCode2 = `test_role_b_${uniqueSuffix}`;
+  const rbacUser1Name = `test_rbac_u1_${uniqueSuffix}`;
+  const rbacUser2Name = `test_rbac_u2_${uniqueSuffix}`;
+
+  const roleA = await repo.roles.create({
+    code: rbacRoleCode1,
+    name: `Nhóm kiểm thử A ${uniqueSuffix}`,
+    description: 'Nhóm GKSK mẫu kiểm thử MSSQL',
+    isSystem: false,
+    permissions: ['gksk.view', 'gksk.export', 'gksk.send'],
+  });
+  const roleB = await repo.roles.create({
+    code: rbacRoleCode2,
+    name: `Nhóm kiểm thử B ${uniqueSuffix}`,
+    description: 'Nhóm CSLT mẫu kiểm thử MSSQL',
+    isSystem: false,
+    permissions: ['cslt.view', 'cslt.export'],
+  });
+  assert(
+    roleA.permissions.length === 3 && roleB.permissions.length === 2,
+    'Tạo nhóm quyền kèm gksk_role_permissions thành công',
+  );
+
+  let duplicateBlocked = false;
+  try {
+    await repo.roles.create({
+      code: rbacRoleCode1.toUpperCase(),
+      name: 'Nhóm trùng mã',
+    });
+  } catch {
+    duplicateBlocked = true;
+  }
+  assert(
+    duplicateBlocked,
+    'Ràng buộc ux_gksk_roles_code phải chặn tạo nhóm trùng mã code',
+  );
+
+  const u1 = await repo.users.upsertByUsername({
+    username: rbacUser1Name,
+    passwordHash: '$2b$10$testrbac1',
+    fullName: 'TEST RBAC USER 1',
+    isActive: true,
+  });
+  const u2 = await repo.users.upsertByUsername({
+    username: rbacUser2Name,
+    passwordHash: '$2b$10$testrbac2',
+    fullName: 'TEST RBAC USER 2',
+    isActive: false,
+  });
+
+  await repo.roles.setUserRoles(u1.row.id, [roleA.id, roleB.id]);
+  await repo.roles.setUserRoles(u2.row.id, [roleA.id]);
+  await repo.roles.setUserPermissionOverrides(u1.row.id, [
+    { permissionCode: 'gksk.send', effect: 'deny' },
+    { permissionCode: 'users.manage', effect: 'allow' },
+  ]);
+
+  assert(
+    (await repo.roles.countUsersInRole(roleA.id)) === 2,
+    'countUsersInRole đếm đúng 2 thành viên thuộc roleA',
+  );
+  assert(
+    (await repo.roles.countActiveUsersWithRoleCode(rbacRoleCode1)) === 1,
+    'countActiveUsersWithRoleCode chỉ đếm tài khoản đang is_active=1',
+  );
+
+  const u1Access = await repo.roles.getUserAccess(u1.row.id);
+  assert(
+    u1Access.roleIds.length === 2 && u1Access.overrides.length === 2,
+    'getUserAccess đọc đúng gksk_user_roles và gksk_user_permissions',
+  );
+
+  // Xóa roleB -> ON DELETE CASCADE tự động xóa gksk_role_permissions và liên kết trong gksk_user_roles
+  const delRoleB = await repo.roles.deleteById(roleB.id);
+  assert(delRoleB === true, 'Xóa roleB thành công');
+  const u1AccessAfterRoleDel = await repo.roles.getUserAccess(u1.row.id);
+  assert(
+    u1AccessAfterRoleDel.roleIds.length === 1 &&
+      u1AccessAfterRoleDel.roleIds[0] === roleA.id,
+    'ON DELETE CASCADE tự gỡ roleB khỏi gksk_user_roles của u1',
+  );
+
+  // Xóa user u1 -> ON DELETE CASCADE tự động xóa gksk_user_roles & gksk_user_permissions của u1
+  const delU1 = await repo.users.deleteById(u1.row.id);
+  assert(delU1 === true, 'Xóa user kiểm thử u1 thành công');
+  assert(
+    (await repo.roles.countUsersInRole(roleA.id)) === 1,
+    'ON DELETE CASCADE khi xóa user tự giảm số thành viên của roleA',
+  );
+  const u1AccessAfterUserDel = await repo.roles.getUserAccess(u1.row.id);
+  assert(
+    u1AccessAfterUserDel.roleIds.length === 0 &&
+      u1AccessAfterUserDel.overrides.length === 0,
+    'ON DELETE CASCADE tự xóa sạch gksk_user_roles & gksk_user_permissions khi xóa user',
+  );
+
+  // Dọn sạch u2 và roleA tạm thời
+  await repo.users.deleteById(u2.row.id);
+  await repo.roles.deleteById(roleA.id);
+  testsPassed += 1;
+
+  // Test 12: Kiểm thử hasMigrationMarker & markMigrationApplied (idempotent) và nhóm super_admin 17 quyền
+  assert(
+    SUPER_ADMIN_ROLE_CODE === 'super_admin' && ALL_PERMISSIONS.length === 17,
+    'Danh mục SUPER_ADMIN_ROLE_CODE và 17 ALL_PERMISSIONS chuẩn xác',
+  );
+  assert(
+    await repo.roles.hasMigrationMarker('004_rbac'),
+    'hasMigrationMarker phải nhận diện phiên bản 004_rbac đã chạy trong gksk_schema_migrations',
+  );
+  if (modeLabel.startsWith('STATEFUL_TSQL_POOL_EMULATOR')) {
+    assert(
+      (await repo.roles.hasMigrationMarker('rbac_bootstrap_v1')) === false,
+      'Trước bootstrap chưa có dấu mốc rbac_bootstrap_v1',
+    );
+    const firstMark = await repo.roles.markMigrationApplied('rbac_bootstrap_v1');
+    const secondMark = await repo.roles.markMigrationApplied('rbac_bootstrap_v1');
+    assert(
+      firstMark === true &&
+        secondMark === false &&
+        (await repo.roles.hasMigrationMarker('rbac_bootstrap_v1')) === true,
+      'markMigrationApplied hoạt động idempotent trên dbo.gksk_schema_migrations',
+    );
+  }
+  testsPassed += 1;
+
   return {
     mode: modeLabel,
     appliedMigrations: applied,
@@ -1642,8 +2304,10 @@ async function main(): Promise<void> {
   const migrationsDir = resolveDefaultMigrationsDir();
   const initSqlPath = path.join(migrationsDir, '001_init.sql');
   const csltSqlPath = path.join(migrationsDir, '003_cslt.sql');
+  const rbacSqlPath = path.join(migrationsDir, '004_rbac.sql');
   assert(fs.existsSync(initSqlPath), 'Phải tồn tại file 001_init.sql');
   assert(fs.existsSync(csltSqlPath), 'Phải tồn tại file 003_cslt.sql');
+  assert(fs.existsSync(rbacSqlPath), 'Phải tồn tại file 004_rbac.sql');
   assert(FIELD_ORDER.length === 25, 'Đủ 25 trường chuẩn BHXH');
 
   const liveDbConfig = resolveLiveMssqlConfigFromEnv();
@@ -1659,7 +2323,7 @@ async function main(): Promise<void> {
         `LIVE_MSSQL (${safePoolCfg.server}:${safePoolCfg.port ?? 1433}/${safePoolCfg.database})`,
       );
       process.stdout.write(
-        `[test:mssql] PASS 100% trên MSSQL thật: ${summary.testsPassed}/10 nhóm kiểm thử, ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}] hoạt động an toàn.\n`,
+        `[test:mssql] PASS 100% trên MSSQL thật: ${summary.testsPassed}/12 nhóm kiểm thử, ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}] hoạt động an toàn.\n`,
       );
     } finally {
       await pool.close();
@@ -1673,18 +2337,18 @@ async function main(): Promise<void> {
   const { pool, state } = createStatefulMssqlPoolEmulator();
   const summary = await runMssqlIntegrationSuite(
     pool,
-    'STATEFUL_TSQL_POOL_EMULATOR (001_init + 002_users + 003_cslt + MssqlRepositories)',
+    'STATEFUL_TSQL_POOL_EMULATOR (001_init + 002_users + 003_cslt + 004_rbac + MssqlRepositories)',
   );
   assert(
     state.tablesCreated.size === GKSK_TABLE_NAMES.length,
     `Phải tạo đủ ${GKSK_TABLE_NAMES.length} bảng tiền tố gksk_* (thực tế: ${state.tablesCreated.size})`,
   );
   assert(
-    state.indexesCreated.size === 7,
-    `Phải tạo đủ 7 chỉ mục tiền tố ix_gksk_* (thực tế: ${state.indexesCreated.size})`,
+    state.indexesCreated.size === 8,
+    `Phải tạo đủ 8 chỉ mục tiền tố ix_gksk_* (thực tế: ${state.indexesCreated.size})`,
   );
   process.stdout.write(
-    `[test:mssql] PASS 100%: ${summary.testsPassed}/10 nhóm kiểm thử MssqlRepositories (${state.sqlCallLog.length} câu lệnh T-SQL tham số hóa đã thực thi trên ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}]).\n`,
+    `[test:mssql] PASS 100%: ${summary.testsPassed}/12 nhóm kiểm thử MssqlRepositories (${state.sqlCallLog.length} câu lệnh T-SQL tham số hóa đã thực thi trên ${summary.tablesVerified.length} bảng [${summary.tablesVerified.join(', ')}]).\n`,
   );
 }
 

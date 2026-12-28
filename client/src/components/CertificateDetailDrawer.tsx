@@ -23,6 +23,8 @@ export interface CertificateDetailDrawerProps {
   readonly certificateId: number | null;
   readonly initialTab?: DrawerTabKey;
   readonly refreshCounter?: number;
+  readonly canExport?: boolean;
+  readonly canSend?: boolean;
   readonly onClose: () => void;
   readonly onRequestSend?: (
     certId: number,
@@ -149,6 +151,8 @@ export function CertificateDetailDrawer({
   certificateId,
   initialTab = 'fields',
   refreshCounter = 0,
+  canExport = true,
+  canSend = true,
   onClose,
   onRequestSend,
   onCertificateUpdated,
@@ -396,7 +400,7 @@ export function CertificateDetailDrawer({
             </div>
 
             <div className="drawer-header-actions">
-              {detail && detail.status !== 'invalid' && onRequestSend && (
+              {canSend && detail && detail.status !== 'invalid' && onRequestSend && (
                 <button
                   type="button"
                   className="btn-primary btn-sm"
@@ -614,6 +618,7 @@ export function CertificateDetailDrawer({
                     status={detail.status}
                     xml={detail.xml}
                     dataSha256={detail.dataSha256}
+                    canExport={canExport}
                   />
                 </div>
               </div>
@@ -661,7 +666,7 @@ export function CertificateDetailDrawer({
                               server_submission_id &amp; server_certificate_id
                             </th>
                             <th scope="col">Chi tiết lỗi / cảnh báo</th>
-                            <th scope="col">Thao tác</th>
+                            {canSend && <th scope="col">Thao tác</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -786,21 +791,23 @@ export function CertificateDetailDrawer({
                                   />
                                 </td>
 
-                                <td>
-                                  <button
-                                    type="button"
-                                    className="btn-secondary btn-sm"
-                                    disabled={refreshingSubId === sub.id}
-                                    data-testid={`drawer-refresh-sub-btn-${sub.id}`}
-                                    onClick={() => {
-                                      void handleRefreshSubmission(sub);
-                                    }}
-                                  >
-                                    {refreshingSubId === sub.id
-                                      ? 'Đang tra...'
-                                      : '🔍 Tra lại trạng thái'}
-                                  </button>
-                                </td>
+                                {canSend && (
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="btn-secondary btn-sm"
+                                      disabled={refreshingSubId === sub.id}
+                                      data-testid={`drawer-refresh-sub-btn-${sub.id}`}
+                                      onClick={() => {
+                                        void handleRefreshSubmission(sub);
+                                      }}
+                                    >
+                                      {refreshingSubId === sub.id
+                                        ? 'Đang tra...'
+                                        : '🔍 Tra lại trạng thái'}
+                                    </button>
+                                  </td>
+                                )}
                               </tr>
                             );
                           })}

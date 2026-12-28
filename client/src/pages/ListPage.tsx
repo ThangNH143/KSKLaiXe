@@ -9,9 +9,17 @@ import {
   type MouseEvent,
 } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { CertificateStatus, IssueSeverity, ReconcileTab } from '@gksk/shared';
+import {
+  ALL_PERMISSIONS,
+  hasPermission,
+  type CertificateStatus,
+  type IssueSeverity,
+  type PermissionCode,
+  type ReconcileTab,
+} from '@gksk/shared';
 import {
   ApiError,
+  deleteCertificate,
   downloadCertificateXml,
   downloadCertificatesXmlZip,
   downloadReconcileExcel,
@@ -168,6 +176,7 @@ function buildCombinedDisplayIssues(
 
 export interface ListPageProps {
   readonly config?: PublicConfig | null;
+  readonly permissions?: readonly PermissionCode[];
 }
 
 /**
@@ -176,7 +185,14 @@ export interface ListPageProps {
  * và Ngăn trượt (`CertificateDetailDrawer`) Chi tiết chỉ đọc 25 trường + Xem trước XML + Lịch sử gửi.
  * Tuyệt đối không hiển thị 4 trường nhạy cảm (`NONGDOCON`, `MATUY`, `LYDO`, `TINHTRANGBENH`) trên bảng danh sách.
  */
-export function ListPage({ config }: ListPageProps) {
+export function ListPage({
+  config,
+  permissions = ALL_PERMISSIONS,
+}: ListPageProps) {
+  const canImport = hasPermission(permissions, 'gksk.import');
+  const canExport = hasPermission(permissions, 'gksk.export');
+  const canSend = hasPermission(permissions, 'gksk.send');
+  const canDelete = hasPermission(permissions, 'gksk.delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const tableCaptionId = useId();
   const batchSelectId = useId();
@@ -246,6 +262,12 @@ export function ListPage({ config }: ListPageProps) {
   const [drawerInitialTab, setDrawerInitialTab] =
     useState<DrawerTabKey>('fields');
   const [drawerRefreshCounter, setDrawerRefreshCounter] = useState<number>(0);
+
+  // RBAC-S3 — Xóa cục bộ giấy GKSK (inline modal, không dùng window.confirm)
+  const [deleteTarget, setDeleteTarget] = useState<CertificateListItem | null>(
+    null,
+  );
+  const [deletingCert, setDeletingCert] = useState<boolean>(false);
 
   const isProduction = config?.appEnv === 'production';
 
@@ -968,6 +990,34 @@ export function ListPage({ config }: ListPageProps) {
     }
   }
 
+  async function handleConfirmDeleteCertificate() {
+    if (!deleteTarget) {
+      return;
+    }
+    setDeletingCert(true);
+    setErrorMessage(null);
+    setActionNotice(null);
+    try {
+      await deleteCertificate(deleteTarget.id);
+      setActionNotice(
+        `Đã xóa cục bộ giấy khám sức khỏe số ${deleteTarget.so}.`,
+      );
+      if (drawerCertId === deleteTarget.id) {
+        setDrawerCertId(null);
+      }
+      setDeleteTarget(null);
+      await fetchCertificatesData({ silent: true, preserveSelection: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage('Không thể xóa giấy khám sức khỏe cục bộ.');
+      }
+    } finally {
+      setDeletingCert(false);
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const hasActiveFilters =
     selectedBatchId !== undefined ||
@@ -1130,63 +1180,77 @@ export function ListPage({ config }: ListPageProps) {
         </div>
 
         {/* Các nút công cụ Xuất dữ liệu, Đẩy cổng hàng loạt & Đối soát */}
-        <div className="heading-actions" data-testid="export-toolbar">
-          <button
-            type="button"
-            className="btn-primary"
-            data-testid="batch-send-btn"
-            disabled={
-              selectedSendableItems.length === 0 ||
-              startingBatch ||
-              activeJob?.status === 'running'
-            }
-            onClick={() => {
-              openBatchConfirmModal(
-                selectedSendableItems.map((item) => ({
-                  id: item.id,
-                  so: item.so,
-                  status: item.status,
-                })),
-              );
-            }}
-          >
-            {activeJob?.status === 'running'
-              ? `⏳ Đang đẩy cổng (${activeJob.done}/${activeJob.total})...`
-              : `🚀 Đẩy cổng các giấy đã chọn (${selectedSendableItems.length})`}
-          </button>
+        {(canSend || canExport || canImport) && (
+          <div className="heading-actions" data-testid="export-toolbar">
+            {canSend && (
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="batch-send-btn"
+                disabled={
+                  selectedSendableItems.length === 0 ||
+                  startingBatch ||
+                  activeJob?.status === 'running'
+                }
+                onClick={() => {
+                  openBatchConfirmModal(
+                    selectedSendableItems.map((item) => ({
+                      id: item.id,
+                      so: item.so,
+                      status: item.status,
+                    })),
+                  );
+                }}
+              >
+                {activeJob?.status === 'running'
+                  ? `⏳ Đang đẩy cổng (${activeJob.done}/${activeJob.total})...`
+                  : `🚀 Đẩy cổng các giấy đã chọn (${selectedSendableItems.length})`}
+              </button>
+            )}
 
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="export-reconcile-excel-btn"
-            onClick={() => {
-              void handleExportReconcileExcel();
-            }}
-            disabled={exportingExcel}
-          >
-            {exportingExcel
-              ? 'Đang xuất Excel đối soát...'
-              : '📊 Xuất Excel đối soát (29 cột)'}
-          </button>
+            {canExport && (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  data-testid="export-reconcile-excel-btn"
+                  onClick={() => {
+                    void handleExportReconcileExcel();
+                  }}
+                  disabled={exportingExcel}
+                >
+                  {exportingExcel
+                    ? 'Đang xuất Excel đối soát...'
+                    : '📊 Xuất Excel đối soát (29 cột)'}
+                </button>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="download-xml-zip-btn"
-            onClick={() => {
-              void handleDownloadXmlZip();
-            }}
-            disabled={downloadingZip || selectedValidIds.length === 0}
-          >
-            {downloadingZip
-              ? 'Đang đóng gói ZIP...'
-              : `📦 Tải XML (.zip) (${selectedValidIds.length})`}
-          </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  data-testid="download-xml-zip-btn"
+                  onClick={() => {
+                    void handleDownloadXmlZip();
+                  }}
+                  disabled={downloadingZip || selectedValidIds.length === 0}
+                >
+                  {downloadingZip
+                    ? 'Đang đóng gói ZIP...'
+                    : `📦 Tải XML (.zip) (${selectedValidIds.length})`}
+                </button>
+              </>
+            )}
 
-          <Link to="/import" className="btn-secondary">
-            📥 Import Excel
-          </Link>
-        </div>
+            {canImport && (
+              <Link
+                to="/import"
+                className="btn-secondary"
+                data-testid="list-import-link"
+              >
+                📥 Import Excel
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Thanh thẻ đối soát & 4 Tab lọc nhanh */}
@@ -1326,8 +1390,14 @@ export function ListPage({ config }: ListPageProps) {
           </div>
         ) : items.length === 0 ? (
           <div className="empty-preview-box" data-testid="list-empty-state">
-            Không có giấy khám sức khỏe nào khớp với bộ lọc hiện tại. Bạn có thể{' '}
-            <Link to="/import">Import file Excel</Link> để nạp dữ liệu đối soát.
+            Không có giấy khám sức khỏe nào khớp với bộ lọc hiện tại.
+            {canImport ? (
+              <>
+                {' '}
+                Bạn có thể <Link to="/import">Import file Excel</Link> để nạp dữ
+                liệu đối soát.
+              </>
+            ) : null}
           </div>
         ) : (
           <>
@@ -1545,59 +1615,63 @@ export function ListPage({ config }: ListPageProps) {
                               Chi tiết
                             </button>
 
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              disabled={
-                                isInvalid || downloadingXmlId === item.id
-                              }
-                              onClick={() => {
-                                void handleDownloadSingleXml(item);
-                              }}
-                              title={
-                                isInvalid
-                                  ? 'Giấy đang có lỗi dữ liệu Excel, không thể xuất XML'
-                                  : `Tải file ${item.so}.xml`
-                              }
-                              data-testid={`download-xml-btn-${item.id}`}
-                            >
-                              {downloadingXmlId === item.id
-                                ? 'Đang tải...'
-                                : 'Tải <SO>.xml'}
-                            </button>
+                            {canExport && (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                disabled={
+                                  isInvalid || downloadingXmlId === item.id
+                                }
+                                onClick={() => {
+                                  void handleDownloadSingleXml(item);
+                                }}
+                                title={
+                                  isInvalid
+                                    ? 'Giấy đang có lỗi dữ liệu Excel, không thể xuất XML'
+                                    : `Tải file ${item.so}.xml`
+                                }
+                                data-testid={`download-xml-btn-${item.id}`}
+                              >
+                                {downloadingXmlId === item.id
+                                  ? 'Đang tải...'
+                                  : 'Tải <SO>.xml'}
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              className={`btn-sm ${
-                                item.status === 'error'
-                                  ? 'btn-retry-warning'
-                                  : 'btn-primary'
-                              }`}
-                              disabled={isInvalid || isSendingRow}
-                              onClick={() => {
-                                handleRequestSingleSend(
-                                  item.id,
-                                  item.so,
-                                  item.status,
-                                );
-                              }}
-                              title={
-                                isInvalid
-                                  ? 'Giấy đang có lỗi dữ liệu Excel, không thể đẩy cổng'
+                            {canSend && (
+                              <button
+                                type="button"
+                                className={`btn-sm ${
+                                  item.status === 'error'
+                                    ? 'btn-retry-warning'
+                                    : 'btn-primary'
+                                }`}
+                                disabled={isInvalid || isSendingRow}
+                                onClick={() => {
+                                  handleRequestSingleSend(
+                                    item.id,
+                                    item.so,
+                                    item.status,
+                                  );
+                                }}
+                                title={
+                                  isInvalid
+                                    ? 'Giấy đang có lỗi dữ liệu Excel, không thể đẩy cổng'
+                                    : item.status === 'error'
+                                      ? 'Gửi lại gói tin lỗi mạng (giữ nguyên msg_id)'
+                                      : 'Đẩy cổng Sở Y tế'
+                                }
+                                data-testid={`send-cert-btn-${item.id}`}
+                              >
+                                {isSendingRow
+                                  ? 'Đang gửi...'
                                   : item.status === 'error'
-                                    ? 'Gửi lại gói tin lỗi mạng (giữ nguyên msg_id)'
-                                    : 'Đẩy cổng Sở Y tế'
-                              }
-                              data-testid={`send-cert-btn-${item.id}`}
-                            >
-                              {isSendingRow
-                                ? 'Đang gửi...'
-                                : item.status === 'error'
-                                  ? '🔄 Gửi lại'
-                                  : 'Đẩy cổng'}
-                            </button>
+                                    ? '🔄 Gửi lại'
+                                    : 'Đẩy cổng'}
+                              </button>
+                            )}
 
-                            {item.latestSubmission && (
+                            {canSend && item.latestSubmission && (
                               <button
                                 type="button"
                                 className="btn-secondary btn-sm"
@@ -1611,6 +1685,19 @@ export function ListPage({ config }: ListPageProps) {
                                 {refreshingRowId === item.id
                                   ? 'Đang tra...'
                                   : 'Tra trạng thái'}
+                              </button>
+                            )}
+
+                            {canDelete && (
+                              <button
+                                type="button"
+                                className="btn-ghost btn-sm cslt-delete-btn"
+                                disabled={item.status === 'sending'}
+                                onClick={() => setDeleteTarget(item)}
+                                title="Xóa giấy khám sức khỏe khỏi CSDL nội bộ"
+                                data-testid={`delete-cert-btn-${item.id}`}
+                              >
+                                🗑️ Xóa
                               </button>
                             )}
                           </div>
@@ -1817,17 +1904,75 @@ export function ListPage({ config }: ListPageProps) {
         </div>
       </dialog>
 
+      {/* Modal xác nhận xóa cục bộ giấy GKSK (không dùng window.confirm) */}
+      {deleteTarget && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingCert) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <div
+            className="modal-dialog cslt-compact-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gksk-delete-cert-title"
+            data-testid="delete-cert-confirm-modal"
+          >
+            <h2 id="gksk-delete-cert-title" className="modal-title">
+              🗑️ Xác nhận xóa giấy GKSK cục bộ
+            </h2>
+            <p className="sys-panel-desc">
+              Bạn có chắc chắn muốn xóa giấy số{' '}
+              <strong>{deleteTarget.so}</strong> (
+              {deleteTarget.fields.HOTEN || '—'}) và toàn bộ lịch sử đẩy liên
+              quan khỏi CSDL nội bộ?
+            </p>
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingCert}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  void handleConfirmDeleteCertificate();
+                }}
+                disabled={deletingCert}
+                data-testid="confirm-delete-cert-btn"
+              >
+                {deletingCert ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* S16 — Ngăn trượt (Drawer) Chi tiết chỉ đọc mở bên phải bảng đối soát */}
       <CertificateDetailDrawer
         certificateId={drawerCertId}
         initialTab={drawerInitialTab}
         refreshCounter={drawerRefreshCounter}
+        canExport={canExport}
+        canSend={canSend}
         onClose={() => {
           setDrawerCertId(null);
         }}
-        onRequestSend={(id, so, status) => {
-          handleRequestSingleSend(id, so, status);
-        }}
+        onRequestSend={
+          canSend
+            ? (id, so, status) => {
+                handleRequestSingleSend(id, so, status);
+              }
+            : undefined
+        }
         onCertificateUpdated={() => {
           void fetchCertificatesData({ silent: true, preserveSelection: true });
         }}

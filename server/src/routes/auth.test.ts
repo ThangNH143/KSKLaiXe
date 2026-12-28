@@ -12,7 +12,6 @@ import type { AppConfig } from '../config.js';
 import { createLogger } from '../logger.js';
 import {
   CSRF_HEADER_VALUE,
-  isSystemAdminUsername,
   listExpressRoutes,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
@@ -487,11 +486,21 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
   it('6. Quản trị người dùng (dbo.gksk_users), đăng nhập kết hợp DB + .env fallback, đổi mật khẩu cá nhân, khóa user và Kiểm tra kết nối SYT/Database', async () => {
     const app = createApp();
 
-    // 1. Đăng nhập bằng tài khoản dự phòng .env (admin)
+    // 1. Đăng nhập bằng tài khoản dự phòng .env (admin -> super_admin ngầm định)
     const { agent: adminAgent, res: adminLogin } = await loginAgent(app);
     expect(adminLogin.status).toBe(200);
+    expect(adminLogin.body.isSystemAdmin).toBe(true);
+    expect(adminLogin.body.isSuperAdmin).toBe(true);
 
-    // 2. Tạo tài khoản mới "thangnh" qua POST /api/users
+    // Lấy ID nhóm super_admin từ GET /api/roles để gán tường minh khi tạo quản trị viên mới
+    const rolesRes = await adminAgent.get('/api/roles');
+    expect(rolesRes.status).toBe(200);
+    const superAdminRole = (
+      rolesRes.body.items as Array<{ id: number; code: string }>
+    ).find((r) => r.code === 'super_admin');
+    expect(superAdminRole).toBeDefined();
+
+    // 2. Tạo tài khoản mới "thangnh" kèm nhóm super_admin qua POST /api/users
     const createRes = await adminAgent
       .post('/api/users')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
@@ -499,12 +508,14 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
         username: 'thangnh',
         password: 'ThangPassword@2026',
         fullName: 'Nguyễn Hoàng Thắng',
+        roleIds: [superAdminRole!.id],
       });
     expect(createRes.status).toBe(201);
     expect(createRes.body.created).toBe(true);
     expect(createRes.body.user.username).toBe('thangnh');
     expect(createRes.body.user.fullName).toBe('Nguyễn Hoàng Thắng');
     expect(createRes.body.user.isActive).toBe(true);
+    expect(createRes.body.user.isSuperAdmin).toBe(true);
     expect(createRes.body.user.passwordHash).toBeUndefined();
 
     // 3. Lấy danh sách user qua GET /api/users (không bao giờ trả passwordHash)
@@ -654,14 +665,9 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
       'NewCsytPass#WithHash$2026',
     );
 
-    // 10. Kiểm tra phân quyền chỉ cho 3 tài khoản (admin, thangnh, kienvd) dùng Hệ thống & Tài khoản / Cấu hình nóng CSYT;
-    //     user thường (vd: nhanvien_khth) bị chặn 403 trên /api/users* và /api/system/* nhưng vẫn đổi mật khẩu cá nhân bình thường
-    expect(isSystemAdminUsername('admin')).toBe(true);
-    expect(isSystemAdminUsername('thangnh')).toBe(true);
-    expect(isSystemAdminUsername('KIENVD')).toBe(true);
-    expect(isSystemAdminUsername('nhanvien_khth')).toBe(false);
-
-    // Tạo tài khoản quản trị thứ 3: kienvd
+    // 10. Kiểm tra phân quyền động RBAC: tài khoản được gán quyền quản trị truy cập được /api/system/*,
+    //     user thường tạo mới mặc định 0 quyền (vd: nhanvien_khth) bị chặn 403 FORBIDDEN_PERMISSION trên /api/users* và /api/system/*
+    //     nhưng vẫn đổi mật khẩu cá nhân bình thường
     const createKienRes = await adminAgent
       .post('/api/users')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
@@ -669,6 +675,7 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
         username: 'kienvd',
         password: 'KienPassword@2026',
         fullName: 'Vũ Đức Kiên',
+        roleIds: [superAdminRole!.id],
       });
     expect(createKienRes.status).toBe(201);
 
@@ -678,7 +685,7 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
     const kienCfgRes = await kienLogin.agent.get('/api/system/gksk-config');
     expect(kienCfgRes.status).toBe(200);
 
-    // Tạo tài khoản nhân viên thường: nhanvien_khth
+    // Tạo tài khoản nhân viên thường (không truyền roleIds -> mặc định [] 0 quyền): nhanvien_khth
     const createStaffRes = await adminAgent
       .post('/api/users')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
@@ -688,6 +695,8 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
         fullName: 'Nhân viên KHTH',
       });
     expect(createStaffRes.status).toBe(201);
+    expect(createStaffRes.body.user.roles).toEqual([]);
+    expect(createStaffRes.body.user.isSuperAdmin).toBe(false);
 
     const staffLogin = await loginAgent(
       app,
@@ -696,28 +705,35 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
     );
     expect(staffLogin.res.status).toBe(200);
     expect(staffLogin.res.body.isSystemAdmin).toBe(false);
+    expect(staffLogin.res.body.permissions).toEqual([]);
 
-    // User thường bị chặn 403 FORBIDDEN_SYSTEM_ADMIN trên /api/users* và /api/system/*
+    // User thường bị chặn 403 FORBIDDEN_PERMISSION trên /api/users* và /api/system/*
     const staffGetUsers = await staffLogin.agent.get('/api/users');
     expect(staffGetUsers.status).toBe(403);
-    expect(staffGetUsers.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffGetUsers.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffGetUsers.body.error.requiredPermission).toBe('users.manage');
 
     const staffGetSysCfg = await staffLogin.agent.get('/api/system/gksk-config');
     expect(staffGetSysCfg.status).toBe(403);
-    expect(staffGetSysCfg.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffGetSysCfg.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffGetSysCfg.body.error.requiredPermission).toBe('system.config_gksk');
 
     const staffPutSysCfg = await staffLogin.agent
       .put('/api/system/gksk-config')
       .set('X-Requested-With', CSRF_HEADER_VALUE)
       .send({ action: 'update', username: '75009' });
     expect(staffPutSysCfg.status).toBe(403);
-    expect(staffPutSysCfg.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffPutSysCfg.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffPutSysCfg.body.error.requiredPermission).toBe('system.config_gksk');
 
     const staffCheckConn = await staffLogin.agent
       .post('/api/system/check-connection')
       .set('X-Requested-With', CSRF_HEADER_VALUE);
     expect(staffCheckConn.status).toBe(403);
-    expect(staffCheckConn.body.error.code).toBe('FORBIDDEN_SYSTEM_ADMIN');
+    expect(staffCheckConn.body.error.code).toBe('FORBIDDEN_PERMISSION');
+    expect(staffCheckConn.body.error.requiredPermission).toBe(
+      'system.check_connection',
+    );
 
     // Nhưng user thường vẫn đổi mật khẩu cá nhân của chính mình bình thường (200 OK)
     const staffChangePass = await staffLogin.agent

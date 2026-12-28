@@ -8,13 +8,16 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import { hasPermission, isSystemAdminPermissions } from '@gksk/shared';
 import {
+  ApiError,
   fetchCurrentUser,
   fetchPublicConfig,
-  isSystemAdminUsername,
   logout,
+  normalizeAuthSession,
+  resolveDefaultRoute,
   setUnauthorizedHandler,
-  type AuthUser,
+  type AuthSessionResponse,
   type PublicConfig,
 } from './api';
 import { EnvBanner } from './components/EnvBanner';
@@ -23,21 +26,33 @@ import { CsltPage } from './pages/CsltPage';
 import { ImportPage } from './pages/ImportPage';
 import { ListPage } from './pages/ListPage';
 import { LoginPage } from './pages/LoginPage';
+import { NoPermissionPage } from './pages/NoPermissionPage';
 
 interface AuthenticatedShellProps {
   config: PublicConfig | null;
-  user: AuthUser;
+  session: AuthSessionResponse;
   onLogout: () => Promise<void>;
+  onSessionRefresh: () => Promise<void>;
 }
 
 function AuthenticatedShell({
   config,
-  user,
+  session,
   onLogout,
+  onSessionRefresh,
 }: AuthenticatedShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
-  const canAccessSystemAdmin = isSystemAdminUsername(user.username);
+
+  const permissions = session.permissions;
+  const user = session.user;
+  const canViewGksk = hasPermission(permissions, 'gksk.view');
+  const canImportGksk = hasPermission(permissions, 'gksk.import');
+  const canViewCslt = hasPermission(permissions, 'cslt.view');
+  const canAccessSystemAdmin =
+    session.isSystemAdmin || isSystemAdminPermissions(permissions);
+  const defaultRoute = resolveDefaultRoute(permissions);
+  const hasAnyNavLink = canViewGksk || canImportGksk || canViewCslt;
 
   async function handleLogoutClick() {
     setLoggingOut(true);
@@ -59,13 +74,16 @@ function AuthenticatedShell({
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-block">
-            <Link to="/" className="brand-link">
+            <Link to={defaultRoute ?? '/'} className="brand-link">
               <span className="brand-mark" aria-hidden="true">
                 GK
               </span>
               <span className="brand-text">
                 <span className="brand-title">GKSKLaiXe</span>
-                <span className="brand-facility" data-testid="header-facility-info">
+                <span
+                  className="brand-facility"
+                  data-testid="header-facility-info"
+                >
                   {config
                     ? `CSYT ${config.facilityId} · ${config.facilityName}`
                     : 'Cơ sở Y tế'}
@@ -84,25 +102,46 @@ function AuthenticatedShell({
             </span>
           </div>
 
-          <nav className="primary-nav" aria-label="Điều hướng chính">
-            <ul className="nav-list">
-              <li>
-                <NavLink to="/" end className="nav-link">
-                  Danh sách &amp; Đối soát
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/import" className="nav-link">
-                  Import Excel
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/cslt" className="nav-link" data-testid="nav-link-cslt">
-                  Lưu trú (CSLT)
-                </NavLink>
-              </li>
-            </ul>
-          </nav>
+          {hasAnyNavLink && (
+            <nav className="primary-nav" aria-label="Điều hướng chính">
+              <ul className="nav-list">
+                {canViewGksk && (
+                  <li>
+                    <NavLink
+                      to="/"
+                      end
+                      className="nav-link"
+                      data-testid="nav-link-gksk-list"
+                    >
+                      Danh sách &amp; Đối soát
+                    </NavLink>
+                  </li>
+                )}
+                {canImportGksk && (
+                  <li>
+                    <NavLink
+                      to="/import"
+                      className="nav-link"
+                      data-testid="nav-link-import"
+                    >
+                      Import Excel
+                    </NavLink>
+                  </li>
+                )}
+                {canViewCslt && (
+                  <li>
+                    <NavLink
+                      to="/cslt"
+                      className="nav-link"
+                      data-testid="nav-link-cslt"
+                    >
+                      Lưu trú (CSLT)
+                    </NavLink>
+                  </li>
+                )}
+              </ul>
+            </nav>
+          )}
 
           <div className="account-actions">
             <span className="user-pill" data-testid="current-username">
@@ -114,7 +153,9 @@ function AuthenticatedShell({
               onClick={() => setSystemModalOpen(true)}
               data-testid="open-system-admin-btn"
             >
-              {canAccessSystemAdmin ? '⚙️ Hệ thống & Tài khoản' : '🔑 Đổi mật khẩu'}
+              {canAccessSystemAdmin
+                ? '⚙️ Hệ thống & Tài khoản'
+                : '🔑 Đổi mật khẩu'}
             </button>
             <button
               type="button"
@@ -123,6 +164,7 @@ function AuthenticatedShell({
                 void handleLogoutClick();
               }}
               disabled={loggingOut}
+              data-testid="header-logout-btn"
             >
               {loggingOut ? 'Đang thoát...' : 'Đăng xuất'}
             </button>
@@ -135,15 +177,62 @@ function AuthenticatedShell({
         onClose={() => setSystemModalOpen(false)}
         config={config}
         currentUser={user}
+        permissions={permissions}
+        isSuperAdmin={session.isSuperAdmin}
+        onSessionRefresh={onSessionRefresh}
       />
 
       <main id="main-content" className="workspace-main">
-        <Routes>
-          <Route path="/" element={<ListPage config={config} />} />
-          <Route path="/import" element={<ImportPage />} />
-          <Route path="/cslt" element={<CsltPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        {defaultRoute === null ? (
+          <Routes>
+            <Route
+              path="*"
+              element={
+                <NoPermissionPage
+                  username={user.username}
+                  canAccessSystemAdmin={canAccessSystemAdmin}
+                  onOpenSystemModal={() => setSystemModalOpen(true)}
+                  onLogout={handleLogoutClick}
+                  loggingOut={loggingOut}
+                />
+              }
+            />
+          </Routes>
+        ) : (
+          <Routes>
+            <Route
+              path="/"
+              element={
+                canViewGksk ? (
+                  <ListPage config={config} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultRoute} replace />
+                )
+              }
+            />
+            <Route
+              path="/import"
+              element={
+                canImportGksk ? (
+                  <ImportPage />
+                ) : (
+                  <Navigate to={defaultRoute} replace />
+                )
+              }
+            />
+            <Route
+              path="/cslt"
+              element={
+                canViewCslt ? (
+                  <CsltPage permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultRoute} replace />
+                )
+              }
+            />
+            <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+          </Routes>
+        )}
       </main>
     </div>
   );
@@ -151,18 +240,29 @@ function AuthenticatedShell({
 
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleUnauthorized = useCallback(() => {
-    setUser(null);
-    setSessionNotice('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-    navigate('/login', { replace: true });
-  }, [navigate]);
+  const handleUnauthorized = useCallback(
+    (err: ApiError) => {
+      setSession(null);
+      if (err.code === 'ACCOUNT_DISABLED') {
+        setSessionNotice(
+          'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+        );
+      } else {
+        setSessionNotice(
+          'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        );
+      }
+      navigate('/login', { replace: true });
+    },
+    [navigate],
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(handleUnauthorized);
@@ -189,9 +289,9 @@ export function App() {
       }
 
       if (userResult.status === 'fulfilled') {
-        setUser(userResult.value.user);
+        setSession(normalizeAuthSession(userResult.value));
       } else {
-        setUser(null);
+        setSession(null);
       }
 
       setInitializing(false);
@@ -203,10 +303,23 @@ export function App() {
     };
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    try {
+      const latest = await fetchCurrentUser();
+      setSession(normalizeAuthSession(latest));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized(err);
+      }
+    }
+  }, [handleUnauthorized]);
+
   // Cập nhật tiêu đề trang SPA theo từng route (WCAG 2.4.2 Page Titled)
   useEffect(() => {
-    if (!user || location.pathname === '/login') {
+    if (!session || location.pathname === '/login') {
       document.title = 'Đăng nhập | GKSKLaiXe';
+    } else if (resolveDefaultRoute(session.permissions) === null) {
+      document.title = 'Chưa được phân quyền | GKSKLaiXe';
     } else if (location.pathname === '/import') {
       document.title = 'Import Excel | GKSKLaiXe';
     } else if (location.pathname === '/cslt') {
@@ -214,7 +327,7 @@ export function App() {
     } else {
       document.title = 'Danh sách & Đối soát | GKSKLaiXe';
     }
-  }, [user, location.pathname]);
+  }, [session, location.pathname]);
 
   async function handleLogout() {
     try {
@@ -222,16 +335,18 @@ export function App() {
     } catch {
       // Vẫn xóa trạng thái cục bộ ngay cả khi máy chủ đã thu hồi phiên trước đó
     } finally {
-      setUser(null);
+      setSession(null);
       setSessionNotice(null);
       navigate('/login', { replace: true });
     }
   }
 
-  function handleLoginSuccess(loggedInUser: AuthUser) {
-    setUser(loggedInUser);
+  function handleLoginSuccess(nextSession: AuthSessionResponse) {
+    const normalized = normalizeAuthSession(nextSession);
+    setSession(normalized);
     setSessionNotice(null);
-    navigate('/', { replace: true });
+    const target = resolveDefaultRoute(normalized.permissions) ?? '/';
+    navigate(target, { replace: true });
   }
 
   if (initializing) {
@@ -248,7 +363,7 @@ export function App() {
     );
   }
 
-  if (!user) {
+  if (!session) {
     return (
       <Routes>
         <Route
@@ -266,16 +381,19 @@ export function App() {
     );
   }
 
+  const landingRoute = resolveDefaultRoute(session.permissions) ?? '/';
+
   return (
     <Routes>
-      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/login" element={<Navigate to={landingRoute} replace />} />
       <Route
         path="/*"
         element={
           <AuthenticatedShell
             config={config}
-            user={user}
+            session={session}
             onLogout={handleLogout}
+            onSessionRefresh={refreshSession}
           />
         }
       />

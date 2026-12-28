@@ -1,6 +1,7 @@
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -27,10 +28,32 @@ const VN_RECONCILE_SAMPLE_PATH = path.join(
   'CSLT_doi_soat_VN_S7.xlsx',
 );
 
-const MOCK_URL = 'http://127.0.0.1:4010';
-const SERVER_URL = 'http://127.0.0.1:3001';
-const CLIENT_URL = 'http://127.0.0.1:5173';
+let MOCK_URL = 'http://127.0.0.1:4010';
+let SERVER_URL = 'http://127.0.0.1:3001';
+let CLIENT_URL = 'http://127.0.0.1:5173';
+let MOCK_HOST = '127.0.0.1:4010';
 const CSRF_HEADERS = { 'X-Requested-With': 'gksk' };
+
+async function findFreePort(preferredPort) {
+  const tryListen = (port) =>
+    new Promise((resolve, reject) => {
+      const server = net.createServer();
+      server.unref();
+      server.on('error', reject);
+      server.listen(port, '127.0.0.1', () => {
+        const addr = server.address();
+        const resolvedPort =
+          addr && typeof addr === 'object' ? addr.port : port;
+        server.close(() => resolve(resolvedPort));
+      });
+    });
+
+  try {
+    return await tryListen(preferredPort);
+  } catch {
+    return await tryListen(0);
+  }
+}
 
 const ADMIN_USER = 'admin';
 const ADMIN_PASS = 'mock1234';
@@ -324,11 +347,28 @@ async function main() {
     nnStayCandidate >= '2027-01-30' ? nnStayCandidate : '2027-01-30'
   } 23:59:59`;
 
+  const mockPort = await findFreePort(4010);
+  const serverPort = await findFreePort(3001);
+  const clientPort = await findFreePort(5173);
+  MOCK_HOST = `127.0.0.1:${mockPort}`;
+  MOCK_URL = `http://${MOCK_HOST}`;
+  SERVER_URL = `http://127.0.0.1:${serverPort}`;
+  CLIENT_URL = `http://127.0.0.1:${clientPort}`;
+  process.stdout.write(
+    `[CSLT-S7] Using ports: mock=${mockPort}, server=${serverPort}, client=${clientPort}\n`,
+  );
+
   const devMockScript = path.join(ROOT_DIR, 'scripts', 'dev-mock.mjs');
   const devMockProc = spawn(process.execPath, [devMockScript], {
     cwd: ROOT_DIR,
     env: {
       ...process.env,
+      MOCK_PORT: String(mockPort),
+      PORT: String(serverPort),
+      CLIENT_PORT: String(clientPort),
+      APP_LOGIN_USER: ADMIN_USER,
+      APP_LOGIN_PASSWORD: ADMIN_PASS,
+      APP_LOGIN_PASSWORD_HASH: '',
       CSLT_ENV: 'demo',
       LOG_LEVEL: 'debug',
     },
@@ -406,6 +446,18 @@ async function main() {
       `Admin phải gọi được GET /api/system/cslt-config (nhận ${adminCfgCheck.status})`,
     );
 
+    const rolesRes = await apiJson(`${SERVER_URL}/api/roles`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert(
+      rolesRes.status === 200 && Array.isArray(rolesRes.body?.items),
+      `Lấy danh sách nhóm quyền thất bại: HTTP ${rolesRes.status}`,
+    );
+    const csltStaffRole = rolesRes.body.items.find(
+      (r) => r.code === 'cslt_staff',
+    );
+    assert(csltStaffRole, 'Không tìm thấy nhóm mặc định cslt_staff');
+
     const createStaffRes = await apiJson(`${SERVER_URL}/api/users`, {
       method: 'POST',
       headers: {
@@ -418,6 +470,7 @@ async function main() {
         password: STAFF_PASS,
         fullName: 'TEST Nhan vien CSLT',
         isActive: true,
+        roleIds: [csltStaffRole.id],
       }),
     });
     assert(
@@ -574,8 +627,8 @@ async function main() {
     const staffAdminCheck = await staffApi('GET', '/api/system/cslt-config');
     assert(
       staffAdminCheck.status === 403 &&
-        staffAdminCheck.body?.error?.code === 'FORBIDDEN_SYSTEM_ADMIN',
-      `User thường gọi GET /api/system/cslt-config phải trả 403 FORBIDDEN_SYSTEM_ADMIN, nhận ${staffAdminCheck.status}`,
+        staffAdminCheck.body?.error?.code === 'FORBIDDEN_PERMISSION',
+      `User thường gọi GET /api/system/cslt-config phải trả 403 FORBIDDEN_PERMISSION, nhận ${staffAdminCheck.status} (${staffAdminCheck.body?.error?.code ?? 'none'})`,
     );
     const openSysBtnText = await page.textContent(
       '[data-testid="open-system-admin-btn"]',
@@ -589,15 +642,15 @@ async function main() {
     assert(
       csltSessBefore.status === 200 &&
         csltSessBefore.body?.csltEnv === 'demo' &&
-        csltSessBefore.body?.csltBaseUrlHost === '127.0.0.1:4010',
-      'GET /api/cslt/session không khớp môi trường mock demo',
+        csltSessBefore.body?.csltBaseUrlHost === MOCK_HOST,
+      `GET /api/cslt/session không khớp môi trường mock demo (${csltSessBefore.body?.csltBaseUrlHost} !== ${MOCK_HOST})`,
     );
     await capture('01-staff-login-cslt.png');
     recordStep(
       'S7-01',
       'Đăng nhập user thường & kiểm tra phân quyền /cslt',
       'PASS',
-      `staff_cslt vào /cslt (200), GET /api/system/cslt-config -> 403 FORBIDDEN_SYSTEM_ADMIN, badge=[DEMO]`,
+      `staff_cslt (nhóm cslt_staff) vào /cslt (200), GET /api/system/cslt-config -> 403 FORBIDDEN_PERMISSION, badge=[DEMO]`,
     );
 
     // S7-02: Kiểm tra kết nối (user thường) & Đăng nhập CSLT cá nhân
@@ -1688,8 +1741,8 @@ async function main() {
     '## 1. Môi trường kiểm thử',
     '',
     '- Stack: `node scripts/dev-mock.mjs` (`APP_ENV=test`, `CSLT_ENV=demo`, `GKSK_USE_IN_MEMORY_DB=1`, `LOG_LEVEL=debug`)',
-    '- Mock HTTP: `http://127.0.0.1:4010` (GKSK + HIS + 13 API CSLT v1.5)',
-    '- Server API: `http://127.0.0.1:3001` · Client Vite: `http://127.0.0.1:5173`',
+    `- Mock HTTP: \`${MOCK_URL}\` (GKSK + HIS + 13 API CSLT v1.5)`,
+    `- Server API: \`${SERVER_URL}\` · Client Vite: \`${CLIENT_URL}\``,
     '- Kiểm tra CSDL MSSQL (`npm run test:mssql`): không có `TEST_MSSQL_*` trong môi trường hiện tại → chạy bằng **Stateful T-SQL Emulator** kiểm chứng đủ 8 bảng `gksk_*` (chi tiết xem mục báo cáo tổng hợp).',
     '',
     '## 2. Kết quả kịch bản kiểm thử toàn trình (12/12 hạng mục PASS)',

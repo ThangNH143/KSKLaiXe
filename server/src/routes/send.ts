@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import type { RequirePermissionFn } from '../middleware/requireAuth.js';
 import type { JobService } from '../services/jobService.js';
 import {
   SendServiceError,
@@ -45,6 +46,7 @@ function sendErrorResponse(
 export interface SendRouterDeps {
   sendService: SendService;
   jobService: JobService;
+  requirePermission: RequirePermissionFn;
 }
 
 /**
@@ -56,9 +58,12 @@ export interface SendRouterDeps {
  */
 export function createSendRouter(deps: SendRouterDeps): Router {
   const router = Router();
-  const { sendService, jobService } = deps;
+  const { sendService, jobService, requirePermission } = deps;
 
-  router.post('/certificates/:id/send', async (req: Request, res: Response) => {
+  router.post(
+    '/certificates/:id/send',
+    requirePermission('gksk.send'),
+    async (req: Request, res: Response) => {
     const certificateId = parsePositiveId(req.params.id);
     if (certificateId === null) {
       sendErrorResponse(
@@ -96,7 +101,10 @@ export function createSendRouter(deps: SendRouterDeps): Router {
     }
   });
 
-  router.post('/send', (req: Request, res: Response) => {
+  router.post(
+    '/send',
+    requirePermission('gksk.send'),
+    (req: Request, res: Response) => {
     const parsed = batchSendBodySchema.safeParse(req.body);
     if (!parsed.success) {
       sendErrorResponse(
@@ -129,7 +137,10 @@ export function createSendRouter(deps: SendRouterDeps): Router {
     }
   });
 
-  router.get('/jobs/:jobId', (req: Request, res: Response) => {
+  router.get(
+    '/jobs/:jobId',
+    requirePermission('gksk.send'),
+    (req: Request, res: Response) => {
     const jobId = typeof req.params.jobId === 'string' ? req.params.jobId.trim() : '';
     if (jobId.length === 0) {
       sendErrorResponse(
@@ -155,7 +166,10 @@ export function createSendRouter(deps: SendRouterDeps): Router {
     res.status(200).json(job);
   });
 
-  router.post('/submissions/:id/refresh', async (req: Request, res: Response) => {
+  router.post(
+    '/submissions/:id/refresh',
+    requirePermission('gksk.send'),
+    async (req: Request, res: Response) => {
     const submissionId = parsePositiveId(req.params.id);
     if (submissionId === null) {
       sendErrorResponse(

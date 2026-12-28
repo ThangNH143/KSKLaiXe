@@ -23,7 +23,10 @@ import type { GkskClient } from '../gksk/client.js';
 import { newMsgId } from '../gksk/envelope.js';
 import { logger as defaultLogger } from '../logger.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { getAuthSession } from '../middleware/requireAuth.js';
+import {
+  getAuthSession,
+  type RequirePermissionFn,
+} from '../middleware/requireAuth.js';
 import type { SendService } from '../services/sendService.js';
 
 export interface GkskConfigSummary {
@@ -106,6 +109,7 @@ export interface SystemRouterDeps {
   getCsltEnv?: () => CsltEnv;
   setCsltEnv?: (next: CsltEnv) => void;
   envFilePath?: string;
+  requirePermission: RequirePermissionFn;
   logger?: Logger;
 }
 
@@ -230,6 +234,7 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
     csltSessionStore,
     getCsltEnv,
     setCsltEnv,
+    requirePermission,
   } = deps;
   const appEnv: AppEnv = deps.appEnv ?? 'test';
   const log = deps.logger ?? defaultLogger;
@@ -288,14 +293,19 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
     };
   }
 
-  router.get('/system/gksk-config', (_req: Request, res: Response) => {
-    res.status(200).json({
-      config: buildConfigSummary(),
-    });
-  });
+  router.get(
+    '/system/gksk-config',
+    requirePermission('system.config_gksk'),
+    (_req: Request, res: Response) => {
+      res.status(200).json({
+        config: buildConfigSummary(),
+      });
+    },
+  );
 
   router.put(
     '/system/gksk-config',
+    requirePermission('system.config_gksk'),
     (req: Request, res: Response, next: NextFunction) => {
       try {
         const parsed = updateGkskConfigBodySchema.safeParse(req.body);
@@ -475,6 +485,7 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
 
   router.post(
     '/system/check-connection',
+    requirePermission('system.check_connection'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const checkedAt = new Date().toISOString();
@@ -634,14 +645,19 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
     },
   );
 
-  router.get('/system/cslt-config', (_req: Request, res: Response) => {
-    res.status(200).json({
-      config: buildCsltConfigSummary(),
-    });
-  });
+  router.get(
+    '/system/cslt-config',
+    requirePermission('system.config_cslt'),
+    (_req: Request, res: Response) => {
+      res.status(200).json({
+        config: buildCsltConfigSummary(),
+      });
+    },
+  );
 
   router.put(
     '/system/cslt-config',
+    requirePermission('system.config_cslt'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         if (!hisClient || !csltClient || !csltSessionStore || !getCsltEnv || !setCsltEnv) {

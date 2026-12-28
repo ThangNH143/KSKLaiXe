@@ -1,6 +1,6 @@
 # Hướng dẫn Sử dụng Webapp GKSK Lái Xe (Dành cho Nhân viên Y tế)
 
-> **Phiên bản**: `1.2` (Phân hệ 1: GKSK Lái xe · Phân hệ 2: Lưu trú CSLT) · **Đối tượng sử dụng**: Nhân viên phòng Kế hoạch Tổng hợp / Khoa Khám sức khỏe lái xe / các Khoa lâm sàng tại Cơ sở y tế (CSYT).
+> **Phiên bản**: `1.3` (Phân hệ 1: GKSK Lái xe · Phân hệ 2: Lưu trú CSLT · Phân quyền động RBAC) · **Đối tượng sử dụng**: Nhân viên phòng Kế hoạch Tổng hợp / Khoa Khám sức khỏe lái xe / các Khoa lâm sàng / Quản trị viên tại Cơ sở y tế (CSYT).
 >
 > **Nguyên tắc làm việc cốt lõi**: Toàn bộ dữ liệu được nạp qua **file Excel** (xuất từ phần mềm HIS hoặc nhập theo file mẫu). Ứng dụng **không có màn hình gõ tay từng giấy**; nếu phát hiện dòng sai dữ liệu hoặc bị Sở từ chối, nhân viên chỉ cần sửa trực tiếp trên file Excel (hoặc file **Excel đối soát 29 cột**) rồi **Import đè lại** — hệ thống sẽ tự động đối chiếu theo cột **`SO`** (Số giấy).
 
@@ -29,16 +29,18 @@
 
 ![Màn hình Đăng nhập hệ thống GKSK Lái xe](evidence/S13/01-login-page.png)
 
-3. Sau khi đăng nhập thành công, giao diện chính hiển thị thanh điều hướng gồm **3 mục**:
-   - **Danh sách & Đối soát** *(Phân hệ 1: GKSK Lái xe — trang chủ)*
-   - **Import Excel** *(Phân hệ 1: Nạp file Excel GKSK Lái xe)*
-   - **Lưu trú (CSLT)** *(Phân hệ 2: Quản lý HSBA & Đẩy cổng Lưu trú Bộ Công An)*
+3. Sau khi đăng nhập thành công, giao diện chính tự động **hiển thị các mục menu & nút thao tác đúng theo quyền RBAC của tài khoản**:
+   - **Danh sách & Đối soát** *(hiện khi có quyền `gksk.view`)*
+   - **Import Excel** *(hiện khi có quyền `gksk.import`)*
+   - **Lưu trú (CSLT)** *(hiện khi có quyền `cslt.view`)*
+   - Nếu tài khoản vừa tạo **chưa được cấp quyền xem phân hệ nào**, hệ thống sẽ hiển thị màn hình thân thiện **Tài khoản chưa được phân quyền** (vẫn cho phép **Đổi mật khẩu** và **Đăng xuất**).
    - Ở góc trên bên phải:
-     - Với **nhân viên y tế thông thường**: hiển thị nút **🔑 Đổi mật khẩu** để tự đổi mật khẩu cá nhân (riêng trên trang **Lưu trú (CSLT)**, mọi nhân viên đều có thêm nút **🔌 Kiểm tra kết nối HIS & CSLT** để tự kiểm tra kết nối trước khi thao tác).
-     - Với **3 tài khoản quản trị hệ thống (`admin`, `thangnh`, `kienvd`)**: hiển thị nút **⚙️ Hệ thống & Tài khoản** cho phép sử dụng đầy đủ:
-       - **Kiểm tra kết nối & Cấu hình nóng Tài khoản CSYT Sở Y tế** cùng **Cấu hình nóng Nguồn HIS & Cổng CSLT Bộ Công An**.
-       - **Quản trị người dùng** (`dbo.gksk_users`: thêm nhân viên, đặt lại mật khẩu, khóa/mở khóa tài khoản).
-       - **Đổi mật khẩu cá nhân**.
+     - Với **nhân viên nghiệp vụ** (không có quyền quản trị): hiển thị nút **🔑 Đổi mật khẩu** để tự đổi mật khẩu cá nhân (riêng trên trang **Lưu trú (CSLT)**, mọi tài khoản có quyền `cslt.view` đều có nút **🔌 Kiểm tra kết nối HIS & CSLT**).
+     - Với **tài khoản có ít nhất 1 quyền quản trị** (`system.*`, `users.manage`, `roles.manage`): hiển thị nút **⚙️ Hệ thống & Tài khoản** và chỉ mở các tab/khối mà tài khoản được phép thao tác:
+       - **🔌 Kiểm tra kết nối SYT & DB** *(ẩn/hiện độc lập 3 khối: Chẩn đoán SYT & DB theo `system.check_connection`, Cấu hình nóng CSYT theo `system.config_gksk`, Cấu hình nóng HIS & CSLT theo `system.config_cslt`)*.
+       - **👥 Quản trị người dùng** *(theo quyền `users.manage` — quản lý bảng `dbo.gksk_users`, gán nhóm & ghi đè quyền từng tài khoản)*.
+       - **🛡️ Nhóm quyền** *(theo quyền `roles.manage` — tạo/sửa/xóa nhóm trên ma trận 17 mã quyền chuẩn)*.
+       - **🔑 Đổi mật khẩu của tôi** *(luôn mở cho 100% tài khoản đang hoạt động)*.
    - Ở góc trên luôn hiển thị **Mã CSYT và Tên cơ sở y tế** đang cấu hình.
    - **Lưu ý quan trọng khi chạy môi trường Thật (`production`)**: Đầu trang sẽ hiển thị **thanh cảnh báo màu đỏ nổi bật** nhắc nhở dữ liệu sẽ được gửi trực tiếp lên Hệ thống Sở Y tế Đồng Nai.
 
@@ -215,3 +217,77 @@ Phân hệ **Lưu trú (CSLT)** giúp nhân viên các Khoa lâm sàng / Phòng 
 ### 5. Hai Chế độ Xuất File Excel
 - **📄 Xuất mẫu Cổng BCA**: Tải file `tblt_vn_import_<từ>_<đến>.xlsx` (19 cột, 4 sheet) hoặc `tblt_nn_import_<từ>_<đến>.xlsx` (12 cột, 2 sheet) giữ nguyên 100% cấu trúc biểu mẫu Bộ Công An (không chứa `Số bệnh án` và `Trạng thái cổng`) để upload dự phòng trực tiếp lên cổng web BCA khi cần.
 - **📊 Xuất Excel Đối soát**: Tải file đối soát nội bộ có đầy đủ `SO_BENH_AN`, ngày giờ đến/đi gốc `HH:mm:ss`, trạng thái đẩy cổng, người thao tác và chi tiết phản hồi/lỗi (có thể sửa lỗi trực tiếp trên file này rồi Import ngược lại).
+
+---
+
+## Phần III — Hướng dẫn Quản trị Nhóm quyền & Phân quyền Chi tiết từng Tài khoản (RBAC v1.3)
+
+Phiên bản `1.3` thay thế hoàn toàn cơ chế cố định danh sách quản trị viên bằng hệ thống **Phân quyền động RBAC** lưu bền vững trên MSSQL (`gksk_roles`, `gksk_role_permissions`, `gksk_user_roles`, `gksk_user_permissions`) với **17 mã quyền chuẩn** và hiệu lực **tức thì (Realtime)**.
+
+### 1. Danh mục 17 Mã quyền chuẩn & 5 Nhóm mặc định
+
+| Phân hệ / Khối | Mã quyền | Mô tả ngắn |
+|---|---|---|
+| **GKSK Lái xe (5)** | `gksk.view`, `gksk.import`, `gksk.export`, `gksk.send`, `gksk.delete` | Xem danh sách/chi tiết/XML · Import Excel · Xuất XML/ZIP/Excel · Đẩy cổng & tra trạng thái · Xóa cục bộ |
+| **Lưu trú CSLT (7)** | `cslt.view`, `cslt.sync`, `cslt.edit`, `cslt.submit`, `cslt.manual_confirm`, `cslt.export`, `cslt.delete` | Xem HSBA & kiểm tra kết nối · Kéo HIS/Excel · Sửa nhanh & đặt ngày đi · Đẩy cổng BCA (Mới/TS/GH) · Xác nhận thủ công · Xuất Excel · Xóa cục bộ |
+| **Hệ thống & Quản trị (5)** | `system.check_connection`, `system.config_gksk`, `system.config_cslt`, `users.manage`, `roles.manage` | Chẩn đoán SYT & DB · Cấu hình nóng CSYT · Cấu hình nóng HIS/CSLT · Quản trị user & phân quyền · Quản trị nhóm quyền |
+
+> **Quy tắc phụ thuộc quyền nền (`*.view`)**: Mọi quyền nghiệp vụ khác của GKSK đều bắt buộc đi kèm `gksk.view`; mọi quyền nghiệp vụ khác của CSLT đều bắt buộc đi kèm `cslt.view`. Trên ma trận phân quyền, khi tick một quyền nghiệp vụ hệ thống sẽ **tự động tick kèm quyền xem nền**, và khi bỏ chọn quyền xem nền sẽ tự động bỏ các quyền phụ thuộc.
+
+**5 nhóm quyền mặc định được khởi tạo sẵn**:
+- **`super_admin` (Quản trị hệ thống)**: Nhóm khóa cứng (`🔒 Hệ thống`), luôn có đủ **17/17 quyền**, không thể xóa/sửa mã và **cấm gắn ghi đè cá nhân**.
+- **`staff_all` (Nhân viên nghiệp vụ GKSK + CSLT)**: Đủ **12 quyền nghiệp vụ** (5 GKSK + 7 CSLT).
+- **`gksk_staff` (Nhân viên GKSK Lái xe)**: **5 quyền GKSK**.
+- **`cslt_staff` (Nhân viên Lưu trú CSLT)**: **7 quyền CSLT**.
+- **`viewer` (Chỉ xem & Xuất đối soát)**: **4 quyền** (`gksk.view`, `gksk.export`, `cslt.view`, `cslt.export`).
+
+### 2. Quản lý Nhóm quyền (Tab `🛡️ Nhóm quyền` — quyền `roles.manage`)
+1. Mở nút **⚙️ Hệ thống & Tài khoản** → chọn tab **🛡️ Nhóm quyền**.
+2. Xem danh sách toàn bộ nhóm quyền kèm huy hiệu `🔒 Hệ thống` (với `super_admin`), số quyền (`X/17 quyền`) và số tài khoản thành viên.
+
+![Tab Quản trị Nhóm quyền hiển thị ma trận 17 quyền 3 khối](evidence/RBAC-S3/01-roles-admin-tab.png)
+
+3. Bấm **➕ Tạo nhóm quyền mới** (hoặc **✏️ Sửa** trên nhóm tùy chỉnh):
+   - Nhập **Mã nhóm** (chỉ gồm `a-z`, `0-9`, `_`, 2–64 ký tự), **Tên nhóm hiển thị** và **Mô tả**.
+   - Tick chọn quyền trên ma trận 3 khối → bấm **💾 Tạo nhóm quyền** / **💾 Lưu thay đổi nhóm**.
+
+![Tạo nhóm quyền tùy chỉnh mới gksk_audit thành công](evidence/RBAC-S3/02-create-custom-role.png)
+
+4. Khi **Xóa nhóm quyền**: hệ thống yêu cầu xác nhận trực tiếp trên giao diện (không dùng popup trình duyệt). Nếu nhóm vẫn còn thành viên trực thuộc, hệ thống chặn xóa (`409 ROLE_IN_USE`) và nhắc gỡ thành viên trước.
+
+### 3. Quản trị Tài khoản & Phân quyền Chi tiết từng User (Tab `👥 Quản trị người dùng` — quyền `users.manage`)
+1. Mở tab **👥 Quản trị người dùng** để tạo mới tài khoản (có thể chọn sẵn nhóm quyền ban đầu; **tài khoản tạo mới chưa chọn nhóm sẽ có 0 quyền mặc định**), đặt lại mật khẩu, hoặc khóa/mở khóa tài khoản (khóa có hiệu lực **ngay lập tức** với phiên đang đăng nhập).
+2. Tài khoản dự phòng cấu hình trong `.env` (`APP_LOGIN_USER`) luôn mang huy hiệu **`super_admin (tài khoản dự phòng .env)`**, có đủ 17/17 quyền và khóa mọi thao tác gỡ quyền qua giao diện.
+
+![Tab Quản trị người dùng hiển thị nhóm quyền và huy hiệu tài khoản dự phòng .env](evidence/RBAC-S3/03-users-list-with-roles.png)
+
+3. Bấm **🛡️ Phân quyền** trên từng dòng để mở hộp thoại **Phân quyền chi tiết**:
+   - **Mục 1 — Nhóm quyền trực thuộc**: Có thể tích chọn **nhiều nhóm** cùng lúc.
+   - **Mục 2 — Ghi đè quyền cá nhân (3 trạng thái)**: Chọn **Theo nhóm** / **`+ Allow`** (cấp thêm quyền ngoài nhóm) / **`⛔ Deny`** (chặn bớt quyền dù nhóm có cấp).
+     - Thứ tự ưu tiên cố định: **`Chặn cá nhân (Deny) > Cho phép cá nhân (Allow) > Nhóm quyền`**.
+     - Tài khoản thuộc `super_admin` luôn khóa/ẩn phần ghi đè kèm ghi chú (`SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`).
+   - **Mục 3 — Xem trước Quyền hiệu lực cuối cùng**: Hiển thị trực tiếp tổng số `N/17 quyền` kèm nhãn nguồn (`Từ nhóm`, `+ Allow`, `Chặn (Deny)`).
+
+![Hộp thoại Phân quyền chi tiết từng User với nhiều nhóm, ghi đè Allow/Deny và xem trước quyền hiệu lực](evidence/RBAC-S3/04-user-permissions-override.png)
+
+### 4. Trải nghiệm Giao diện Theo Đúng Quyền Thực tế
+- **Nhân viên chỉ có `gksk.view`**: Thanh menu chỉ hiện **Danh sách & Đối soát** (ẩn `Import Excel` & `Lưu trú (CSLT)`); ẩn các nút Đẩy cổng, Xuất XML/ZIP/Excel, Xóa; truy cập tay `/cslt` tự động chuyển về `/`. Khi mở Drawer Tab 2 vẫn **xem & sao chép được XML** nhưng ẩn nút Tải `<SO>.xml`.
+
+![Giao diện nhân viên chỉ có quyền gksk.view — xem & sao chép XML nhưng ẩn nút tải file](evidence/RBAC-S3/05-restricted-staff-gksk-view-only.png)
+
+- **Tài khoản mới (0 quyền)**: Hiển thị màn hình **Tài khoản chưa được phân quyền** thân thiện, ẩn toàn bộ menu nghiệp vụ nhưng vẫn cho phép **Đổi mật khẩu** và **Đăng xuất**.
+
+![Màn hình thông báo thân thiện cho tài khoản chưa được phân quyền](evidence/RBAC-S3/06-no-permission-user-page.png)
+
+- **Chống tự khóa & Chống leo thang đặc quyền**:
+  - Quản trị viên phụ (ví dụ chỉ có `users.manage`) chỉ thấy các tab được phép (**Quản trị người dùng** & **Đổi mật khẩu của tôi**), không thấy tab Kết nối/Cấu hình nóng/Nhóm quyền; các tài khoản `super_admin` hoặc tài khoản có quyền cao hơn đều bị **khóa nút thao tác** trên giao diện và chặn cứng ở máy chủ (`403 PRIVILEGE_ESCALATION_DENIED`).
+  - Không thể tự khóa chính mình (`400 CANNOT_DISABLE_SELF`), tự gỡ quyền quản trị của chính mình (`400 CANNOT_REVOKE_OWN_ADMIN`), hoặc khóa/gỡ `super_admin` hoạt động cuối cùng (`400 LAST_SUPER_ADMIN_PROTECTED`).
+
+![Giao diện Quản trị viên phụ tuân thủ chống leo thang đặc quyền](evidence/RBAC-S3/07-sub-admin-anti-escalation.png)
+
+### 5. Lệnh CLI Cứu hộ Khẩn cấp
+Trong trường hợp khẩn cấp trên máy chủ, bộ phận IT có thể tạo mới hoặc khôi phục quyền `super_admin` (17/17 quyền, xóa ghi đè cá nhân) cho một tài khoản bằng lệnh:
+```bash
+npm run user:set -- <username> <mat_khau_moi> "<Ho ten>" --super-admin
+```
+Thay đổi có hiệu lực ngay khi tài khoản đăng nhập lại (hoặc tối đa sau 30 giây đối với phiên đang mở).

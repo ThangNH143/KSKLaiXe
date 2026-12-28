@@ -1,17 +1,24 @@
 import sql from 'mssql';
-import type {
-  CertificateStatus,
-  CsltCaseStatus,
-  CsltEnv,
-  CsltQt,
-  CsltSourceType,
+import {
+  ALL_PERMISSIONS,
+  isPermissionCode,
+  type CertificateStatus,
+  type CsltCaseStatus,
+  type CsltEnv,
+  type CsltQt,
+  type CsltSourceType,
+  type PermissionCode,
+  type PermissionOverrideEffect,
 } from '@gksk/shared';
 import {
   cloneCsltCaseFields,
   cloneGkskRecord,
+  cloneRoleWithPermissions,
   createEmptyCsltCaseCounts,
   createEmptyReconcileCounts,
   normalizeDateOnlyFilter,
+  normalizePermissionCodeList,
+  normalizePermissionOverridesList,
   parseCsltCaseFieldsJson,
   parseDateFilterEndIso,
   parseDateFilterStartIso,
@@ -32,6 +39,7 @@ import {
   type CreateCsltBatchInput,
   type CreateCsltSubmissionInput,
   type CreateImportBatchInput,
+  type CreateRoleInput,
   type CreateSubmissionInput,
   type CsltBatchListFilter,
   type CsltBatchRow,
@@ -51,17 +59,23 @@ import {
   type ImportBatchRow,
   type ReconcileCounts,
   type RecoverCsltStartupResult,
+  type RoleRow,
+  type RolesRepository,
+  type RoleWithPermissions,
   type SafeUserRow,
   type SubmissionRow,
   type SubmissionsRepository,
   type UpdateCertificateStatusInput,
   type UpdateCsltCaseInput,
+  type UpdateRoleInput,
   type UpdateSubmissionInput,
   type UpsertCertificateInput,
   type UpsertCertificateResult,
   type UpsertCsltCaseInput,
   type UpsertCsltCaseResult,
   type UpsertUserInput,
+  type UserAccessRecord,
+  type UserPermissionOverride,
   type UserRow,
   type UsersRepository,
 } from './types.js';
@@ -185,6 +199,49 @@ interface RawCsltSubmissionRecord {
   extended_to: string | null;
   response_message: string | null;
   created_at: Date | string;
+}
+
+interface RawRoleRecord {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  is_system: boolean | number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface RawRolePermissionRecord {
+  role_id: number;
+  permission_code: string;
+}
+
+interface RawUserRoleRecord {
+  user_id: number;
+  role_id: number;
+}
+
+interface RawUserPermissionRecord {
+  user_id: number;
+  permission_code: string;
+  effect: string;
+}
+
+interface RawRoleUserCountRecord {
+  role_id: number;
+  cnt: number;
+}
+
+function mapRawRoleRow(raw: RawRoleRecord): RoleRow {
+  return {
+    id: Number(raw.id),
+    code: raw.code,
+    name: raw.name,
+    description: raw.description ?? '',
+    isSystem: Boolean(raw.is_system),
+    createdAt: toIsoTimestamp(raw.created_at),
+    updatedAt: toIsoTimestamp(raw.updated_at),
+  };
 }
 
 /**
@@ -373,7 +430,7 @@ function bindCsltBaseFilterInputs(
 /**
  * Cài đặt `DbRepositories` trên Microsoft SQL Server (`MssqlRepositories`).
  * Tuân thủ nghiêm ngặt quy tắc an toàn CSDL (AGENTS.md §3 & ARCHITECTURE.md §5):
- * - 100% bảng có tiền tố `gksk_` (đủ 8 bảng `gksk_*`).
+ * - 100% bảng có tiền tố `gksk_` (đủ 12 bảng `gksk_*`).
  * - 100% câu truy vấn SQL dùng tham số `@param` qua `request.input('param', sql.Type, value)`.
  * - Tuyệt đối không ghép chuỗi giá trị vào SQL.
  */
@@ -386,6 +443,7 @@ export class MssqlRepositories implements DbRepositories {
   public readonly csltBatches: CsltBatchesRepository;
   public readonly csltCases: CsltCasesRepository;
   public readonly csltSubmissions: CsltSubmissionsRepository;
+  public readonly roles: RolesRepository;
 
   private readonly pool: sql.ConnectionPool;
 
@@ -570,6 +628,20 @@ export class MssqlRepositories implements DbRepositories {
           );
         const row = result.recordset[0];
         return row ? toSafeUserRow(mapRawUserRow(row)) : null;
+      },
+
+      deleteById: async (id: number): Promise<boolean> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query(
+            `
+            DELETE FROM dbo.gksk_users
+            WHERE id = @id;
+            `,
+          );
+        const affected = result.rowsAffected[0] ?? 0;
+        return affected > 0;
       },
     };
 
@@ -2481,6 +2553,678 @@ export class MssqlRepositories implements DbRepositories {
           }
         }
         return latestMap;
+      },
+    };
+
+    const hydrateSingleRole = async (
+      rawRole: RawRoleRecord,
+    ): Promise<RoleWithPermissions> => {
+      const base = mapRawRoleRow(rawRole);
+      const [permRes, countRes] = await Promise.all([
+        this.pool
+          .request()
+          .input('roleId', sql.Int, base.id)
+          .query<RawRolePermissionRecord>(
+            `
+            SELECT role_id, permission_code
+            FROM dbo.gksk_role_permissions
+            WHERE role_id = @roleId;
+            `,
+          ),
+        this.pool
+          .request()
+          .input('roleId', sql.Int, base.id)
+          .query<{ cnt: number }>(
+            `
+            SELECT COUNT(1) AS cnt
+            FROM dbo.gksk_user_roles
+            WHERE role_id = @roleId;
+            `,
+          ),
+      ]);
+
+      const permSet = new Set<PermissionCode>();
+      for (const item of permRes.recordset) {
+        if (isPermissionCode(item.permission_code)) {
+          permSet.add(item.permission_code);
+        }
+      }
+      const permissions = ALL_PERMISSIONS.filter((code) => permSet.has(code));
+      const userCount = Number(countRes.recordset[0]?.cnt ?? 0);
+
+      return cloneRoleWithPermissions({
+        ...base,
+        permissions,
+        userCount,
+      });
+    };
+
+    const replaceRolePermissionsRows = async (
+      roleId: number,
+      normalizedPerms: readonly PermissionCode[],
+    ): Promise<void> => {
+      await this.pool
+        .request()
+        .input('roleId', sql.Int, roleId)
+        .query(
+          `
+          DELETE FROM dbo.gksk_role_permissions
+          WHERE role_id = @roleId;
+          `,
+        );
+
+      for (const permCode of normalizedPerms) {
+        await this.pool
+          .request()
+          .input('roleId', sql.Int, roleId)
+          .input('permissionCode', sql.VarChar(64), permCode)
+          .query(
+            `
+            INSERT INTO dbo.gksk_role_permissions (role_id, permission_code)
+            VALUES (@roleId, @permissionCode);
+            `,
+          );
+      }
+    };
+
+    this.roles = {
+      list: async (): Promise<RoleWithPermissions[]> => {
+        const [rolesRes, permsRes, countsRes] = await Promise.all([
+          this.pool.request().query<RawRoleRecord>(
+            `
+            SELECT id, code, name, description, is_system, created_at, updated_at
+            FROM dbo.gksk_roles
+            ORDER BY id ASC;
+            `,
+          ),
+          this.pool.request().query<RawRolePermissionRecord>(
+            `
+            SELECT role_id, permission_code
+            FROM dbo.gksk_role_permissions;
+            `,
+          ),
+          this.pool.request().query<RawRoleUserCountRecord>(
+            `
+            SELECT role_id, COUNT(1) AS cnt
+            FROM dbo.gksk_user_roles
+            GROUP BY role_id;
+            `,
+          ),
+        ]);
+
+        const permsByRoleId = new Map<number, Set<PermissionCode>>();
+        for (const item of permsRes.recordset) {
+          const rid = Number(item.role_id);
+          if (!isPermissionCode(item.permission_code)) {
+            continue;
+          }
+          let set = permsByRoleId.get(rid);
+          if (!set) {
+            set = new Set<PermissionCode>();
+            permsByRoleId.set(rid, set);
+          }
+          set.add(item.permission_code);
+        }
+
+        const countByRoleId = new Map<number, number>();
+        for (const item of countsRes.recordset) {
+          countByRoleId.set(Number(item.role_id), Number(item.cnt));
+        }
+
+        return rolesRes.recordset.map((raw) => {
+          const base = mapRawRoleRow(raw);
+          const permSet = permsByRoleId.get(base.id);
+          const permissions = permSet
+            ? ALL_PERMISSIONS.filter((code) => permSet.has(code))
+            : [];
+          return cloneRoleWithPermissions({
+            ...base,
+            permissions,
+            userCount: countByRoleId.get(base.id) ?? 0,
+          });
+        });
+      },
+
+      findById: async (id: number): Promise<RoleWithPermissions | null> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query<RawRoleRecord>(
+            `
+            SELECT id, code, name, description, is_system, created_at, updated_at
+            FROM dbo.gksk_roles
+            WHERE id = @id;
+            `,
+          );
+        const raw = result.recordset[0];
+        return raw ? hydrateSingleRole(raw) : null;
+      },
+
+      findByCode: async (code: string): Promise<RoleWithPermissions | null> => {
+        const cleanCode = code.trim().toLowerCase();
+        if (!cleanCode) {
+          return null;
+        }
+        const result = await this.pool
+          .request()
+          .input('codeLower', sql.VarChar(64), cleanCode)
+          .query<RawRoleRecord>(
+            `
+            SELECT id, code, name, description, is_system, created_at, updated_at
+            FROM dbo.gksk_roles
+            WHERE LOWER(code) = @codeLower;
+            `,
+          );
+        const raw = result.recordset[0];
+        return raw ? hydrateSingleRole(raw) : null;
+      },
+
+      create: async (input: CreateRoleInput): Promise<RoleWithPermissions> => {
+        const cleanCode = input.code.trim().toLowerCase();
+        const cleanName = input.name.trim();
+        if (!cleanCode) {
+          throw new Error('Mã nhóm quyền (code) không được để trống.');
+        }
+        if (!cleanName) {
+          throw new Error('Tên hiển thị nhóm quyền (name) không được để trống.');
+        }
+
+        const normalizedPerms = normalizePermissionCodeList(input.permissions);
+        const existing = await this.roles.findByCode(cleanCode);
+        if (existing) {
+          throw new Error(
+            `Vi phạm ràng buộc ux_gksk_roles_code: trùng mã nhóm quyền code=${cleanCode}`,
+          );
+        }
+
+        const nowDate = new Date(toIsoTimestamp(input.now));
+        const insertRes = await this.pool
+          .request()
+          .input('code', sql.VarChar(64), cleanCode)
+          .input('name', sql.NVarChar(128), cleanName)
+          .input('description', sql.NVarChar(500), (input.description ?? '').trim())
+          .input('isSystem', sql.Bit, Boolean(input.isSystem))
+          .input('createdAt', sql.DateTime2, nowDate)
+          .input('updatedAt', sql.DateTime2, nowDate)
+          .query<RawRoleRecord>(
+            `
+            INSERT INTO dbo.gksk_roles (
+              code,
+              name,
+              description,
+              is_system,
+              created_at,
+              updated_at
+            )
+            OUTPUT INSERTED.id, INSERTED.code, INSERTED.name, INSERTED.description, INSERTED.is_system, INSERTED.created_at, INSERTED.updated_at
+            VALUES (
+              @code,
+              @name,
+              @description,
+              @isSystem,
+              @createdAt,
+              @updatedAt
+            );
+            `,
+          );
+
+        const createdRaw = insertRes.recordset[0];
+        if (!createdRaw) {
+          throw new Error('Không thể tạo bản ghi trong dbo.gksk_roles.');
+        }
+        const createdRole = mapRawRoleRow(createdRaw);
+
+        if (normalizedPerms.length > 0) {
+          await replaceRolePermissionsRows(createdRole.id, normalizedPerms);
+        }
+
+        return cloneRoleWithPermissions({
+          ...createdRole,
+          permissions: [...normalizedPerms],
+          userCount: 0,
+        });
+      },
+
+      update: async (
+        id: number,
+        input: UpdateRoleInput,
+      ): Promise<RoleWithPermissions | null> => {
+        const existing = await this.roles.findById(id);
+        if (!existing) {
+          return null;
+        }
+
+        const nextCode =
+          input.code !== undefined ? input.code.trim().toLowerCase() : existing.code;
+        const nextName =
+          input.name !== undefined ? input.name.trim() : existing.name;
+        if (!nextCode) {
+          throw new Error('Mã nhóm quyền (code) không được để trống.');
+        }
+        if (!nextName) {
+          throw new Error('Tên hiển thị nhóm quyền (name) không được để trống.');
+        }
+
+        const normalizedPerms =
+          input.permissions !== undefined
+            ? normalizePermissionCodeList(input.permissions)
+            : null;
+
+        if (nextCode !== existing.code) {
+          const conflict = await this.roles.findByCode(nextCode);
+          if (conflict && conflict.id !== id) {
+            throw new Error(
+              `Vi phạm ràng buộc ux_gksk_roles_code: trùng mã nhóm quyền code=${nextCode}`,
+            );
+          }
+        }
+
+        const nextDesc =
+          input.description !== undefined
+            ? input.description.trim()
+            : existing.description;
+        const nextIsSystem =
+          input.isSystem !== undefined ? Boolean(input.isSystem) : existing.isSystem;
+        const updatedAt = new Date(toIsoTimestamp(input.now));
+
+        await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .input('code', sql.VarChar(64), nextCode)
+          .input('name', sql.NVarChar(128), nextName)
+          .input('description', sql.NVarChar(500), nextDesc)
+          .input('isSystem', sql.Bit, nextIsSystem)
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_roles
+            SET code = @code,
+                name = @name,
+                description = @description,
+                is_system = @isSystem,
+                updated_at = @updatedAt
+            WHERE id = @id;
+            `,
+          );
+
+        if (normalizedPerms !== null) {
+          await replaceRolePermissionsRows(id, normalizedPerms);
+        }
+
+        return this.roles.findById(id);
+      },
+
+      deleteById: async (id: number): Promise<boolean> => {
+        const result = await this.pool
+          .request()
+          .input('id', sql.Int, id)
+          .query(
+            `
+            DELETE FROM dbo.gksk_roles
+            WHERE id = @id;
+            `,
+          );
+        const affected = result.rowsAffected[0] ?? 0;
+        return affected > 0;
+      },
+
+      setRolePermissions: async (
+        roleId: number,
+        permissions: readonly PermissionCode[],
+        now?: string | Date,
+      ): Promise<RoleWithPermissions | null> => {
+        const normalizedPerms = normalizePermissionCodeList(permissions);
+        const existing = await this.roles.findById(roleId);
+        if (!existing) {
+          return null;
+        }
+
+        await replaceRolePermissionsRows(roleId, normalizedPerms);
+
+        const updatedAt = new Date(toIsoTimestamp(now));
+        await this.pool
+          .request()
+          .input('id', sql.Int, roleId)
+          .input('updatedAt', sql.DateTime2, updatedAt)
+          .query(
+            `
+            UPDATE dbo.gksk_roles
+            SET updated_at = @updatedAt
+            WHERE id = @id;
+            `,
+          );
+
+        return this.roles.findById(roleId);
+      },
+
+      getUserAccess: async (userId: number): Promise<UserAccessRecord> => {
+        const [userRolesRes, userPermsRes] = await Promise.all([
+          this.pool
+            .request()
+            .input('userId', sql.Int, userId)
+            .query<RawUserRoleRecord>(
+              `
+              SELECT user_id, role_id
+              FROM dbo.gksk_user_roles
+              WHERE user_id = @userId
+              ORDER BY role_id ASC;
+              `,
+            ),
+          this.pool
+            .request()
+            .input('userId', sql.Int, userId)
+            .query<RawUserPermissionRecord>(
+              `
+              SELECT user_id, permission_code, effect
+              FROM dbo.gksk_user_permissions
+              WHERE user_id = @userId;
+              `,
+            ),
+        ]);
+
+        let roles: RoleWithPermissions[] = [];
+        if (userRolesRes.recordset.length > 0) {
+          const assignedIds = new Set<number>(
+            userRolesRes.recordset.map((r) => Number(r.role_id)),
+          );
+          const allRoles = await this.roles.list();
+          roles = allRoles.filter((r) => assignedIds.has(r.id));
+        }
+
+        const overrideByCode = new Map<PermissionCode, PermissionOverrideEffect>();
+        for (const item of userPermsRes.recordset) {
+          if (
+            isPermissionCode(item.permission_code) &&
+            (item.effect === 'allow' || item.effect === 'deny')
+          ) {
+            overrideByCode.set(item.permission_code, item.effect);
+          }
+        }
+        const overrides: UserPermissionOverride[] = [];
+        for (const code of ALL_PERMISSIONS) {
+          const effect = overrideByCode.get(code);
+          if (effect) {
+            overrides.push({ permissionCode: code, effect });
+          }
+        }
+
+        return {
+          userId,
+          roles,
+          roleIds: roles.map((r) => r.id),
+          overrides,
+        };
+      },
+
+      getUserAccessMap: async (
+        userIds?: readonly number[],
+      ): Promise<Map<number, UserAccessRecord>> => {
+        const [allRoles, userRolesRes, userPermsRes, allUsers] = await Promise.all([
+          this.roles.list(),
+          this.pool.request().query<RawUserRoleRecord>(
+            `
+            SELECT user_id, role_id
+            FROM dbo.gksk_user_roles
+            ORDER BY user_id ASC, role_id ASC;
+            `,
+          ),
+          this.pool.request().query<RawUserPermissionRecord>(
+            `
+            SELECT user_id, permission_code, effect
+            FROM dbo.gksk_user_permissions
+            ORDER BY user_id ASC;
+            `,
+          ),
+          userIds === undefined ? this.users.list() : Promise.resolve([]),
+        ]);
+
+        const roleById = new Map<number, RoleWithPermissions>(
+          allRoles.map((r) => [r.id, r]),
+        );
+
+        const targetIds =
+          userIds !== undefined
+            ? Array.from(new Set(userIds))
+            : allUsers.map((u) => u.id);
+        const targetIdSet = new Set<number>(targetIds);
+
+        const result = new Map<number, UserAccessRecord>();
+        for (const uid of targetIds) {
+          result.set(uid, {
+            userId: uid,
+            roles: [],
+            roleIds: [],
+            overrides: [],
+          });
+        }
+
+        for (const ur of userRolesRes.recordset) {
+          const uid = Number(ur.user_id);
+          if (!targetIdSet.has(uid)) {
+            continue;
+          }
+          const role = roleById.get(Number(ur.role_id));
+          const record = result.get(uid);
+          if (role && record) {
+            const cloned = cloneRoleWithPermissions(role);
+            record.roles.push(cloned);
+            record.roleIds.push(cloned.id);
+          }
+        }
+
+        const overridesByUser = new Map<
+          number,
+          Map<PermissionCode, PermissionOverrideEffect>
+        >();
+        for (const up of userPermsRes.recordset) {
+          const uid = Number(up.user_id);
+          if (!targetIdSet.has(uid)) {
+            continue;
+          }
+          if (
+            !isPermissionCode(up.permission_code) ||
+            (up.effect !== 'allow' && up.effect !== 'deny')
+          ) {
+            continue;
+          }
+          let map = overridesByUser.get(uid);
+          if (!map) {
+            map = new Map<PermissionCode, PermissionOverrideEffect>();
+            overridesByUser.set(uid, map);
+          }
+          map.set(up.permission_code, up.effect);
+        }
+
+        for (const [uid, map] of overridesByUser.entries()) {
+          const record = result.get(uid);
+          if (!record) {
+            continue;
+          }
+          for (const code of ALL_PERMISSIONS) {
+            const effect = map.get(code);
+            if (effect) {
+              record.overrides.push({ permissionCode: code, effect });
+            }
+          }
+        }
+
+        return result;
+      },
+
+      setUserRoles: async (
+        userId: number,
+        roleIds: readonly number[],
+      ): Promise<RoleWithPermissions[]> => {
+        const existingUser = await this.users.findById(userId);
+        if (!existingUser) {
+          throw new Error(
+            `Vi phạm khóa ngoại gksk_user_roles: không tìm thấy user_id=${userId}`,
+          );
+        }
+
+        const uniqueRoleIds = Array.from(new Set(roleIds)).sort((a, b) => a - b);
+        if (uniqueRoleIds.length > 0) {
+          const allRoles = await this.roles.list();
+          const validRoleIds = new Set<number>(allRoles.map((r) => r.id));
+          for (const rid of uniqueRoleIds) {
+            if (!validRoleIds.has(rid)) {
+              throw new Error(
+                `Vi phạm khóa ngoại gksk_user_roles: không tìm thấy role_id=${rid}`,
+              );
+            }
+          }
+        }
+
+        await this.pool
+          .request()
+          .input('userId', sql.Int, userId)
+          .query(
+            `
+            DELETE FROM dbo.gksk_user_roles
+            WHERE user_id = @userId;
+            `,
+          );
+
+        for (const rid of uniqueRoleIds) {
+          await this.pool
+            .request()
+            .input('userId', sql.Int, userId)
+            .input('roleId', sql.Int, rid)
+            .query(
+              `
+              INSERT INTO dbo.gksk_user_roles (user_id, role_id)
+              VALUES (@userId, @roleId);
+              `,
+            );
+        }
+
+        const access = await this.roles.getUserAccess(userId);
+        return access.roles;
+      },
+
+      setUserPermissionOverrides: async (
+        userId: number,
+        overrides: readonly UserPermissionOverride[],
+      ): Promise<UserPermissionOverride[]> => {
+        const existingUser = await this.users.findById(userId);
+        if (!existingUser) {
+          throw new Error(
+            `Vi phạm khóa ngoại gksk_user_permissions: không tìm thấy user_id=${userId}`,
+          );
+        }
+
+        const normalized = normalizePermissionOverridesList(overrides);
+
+        await this.pool
+          .request()
+          .input('userId', sql.Int, userId)
+          .query(
+            `
+            DELETE FROM dbo.gksk_user_permissions
+            WHERE user_id = @userId;
+            `,
+          );
+
+        for (const item of normalized) {
+          await this.pool
+            .request()
+            .input('userId', sql.Int, userId)
+            .input('permissionCode', sql.VarChar(64), item.permissionCode)
+            .input('effect', sql.VarChar(8), item.effect)
+            .query(
+              `
+              INSERT INTO dbo.gksk_user_permissions (user_id, permission_code, effect)
+              VALUES (@userId, @permissionCode, @effect);
+              `,
+            );
+        }
+
+        return normalized.map((item) => ({ ...item }));
+      },
+
+      countUsersInRole: async (roleId: number): Promise<number> => {
+        const result = await this.pool
+          .request()
+          .input('roleId', sql.Int, roleId)
+          .query<{ cnt: number }>(
+            `
+            SELECT COUNT(1) AS cnt
+            FROM dbo.gksk_user_roles
+            WHERE role_id = @roleId;
+            `,
+          );
+        return Number(result.recordset[0]?.cnt ?? 0);
+      },
+
+      countActiveUsersWithRoleCode: async (roleCode: string): Promise<number> => {
+        const cleanCode = roleCode.trim().toLowerCase();
+        if (!cleanCode) {
+          return 0;
+        }
+        const result = await this.pool
+          .request()
+          .input('isActive', sql.Bit, true)
+          .input('codeLower', sql.VarChar(64), cleanCode)
+          .query<{ cnt: number }>(
+            `
+            SELECT COUNT(DISTINCT u.id) AS cnt
+            FROM dbo.gksk_users u
+            INNER JOIN dbo.gksk_user_roles ur ON ur.user_id = u.id
+            INNER JOIN dbo.gksk_roles r ON r.id = ur.role_id
+            WHERE u.is_active = @isActive
+              AND LOWER(r.code) = @codeLower;
+            `,
+          );
+        return Number(result.recordset[0]?.cnt ?? 0);
+      },
+
+      hasMigrationMarker: async (version: string): Promise<boolean> => {
+        const cleanVersion = version.trim();
+        if (!cleanVersion) {
+          return false;
+        }
+        const result = await this.pool
+          .request()
+          .input('version', sql.NVarChar(64), cleanVersion)
+          .query<{ version: string }>(
+            `
+            SELECT version
+            FROM dbo.gksk_schema_migrations
+            WHERE version = @version;
+            `,
+          );
+        return result.recordset.length > 0;
+      },
+
+      markMigrationApplied: async (
+        version: string,
+        now?: string | Date,
+      ): Promise<boolean> => {
+        const cleanVersion = version.trim();
+        if (!cleanVersion) {
+          throw new Error('Tên dấu mốc migration (version) không được để trống.');
+        }
+        const alreadyExists = await this.roles.hasMigrationMarker(cleanVersion);
+        if (alreadyExists) {
+          return false;
+        }
+        const appliedAt = new Date(toIsoTimestamp(now));
+        await this.pool
+          .request()
+          .input('version', sql.NVarChar(64), cleanVersion)
+          .input('appliedAt', sql.DateTime2, appliedAt)
+          .query(
+            `
+            IF NOT EXISTS (
+              SELECT 1 FROM dbo.gksk_schema_migrations WHERE version = @version
+            )
+            BEGIN
+              INSERT INTO dbo.gksk_schema_migrations (version, applied_at)
+              VALUES (@version, @appliedAt);
+            END;
+            `,
+          );
+        return true;
       },
     };
   }

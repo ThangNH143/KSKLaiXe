@@ -7,6 +7,7 @@ import {
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler.js';
+import type { RequirePermissionFn } from '../middleware/requireAuth.js';
 import {
   hasXlsxMagicBytes,
   MAX_EXCEL_DATA_ROWS,
@@ -41,6 +42,7 @@ const commitImportBodySchema = z.object({
 
 export interface ImportRouterDeps {
   importService: ImportService;
+  requirePermission: RequirePermissionFn;
 }
 
 /**
@@ -51,10 +53,11 @@ export interface ImportRouterDeps {
  */
 export function createImportRouter(deps: ImportRouterDeps): Router {
   const router = Router();
-  const { importService } = deps;
+  const { importService, requirePermission } = deps;
 
   router.get(
     '/import/template',
+    requirePermission('gksk.import'),
     async (_req: Request, res: Response, next: NextFunction) => {
       try {
         const buffer = await importService.buildTemplate();
@@ -75,6 +78,7 @@ export function createImportRouter(deps: ImportRouterDeps): Router {
 
   router.post(
     '/import/excel',
+    requirePermission('gksk.import'),
     (req: Request, res: Response, next: NextFunction) => {
       const middleware = uploadMemory.single('file');
       middleware(req, res, (err: unknown) => {
@@ -146,6 +150,7 @@ export function createImportRouter(deps: ImportRouterDeps): Router {
 
   router.post(
     '/import/commit',
+    requirePermission('gksk.import'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const parsed = commitImportBodySchema.safeParse(req.body);

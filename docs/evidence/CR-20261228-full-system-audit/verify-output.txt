@@ -1,0 +1,14 @@
+[2026-12-28T08:04:48.860Z] === BẮT ĐẦU KIỂM TOÁN & KIỂM CHỨNG TOÀN HỆ THỐNG GKSKLaiXe v1.3 ===
+[2026-12-28T08:04:48.862Z] Trạng thái cổng trước kiểm tra: 3001=BUSY, 5173=BUSY, 3019=FREE
+[2026-12-28T08:04:50.930Z] WARN [NPM-AUDIT] Phát hiện 4 mục high (0 critical, 1 moderate) do phụ thuộc bắc cầu cần breaking upgrade/downgrade (exceljs, mssql, tedious, unzipper). KHÔNG tự chạy npm audit fix --force.
+[2026-12-28T08:04:50.930Z] WARN [NPM-AUDIT]   - tedious [high]: tedious: Infinite Loop in OutgoingMessageStream via ENVCHANGE PACKET_SIZE (https://github.com/advisories/GHSA-2mw9-3rwf-qwcg)
+[2026-12-28T08:04:50.930Z] WARN [NPM-AUDIT]   - unzipper [high]: unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass (https://github.com/advisories/GHSA-2756-j7rr-9464)
+[2026-12-28T08:04:50.930Z] WARN [NPM-AUDIT]   - uuid [moderate]: uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided (https://github.com/advisories/GHSA-w5hq-g745-h8pq)
+[2026-12-28T08:04:50.983Z] PASS [GATE-1] Kiểm toán tĩnh mã nguồn, Git & Phụ thuộc (2121 ms) — 126 file, 0 vi phạm bảo mật/hardcode/skip/only, 4 migration sạch, npm audit: critical=0, high=4 (WARN phụ thuộc bắc cầu), moderate=1
+[2026-12-28T08:06:03.582Z] PASS [GATE-2] Monorepo lint / typecheck / test / build (72599 ms) — lint PASS, typecheck 4/4 PASS, test 33 files / 473 tests PASS, build PASS (server/dist/index.js đúng gốc)
+[2026-12-28T08:06:04.648Z] PASS [GATE-3] MssqlRepositories & 12 bảng gksk_* (Stateful T-SQL Emulator) (1065 ms) — [test:mssql] PASS 100%: 12/12 nhóm kiểm thử MssqlRepositories (118 câu lệnh T-SQL tham số hóa đã thực thi trên 12 bảng [gksk_schema_migrations, gksk_import_batches, gksk_certificates, gksk_submissions, gksk_users, gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions, gksk_roles, gksk_role_permissions, gksk_user_roles, gksk_user_permissions]).
+[2026-12-28T08:06:41.865Z] PASS [GATE-4] Phân hệ 1 GKSK E2E (3/3 luồng) & Đóng gói Production 1 cổng S19 (37217 ms) — test:e2e 3 passed (20483 ms, 0 PII log leak, Excel 29 cột), verify-S19 PASS (16679 ms)
+[2026-12-28T08:07:03.068Z] PASS [GATE-5] Phân hệ 2 Lưu trú CSLT v1.5 toàn trình (CSLT-S7) (21191 ms) — 12/12 hạng mục CSLT-S7 PASS, đủ 8 ảnh PNG, 2 mẫu Excel BCA + 1 đối soát, quét bảo mật log 0 rò rỉ
+[2026-12-28T08:07:25.724Z] PASS [GATE-6] Phân quyền động RBAC v1.3 (RBAC-S1 + RBAC-S2 + RBAC-S3) (22656 ms) — RBAC-S1 (1467 ms) PASS, RBAC-S2 (4392 ms) PASS, RBAC-S3 (16794 ms) PASS + đủ 7 ảnh PNG
+[2026-12-28T08:07:25.727Z] PASS [GATE-7] Bảo toàn phiên dev đang mở của người dùng (3 ms) — 3001=BUSY (nguyên vẹn), 5173=BUSY (nguyên vẹn)
+[2026-12-28T08:07:25.727Z] === HOÀN TẤT KIỂM TOÁN TOÀN HỆ THỐNG: 7/7 CỔNG PASS (156893 ms) ===
