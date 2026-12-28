@@ -1,6 +1,6 @@
-# Hướng dẫn Triển khai & Vận hành — GKSKLaiXe v1.2 (Windows Server + MSSQL)
+# Hướng dẫn Triển khai & Vận hành — GKSKLaiXe v1.3 (Windows Server + MSSQL)
 
-> Tài liệu dành cho quản trị hệ thống (IT) tại Cơ sở y tế (CSYT) triển khai ứng dụng **GKSKLaiXe** gồm 2 phân hệ độc lập: **Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai)** và **Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT (Bộ Công An v1.5)** trên **Windows Server** với **Microsoft SQL Server (MSSQL)**.
+> Tài liệu dành cho quản trị hệ thống (IT) tại Cơ sở y tế (CSYT) triển khai ứng dụng **GKSKLaiXe** gồm 2 phân hệ độc lập: **Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai)** và **Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT (Bộ Công An v1.5)** cùng hệ thống **Phân nhóm & Phân quyền RBAC (v1.3)** trên **Windows Server** với **Microsoft SQL Server (MSSQL)**.
 
 ---
 
@@ -19,7 +19,7 @@
 ## 2. Chuẩn bị Cơ sở dữ liệu MSSQL & Phân quyền Tài khoản SQL (`gksk_*`)
 
 Ứng dụng thiết kế **an toàn tuyệt đối** để chạy trên cả **Database riêng** (`GKSKLaiXe`) lẫn **Database dùng chung** trên máy chủ SQL Server hiện tại:
-- 100% bảng đều có tiền tố **`gksk_`** (8 bảng):
+- 100% bảng đều có tiền tố **`gksk_`** (**12 bảng**):
   1. `dbo.gksk_schema_migrations`
   2. `dbo.gksk_import_batches`
   3. `dbo.gksk_certificates`
@@ -28,8 +28,16 @@
   6. `dbo.gksk_cslt_batches` *(Phân hệ Lưu trú CSLT)*
   7. `dbo.gksk_cslt_cases` *(Phân hệ Lưu trú CSLT)*
   8. `dbo.gksk_cslt_submissions` *(Phân hệ Lưu trú CSLT)*
-- Khi khởi động, server tự động chạy các migration `server/src/db/migrations/001_init.sql`, `002_users.sql` và `003_cslt.sql` với chốt chặn `IF OBJECT_ID(...) IS NULL` — **không bao giờ** chạy `DROP TABLE`, `TRUNCATE`, hay ảnh hưởng đến các bảng khác.
-- Tài khoản khai báo trong `.env` (`APP_LOGIN_USER` + `APP_LOGIN_PASSWORD_HASH` hoặc `APP_LOGIN_PASSWORD`) sẽ được **tự động khởi tạo (seed)** vào bảng `dbo.gksk_users` ngay khi server khởi động nếu chưa tồn tại.
+  9. `dbo.gksk_roles` *(Phân quyền RBAC — Nhóm quyền)*
+  10. `dbo.gksk_role_permissions` *(Phân quyền RBAC — Quyền của Nhóm)*
+  11. `dbo.gksk_user_roles` *(Phân quyền RBAC — Gán Nhóm cho User)*
+  12. `dbo.gksk_user_permissions` *(Phân quyền RBAC — Ghi đè Allow/Deny từng User)*
+- Khi khởi động, server tự động chạy các migration `server/src/db/migrations/001_init.sql`, `002_users.sql`, `003_cslt.sql` và `004_rbac.sql` với chốt chặn `IF OBJECT_ID(...) IS NULL` — **không bao giờ** chạy `DROP TABLE`, `TRUNCATE`, hay ảnh hưởng đến các bảng khác.
+- Tài khoản khai báo trong `.env` (`APP_LOGIN_USER` + `APP_LOGIN_PASSWORD_HASH` hoặc `APP_LOGIN_PASSWORD`) sẽ được **tự động khởi tạo (seed)** vào bảng `dbo.gksk_users` ngay khi server khởi động nếu chưa tồn tại. Lần khởi động đầu tiên nâng cấp RBAC (đánh dấu một lần duy nhất `rbac_bootstrap_v1` trong `dbo.gksk_schema_migrations`) sẽ tự seed 5 nhóm chuẩn và gán `super_admin` cho các tài khoản quản trị cũ (`admin`, `thangnh`, `kienvd`, `APP_LOGIN_USER`).
+
+> **⚠️ LƯU Ý QUAN TRỌNG KHI NÂNG CẤP PRODUCTION LÊN v1.3 (RBAC):**
+> 1. **Tạm cấp lại `db_ddladmin` trước khi chạy bản mới:** Nếu trước đó bạn đã thu hồi `db_ddladmin` của `gksk_app_user` theo mẹo bảo mật mục 2.1, bắt buộc chạy `ALTER ROLE [db_ddladmin] ADD MEMBER [gksk_app_user];` trước khi khởi động bản v1.3 để `004_rbac.sql` tạo xong 4 bảng `gksk_roles` / `gksk_role_permissions` / `gksk_user_roles` / `gksk_user_permissions` và chỉ mục `ix_gksk_user_roles_role` (sau khi chạy ổn định có thể thu hồi lại).
+> 2. **Thực hiện ngoài giờ hành chính & phân nhóm ngay cho nhân viên thường:** Theo thiết kế bảo mật v1.3, migration tự động **chỉ cấp `super_admin` cho `admin`, `thangnh`, `kienvd` và `APP_LOGIN_USER`**; các tài khoản nhân viên thường đã có sẵn sẽ có **0 quyền** ngay sau khi nâng cấp cho tới khi Quản trị viên vào **⚙️ Hệ thống & Tài khoản → 👥 Quản trị người dùng** để gán nhóm (`staff_all`, `gksk_staff`, `cslt_staff`, `viewer`, hoặc nhóm tùy chỉnh). Hãy chuẩn bị sẵn danh sách gán nhóm để thao tác ngay sau khi khởi động dịch vụ!
 
 ### 2.1 Tạo Database (khuyến nghị tạo DB riêng) và tài khoản SQL riêng
 
@@ -67,14 +75,14 @@ BEGIN
 END;
 GO
 
--- Quyền khởi tạo 8 bảng gksk_* lần đầu (migration 001_init.sql, 002_users.sql, 003_cslt.sql, gồm cả FOREIGN KEY) và đọc/ghi dữ liệu:
+-- Quyền khởi tạo 12 bảng gksk_* lần đầu (migration 001_init.sql, 002_users.sql, 003_cslt.sql, 004_rbac.sql, gồm cả FOREIGN KEY) và đọc/ghi dữ liệu:
 ALTER ROLE [db_datareader] ADD MEMBER [gksk_app_user];
 ALTER ROLE [db_datawriter] ADD MEMBER [gksk_app_user];
 ALTER ROLE [db_ddladmin] ADD MEMBER [gksk_app_user];
 GO
 ```
 
-> **Mẹo bảo mật tăng cường**: Sau khi chạy server lần đầu để migration tạo xong 8 bảng `dbo.gksk_*` và các chỉ mục `ix_gksk_*`, quản trị viên có thể thu hồi quyền `CREATE TABLE` / `ALTER ON SCHEMA::[dbo]` của `gksk_app_user` (chỉ giữ `db_datareader` và `db_datawriter`). Khi nâng cấp phiên bản mới có migration mới thì tạm cấp lại.
+> **Mẹo bảo mật tăng cường**: Sau khi chạy server lần đầu để migration tạo xong 12 bảng `dbo.gksk_*` và 8 chỉ mục `ix_gksk_*`, quản trị viên có thể thu hồi quyền `CREATE TABLE` / `ALTER ON SCHEMA::[dbo]` của `gksk_app_user` (chỉ giữ `db_datareader` và `db_datawriter`). Khi nâng cấp phiên bản mới có migration mới thì tạm cấp lại `db_ddladmin`.
 
 ### 2.2 Bật TCP/IP cho SQL Server
 1. Mở **SQL Server Configuration Manager** → **SQL Server Network Configuration** → **Protocols for MSSQLSERVER** (hoặc tên instance của bạn).
@@ -184,21 +192,25 @@ CSLT_BATCH_SIZE=50
 ```powershell
 npm run test:mssql
 ```
-Nếu thấy thông báo `[test:mssql] PASS 100% trên MSSQL thật...`, kết nối SQL Server và 8 bảng `dbo.gksk_*` đã sẵn sàng.
+Nếu thấy thông báo `[test:mssql] PASS 100% trên MSSQL thật...`, kết nối SQL Server và 12 bảng `dbo.gksk_*` đã sẵn sàng.
 
-### 4.4 Tạo / Đặt lại Mật khẩu Tài khoản Người dùng trong MSSQL (`dbo.gksk_users`)
+### 4.4 Tạo / Đặt lại Mật khẩu & Cứu hộ Super Admin trong MSSQL (`dbo.gksk_users`)
 
-Ứng dụng xác thực người dùng qua bảng `dbo.gksk_users` (kèm dự phòng tài khoản trong `.env`). Quản trị viên có thể tạo nhanh tài khoản mới (ví dụ `thangnh`) hoặc đặt lại mật khẩu trực tiếp trên Windows Server bằng lệnh:
+Ứng dụng xác thực người dùng qua bảng `dbo.gksk_users` (kèm dự phòng tài khoản trong `.env`). Quản trị viên có thể tạo nhanh tài khoản mới (ví dụ `thangnh`), đặt lại mật khẩu, hoặc **cứu hộ quyền `super_admin` khẩn cấp** trực tiếp trên Windows Server bằng lệnh:
 
 ```powershell
 # Tạo mới hoặc đặt lại mật khẩu cho tài khoản thangnh trong bảng dbo.gksk_users
 npm run user:set -- thangnh MatKhauMoi@2026 "Nguyễn Hoàng Thắng"
+
+# (Cứu hộ khẩn cấp) Tạo/mở khóa và cấp luôn nhóm super_admin (đăng nhập lại là có hiệu lực ngay, tối đa 30s với phiên đang mở)
+npm run user:set -- thangnh MatKhauMoi@2026 "Nguyễn Hoàng Thắng" --super-admin
 ```
 
-Sau khi đăng nhập vào giao diện web, người dùng có thể bấm nút **⚙️ Hệ thống & Tài khoản** trên thanh điều hướng để:
-1. **Kiểm tra kết nối Cổng Sở Y tế & Database MSSQL** (xác nhận tài khoản CSYT đăng nhập thành công lên `ksktd.dongnai.gov.vn` và kiểm tra trạng thái 8 bảng `dbo.gksk_*` trước khi đẩy dữ liệu thật).
-2. **Quản trị người dùng** (thêm tài khoản mới cho nhân viên, đặt lại mật khẩu, khóa/mở khóa tài khoản).
-3. **Đổi mật khẩu cá nhân** ngay trên giao diện web.
+Sau khi đăng nhập vào giao diện web, người dùng có quyền quản trị tương ứng sẽ thấy nút **⚙️ Hệ thống & Tài khoản** trên thanh điều hướng để:
+1. **Kiểm tra kết nối Cổng Sở Y tế & Database MSSQL** (`system.check_connection`, kiểm tra trạng thái 12 bảng `dbo.gksk_*`) và **Cấu hình nóng CSYT / HIS / CSLT** (`system.config_gksk`, `system.config_cslt`).
+2. **Quản trị người dùng & Phân quyền chi tiết từng User** (`users.manage`: thêm tài khoản, đặt lại mật khẩu, khóa/mở khóa, gán nhiều nhóm quyền & ghi đè Allow/Deny).
+3. **Quản trị nhóm quyền** (`roles.manage`: tạo/sửa/xóa nhóm và ma trận 17 quyền).
+4. **Đổi mật khẩu cá nhân** ngay trên giao diện web (luôn mở cho 100% tài khoản đang hoạt động).
 
 ---
 
@@ -359,7 +371,7 @@ Khi máy chủ Windows Server đang chạy sẵn IIS ở cổng 80 (`Default Web
 | 4 | Truy cập `http://192.168.1.140/KSKLaiXe` tải được tiêu đề tab nhưng **màn hình trắng tinh**; mở F12 Console thấy lỗi: `Failed to load resource: net::ERR_CERT_AUTHORITY_INVALID` cho `/KSKLaiXe/assets/index-*.js`/`.css`, kèm cảnh báo `Cross-Origin-Opener-Policy` và `Origin-Agent-Cluster` | Khi chạy qua IP mạng LAN bằng HTTP thường (`http://192.168.1.140`), mặc định `helmet()` gửi header `Content-Security-Policy: ... upgrade-insecure-requests` và `Strict-Transport-Security`, khiến trình duyệt tự động ép đổi link tải `.js`/`.css` sang `https://192.168.1.140/...` (va vào chứng chỉ tự ký của IIS nên bị chặn). | Đặt **`ALLOW_INSECURE_COOKIE=true`** trong `.env` và `nssm restart GKSKLaiXe`. Khi biến này bật (`[Commit #22]`), server tự động tắt directive `upgrade-insecure-requests`, `hsts`, `crossOriginOpenerPolicy` và `originAgentCluster` trên HTTP LAN (giữ nguyên các rule CSP chống XSS khác). Nếu trình duyệt đã lỡ nhớ HSTS cho IP đó, xóa cache hoặc vào `chrome://net-internals/#hsts` (hoặc `edge://net-internals/#hsts`) → mục **Delete domain security policies** → nhập `192.168.1.140` → bấm **Delete**, sau đó nhấn `Ctrl + F5`. |
 | 5 | Đăng nhập báo lỗi `401 (Unauthorized) — Tên đăng nhập hoặc mật khẩu không đúng` (ví dụ khi đăng nhập bằng `thangnh` mà `.env` đang để `APP_LOGIN_USER=admin` hoặc chuỗi `APP_LOGIN_PASSWORD_HASH` bị lỗi ký tự `$`) | Tài khoản `thangnh` chưa được tạo trong bảng `dbo.gksk_users` hoặc mật khẩu trong `.env` không khớp. | **Cách 1 (Khuyến nghị)**: Chạy lệnh tạo/đặt mật khẩu trực tiếp vào bảng `dbo.gksk_users` trên server (không cần restart NSSM):<br>`npm run user:set -- thangnh MatKhauCuaBan "Nguyễn Hoàng Thắng"`<br>**Cách 2**: Trong file `.env`, đặt `APP_LOGIN_USER=thangnh` và dùng trực tiếp `APP_LOGIN_PASSWORD=MatKhauCuaBan` (hoặc `APP_LOGIN_PASSWORD_HASH=...`), sau đó chạy `nssm restart GKSKLaiXe` — server sẽ tự động băm bcrypt và seed tài khoản `thangnh` vào `dbo.gksk_users`. |
 | 6 | Khi bấm **Đẩy cổng** hoặc **Kiểm tra kết nối SYT** báo lỗi `HTTP 403` dù đăng nhập trực tiếp trên cổng web MasterFlow (`https://ksktd.dongnai.gov.vn`) vẫn bình thường | Có 3 nguyên nhân phổ biến:<br>1. Sửa `GKSK_PASSWORD` trong `.env` nhưng chưa chạy `nssm restart GKSKLaiXe`, hoặc mật khẩu có ký tự `#` không bọc trong dấu ngoặc kép `"..."` khiến `dotenv` cắt cụt phần sau dấu `#`.<br>2. Đổi mật khẩu ở tab *"Đổi mật khẩu của tôi"* trên web GKSKLaiXe (đây là mật khẩu nội bộ của app, không phải `GKSK_PASSWORD` của cổng Sở).<br>3. Đăng nhập `/api/auth/login` thành công (HTTP 200) nhưng khi gọi `/api/platform/gksk-lai-xe/push` bị `HTTP 403 (CM_PERMISSION_DENY)` do mã `GKSK_SENDER_ID` khác mã người gửi đã đăng ký trên MasterFlow, hoặc tài khoản CSYT chưa được MasterHive bật quyền dịch vụ `sync_gksk_lai_xe`. | Bấm nút **⚙️ Hệ thống & Tài khoản** → tab **🔌 Kiểm tra kết nối SYT & DB**:<br>1. Nhập lại **Tài khoản CSYT (`GKSK_USERNAME`)**, **Mật khẩu CSYT (`GKSK_PASSWORD`)**, **Mã người gửi (`GKSK_SENDER_ID`)** ngay trên giao diện và bấm **💾 Lưu cấu hình CSYT & Kiểm tra ngay** (hệ thống tự động cập nhật nóng trên RAM, ghi vào `.env` có bọc ngoặc kép `"..."` an toàn và xóa cache token cũ mà không cần restart NSSM), hoặc bấm **🔄 Đọc lại file `.env` trên máy chủ**.<br>2. Xem kết quả **Chẩn đoán 2 bước**: nếu Bước 1 (`POST /api/auth/login`) lỗi 403 thì kiểm tra lại tài khoản/mật khẩu tích hợp API; nếu Bước 1 báo `✅ HTTP 200 CM_SUCCESS` nhưng Bước 2 (`/api/platform/gksk-lai-xe/*`) báo `HTTP 403 CM_PERMISSION_DENY` thì mật khẩu đã đúng 100%, cần kiểm tra lại `GKSK_SENDER_ID` hoặc báo MasterHive cấp quyền API GKSK lái xe cho mã CSYT. |
-| 7 | Trên màn hình **Lưu trú (CSLT)** báo lỗi `503 PORTAL_NOT_CONFIGURED` hoặc không lấy được Token CSLT / không gia hạn được Token | 1. Máy chủ chưa khai báo `CSLT_BASIC_AUTH_TOKEN` hoặc `CSLT_BASIC_AUTH_REFRESH` trong `.env`.<br>2. Dán nhầm cùng 1 chuỗi Basic Auth cho cả 2 biến (tài liệu CSLT v1.5 quy định Basic Auth của API 1 Get Token **khác** Basic Auth của API 2 Refresh & API 3 Revoke).<br>3. Tường lửa Windows Server chặn kết nối HTTPS cổng `443` ra `api-kbtt.ai-vlab.com` (Demo) hoặc `api-tbltkbtt.bocongan.gov.vn` (Production). | 1. Quản trị viên (`admin`, `thangnh`, `kienvd`) mở **⚙️ Hệ thống & Tài khoản** → mục **Cấu hình nóng HIS & Cổng CSLT Bộ Công An** để cập nhật đúng `HIS_API_SERVER_URL`, `CSLT_ENV`, `CSLT_BASIC_AUTH_TOKEN` và `CSLT_BASIC_AUTH_REFRESH`.<br>2. Bất kỳ nhân viên nào cũng có thể bấm nút **🔌 Kiểm tra kết nối HIS & CSLT** ngay trên màn hình **Lưu trú (CSLT)** để xác nhận thông mạng tới DB `gksk_cslt_*`, HIS C#, Cổng BCA và kiểm tra quyền `kbtt:create-3th` của tài khoản CSLT đang kết nối. |
+| 7 | Trên màn hình **Lưu trú (CSLT)** báo lỗi `503 PORTAL_NOT_CONFIGURED` hoặc không lấy được Token CSLT / không gia hạn được Token | 1. Máy chủ chưa khai báo `CSLT_BASIC_AUTH_TOKEN` hoặc `CSLT_BASIC_AUTH_REFRESH` trong `.env`.<br>2. Dán nhầm cùng 1 chuỗi Basic Auth cho cả 2 biến (tài liệu CSLT v1.5 quy định Basic Auth của API 1 Get Token **khác** Basic Auth của API 2 Refresh & API 3 Revoke).<br>3. Tường lửa Windows Server chặn kết nối HTTPS cổng `443` ra `api-kbtt.ai-vlab.com` (Demo) hoặc `api-tbltkbtt.bocongan.gov.vn` (Production). | 1. Quản trị viên có quyền **`system.config_cslt`** (hoặc nhóm `super_admin`) mở **⚙️ Hệ thống & Tài khoản** → mục **Cấu hình nóng HIS & Cổng CSLT Bộ Công An** để cập nhật đúng `HIS_API_SERVER_URL`, `CSLT_ENV`, `CSLT_BASIC_AUTH_TOKEN` và `CSLT_BASIC_AUTH_REFRESH`.<br>2. Nhân viên có quyền **`cslt.view`** bấm nút **🔌 Kiểm tra kết nối HIS & CSLT** ngay trên màn hình **Lưu trú (CSLT)** để xác nhận thông mạng tới DB `gksk_cslt_*`, HIS C#, Cổng BCA và kiểm tra quyền `kbtt:create-3th` của tài khoản CSLT đang kết nối. |
 
 ---
 

@@ -13,7 +13,7 @@
 Một bước `S<n>` chỉ được coi là **Xong** khi thỏa mãn toàn bộ các mục sau:
 - [ ] Mọi mục "Việc làm" đã thực hiện, mọi "Đầu ra" (`📦`) tồn tại.
 - [ ] Test của bước viết đủ và **xanh**; cổng chung (`npm run lint && npm run typecheck && npm test`) xanh.
-- [ ] Đã viết và chạy **Script kiểm chứng độc lập** (`scripts/verify-S<n>.ts` hoặc `.mjs`), lưu kết quả thực tế cùng các file mẫu sinh ra (`.xml`, `.json`, `.xlsx`, `.zip`) và **ảnh chụp màn hình trình duyệt** (với mọi bước có web/UI: `S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`) vào `docs/evidence/<STEP>/` theo đúng mục `📸` trong `IMPLEMENTATION-PLAN.md`.
+- [ ] Đã viết và chạy **Script kiểm chứng độc lập** (`scripts/verify-S<n>.ts` hoặc `.mjs`), lưu kết quả thực tế cùng các file mẫu sinh ra (`.xml`, `.json`, `.xlsx`, `.zip`) và **ảnh chụp màn hình trình duyệt** (với mọi bước có web/UI: `S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`, `RBAC-S3`) vào `docs/evidence/<STEP>/` theo đúng mục `📸` trong `IMPLEMENTATION-PLAN.md`.
 - [ ] Mọi ô "Cổng qua bước" (`🚦`) đã tick (ghi từng ô vào CHANGELOG).
 - [ ] Không có `console.log`, `debugger`, `TODO` mồ côi, mã chết, file tạm.
 - [ ] Không có dữ liệu cá nhân thật, bí mật, `.env` trong git.
@@ -39,7 +39,7 @@ Một bước `S<n>` chỉ được coi là **Xong** khi thỏa mãn toàn bộ 
 | 8 | Dùng `Date`/múi giờ máy để tính `YYMMDD` của `msg_id` | Phải là UTC+7 cố định |
 | 9 | Dùng gói `xlsx` (SheetJS) từ npm; dùng `eval`, `new Function`, `child_process` với dữ liệu người dùng | Lỗ hổng/an toàn |
 | 10 | Ghép chuỗi vào SQL; dùng `innerHTML`/`dangerouslySetInnerHTML` với dữ liệu giấy | SQL injection / XSS |
-| 11 | Tạo bảng MSSQL không có tiền tố `gksk_` (toàn bộ 8 bảng đều bắt đầu bằng `gksk_`); chạy `DROP TABLE`/`TRUNCATE` hoặc cho `npm test` kết nối vào MSSQL đang vận hành | Bảo vệ tuyệt đối CSDL MSSQL hiện tại của đơn vị |
+| 11 | Tạo bảng MSSQL không có tiền tố `gksk_` (toàn bộ 12 bảng đều bắt đầu bằng `gksk_`); chạy `DROP TABLE`/`TRUNCATE` hoặc `DELETE` không có `WHERE` tham số hóa; hoặc cho `npm test` kết nối vào MSSQL đang vận hành | Bảo vệ tuyệt đối CSDL MSSQL hiện tại của đơn vị |
 | 12 | Thêm thẻ XML ngoài 25 thẻ; thêm `DOCTYPE`/entity vào XML (GKSK); hoặc đưa `SoBenhAn`/`PortalStatus` vào payload API CSLT và file Excel mẫu Cổng BCA (`tblt_vn_import` / `tblt_nn_import`) | `GKSK_UNKNOWN_TAG` / lệch biểu mẫu chuẩn Bộ Công An |
 | 13 | Tự ý làm màn hình nhập liệu/sửa trực tiếp trên web cho **GKSK Lái xe** (GKSK bắt buộc sửa qua Excel rồi import đè theo `SO`; riêng phân hệ **Lưu trú CSLT** chỉ mở sửa nhanh trong Drawer đối với HSBA CSLT chưa đẩy thành công theo `docs/CSLT-SPEC.md §4.3`), hoặc thêm thư viện lớn, framework UI nặng, ORM | Giữ đúng phạm vi kiến trúc đã chốt; mỗi thư viện mới phải ghi lý do trong CHANGELOG |
 | 14 | `skip`/`only`/xóa test/hạ ngưỡng để "xanh" | Che lỗi |
@@ -48,7 +48,7 @@ Một bước `S<n>` chỉ được coi là **Xong** khi thỏa mãn toàn bộ 
 | 17 | Giả sử hành vi server thật từ mock | Mock chỉ là bản đọc tài liệu; S18 / CSLT-S7 mới là bằng chứng |
 | 18 | Hardcode khóa `CSLT_BASIC_AUTH_*` / `HIS_API_KEY` trong mã nguồn, hoặc tự động retry / tách lẻ API CSLT Bộ Công An khi gặp timeout / lỗi mạng / `5xx` | Bảo mật bí mật tích hợp & tránh khai báo lưu trú trùng lặp trên cổng BCA |
 | 19 | Gửi dữ liệu bệnh nhân thật lên `CSLT_ENV=demo` (`api-kbtt.ai-vlab.com`), hoặc cho banner/hộp xác nhận production của `/cslt` phụ thuộc `APP_ENV` thay vì `CSLT_ENV` | Bảo vệ dữ liệu bệnh nhân & chống gửi nhầm môi trường |
-| 20 | Log full URL / query string của API 2 (`refresh_token`) & API 3 (`access_token`), hoặc gắn router `/api/cslt/*` phía sau `adminOnlyApi` trong `server/src/app.ts` | Lộ token qua URL log & chặn nhầm nhân viên thường (`403 FORBIDDEN_SYSTEM_ADMIN`) |
+| 20 | Log full URL / query string của API 2 (`refresh_token`) & API 3 (`access_token`), hoặc gắn `router.use(requirePermission(...))` trên router không có prefix (chặn lây route khác), hoặc bỏ qua luật chống leo thang đối xứng trên `POST /api/users` (upsert) và các route User/Role | Lộ token qua URL log, chặn nhầm endpoint nghiệp vụ khác & lỗ hổng chiếm quyền `super_admin` |
 
 ## 4. Quy ước mã
 

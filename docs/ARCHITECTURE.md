@@ -11,7 +11,7 @@
  ├──────────────────────────┤             │        └─► csltClient + RAM     │  HTTP/S │ API HIS / C#     │
  │ Phân hệ 2: Lưu trú CSLT  │ ──────────► │            SessionStore (13 API)│ ──────► │ /api/baocaobv/.. │
  │  • Tìm kiếm HSBA đã lưu  │ ◄────────── └─────────────────────────────────┘ ◄────── ├──────────────────┤
- │  • Kéo HIS / Excel       │             MSSQL (8 bảng tiền tố gksk_*)               │ Cổng CSLT BCA    │
+ │  • Kéo HIS / Excel       │             MSSQL (12 bảng tiền tố gksk_*)              │ Cổng CSLT BCA    │
  │  • Đẩy BCA / TS / GH     │             (không lộ token/secret ra client)           │ (Demo / Prod)    │
  └──────────────────────────┘                                                         └──────────────────┘
 ```
@@ -33,7 +33,8 @@ GKSK_LaiXe/
 │  └─ shared/                   # dùng chung server + client (thuần TS, không phụ thuộc Node/DOM)
 │     └─ src/
 │        ├─ fields.ts normalize.ts validate.ts messages.ts types.ts index.ts
-│        └─ cslt/  types.ts  catalogs.ts  normalize.ts  validate.ts  index.ts
+│        ├─ cslt/  types.ts  catalogs.ts  normalize.ts  validate.ts  index.ts
+│        └─ rbac/  permissions.ts  resolver.ts  index.ts
 ├─ server/
 │  ├─ assets/
 │  │  └─ cslt-templates/  tblt_vn_import.xlsx  tblt_nn_import.xlsx
@@ -43,15 +44,16 @@ GKSK_LaiXe/
 │     ├─ cslt/      hisClient.ts  csltClient.ts  csltSessionStore.ts  excelTemplate.ts
 │     ├─ db/        connection.ts  migrations/*.sql  types.ts  mssqlRepo.ts  inMemoryRepo.ts
 │     ├─ services/  certificateService.ts  sendService.ts  importService.ts  exportService.ts  jobService.ts
-│     │             csltSyncService.ts  csltPortalService.ts
-│     ├─ routes/    auth.ts  users.ts  system.ts  certificates.ts  import.ts  send.ts  cslt.ts  health.ts
+│     │             csltSyncService.ts  csltPortalService.ts  rbacService.ts
+│     ├─ routes/    auth.ts  users.ts  roles.ts  system.ts  certificates.ts  import.ts  send.ts  cslt.ts  health.ts
 │     └─ middleware/ requireAuth.ts  errorHandler.ts  rateLimit.ts
 ├─ client/
 │  └─ src/
-│     ├─ main.tsx  App.tsx  api/  (http.ts, auth.ts, users.ts, system.ts, certificates.ts, import.ts, send.ts, cslt.ts)
-│     ├─ pages/    LoginPage.tsx  ImportPage.tsx  ListPage.tsx  CsltPage.tsx
+│     ├─ main.tsx  App.tsx  api/  (http.ts, auth.ts, users.ts, roles.ts, system.ts, certificates.ts, import.ts, send.ts, cslt.ts)
+│     ├─ pages/    LoginPage.tsx  ImportPage.tsx  ListPage.tsx  CsltPage.tsx  NoPermissionPage.tsx
 │     └─ components/
 │        ├─ CertificateDetailDrawer.tsx  ReconcileSummary.tsx  IssueList.tsx  StatusBadge.tsx  XmlPreview.tsx  EnvBanner.tsx  SystemAdminModal.tsx
+│        ├─ rbac/  RolesAdminTab.tsx  UserPermissionsModal.tsx  PermissionMatrix.tsx
 │        └─ cslt/  CsltConnectionBar.tsx  CsltSyncModal.tsx  CsltCaseDrawer.tsx  CsltSubmitModal.tsx
 ├─ tools/
 │  └─ mock-gksk-api/            # Express mock theo API-CONTRACT (S6)
@@ -86,52 +88,82 @@ Quy tắc phụ thuộc (kiểm bằng lint, `eslint-plugin-boundaries` hoặc `
 | `server/cslt/*` | HTTP client HIS/C#, HTTP client 13 API CSLT v1.5 (cache TTL API 6–11, batching + `fallbackSingleOn400`), kho phiên OAuth2 theo user trên RAM (Refresh Mutex + Auto Revoke), đọc/xuất 2 biểu mẫu Excel BCA & Đối soát | `fetchHisSoluutru(...)`, `executeCsltSubmission(...)`, `csltSessionStore`, `buildCsltBcaExcel(...)` |
 | `server/services/csltSyncService.ts` | Kéo HSBA từ HIS / đọc Excel, đối chiếu 4 chế độ "tránh lấy lại" với DB (`new`, `existing_pending_*`, `already_sent`), lưu đợt & chỉnh sửa nhanh Drawer | `previewFromHis(...)`, `previewFromExcel(...)`, `commitSync(...)`, `updateCase(...)` |
 | `server/services/csltPortalService.ts` | Điều phối gửi 2 bước (`dryRun` / gửi thật) cho Khai báo (`declare`), Trả sớm (`checkout`=`TS`), Gia hạn (`extend`=`GH`), khóa `409` chống gửi đúp, xác nhận thủ công | `submitCases(...)`, `manualConfirmCase(...)` |
+| `shared/rbac/*` | Nguồn sự thật duy nhất cho 17 mã quyền chuẩn (`ALL_PERMISSIONS`), 5 nhóm mặc định (`DEFAULT_ROLE_SEEDS`), hàm thuần giải quyết quyền hiệu lực (`User Deny > User Allow > Role Grants`) | `ALL_PERMISSIONS`, `PERMISSION_GROUPS`, `resolveEffectivePermissions(...)`, `hasPermission(...)` |
+| `server/services/rbacService.ts` | Nạp/lưu cache quyền Realtime (TTL 30s + xóa cache tức thì khi API sửa quyền/trạng thái + bypass/xóa cache user khi login), bootstrap 2 pha (invariant `super_admin` + one-time `rbac_bootstrap_v1`), thực thi chống tự khóa, chống mất `super_admin` cuối cùng & chống leo thang đối xứng trên mọi thao tác User/Role | `getUserAuthContext(...)`, `ensureBootstrapRbac(...)`, `assignUserAccess(...)`, `assertNoLockout(...)`, `assertNoPrivilegeEscalation(...)` |
 
 ## 4. Endpoint nội bộ (app ↔ trình duyệt)
 
 Tất cả dưới `/api`, JSON, trừ các endpoint tải file (`.xml`, `.zip`, `.xlsx`). Mọi endpoint trừ `health`, `auth/*`, `config` yêu cầu phiên đăng nhập (S12). Lỗi trả dạng `{ "error": { "code": "...", "message": "..." } }`.
 
-| Method | Path | Mô tả |
-|---|---|---|
-| GET | `/api/health` | `{ok:true}` |
-| GET | `/api/config` | `{ appEnv, facilityId, facilityName, baseUrlHost }` — **không** có mật khẩu/token/chuỗi kết nối DB |
-| POST | `/api/auth/login` · `/api/auth/logout` · GET `/api/auth/me` · POST `/api/auth/change-password` | Đăng nhập ứng dụng (xác thực kết hợp bảng `dbo.gksk_users` + tài khoản dự phòng `.env`, trả kèm cờ `user.isSystemAdmin` cho 3 tài khoản quản trị `admin`, `thangnh`, `kienvd`), đổi mật khẩu cá nhân (mọi user đã đăng nhập đều được dùng) |
-| GET · POST | `/api/users` | *(Chỉ dành cho `admin`, `thangnh`, `kienvd` — user khác trả `403`)* Danh sách tài khoản nội bộ trong `dbo.gksk_users` (không trả `password_hash`) · Thêm mới hoặc cập nhật tài khoản |
-| PATCH | `/api/users/:id/password` · `/api/users/:id/status` | *(Chỉ dành cho `admin`, `thangnh`, `kienvd` — user khác trả `403`)* Đặt lại mật khẩu cho nhân viên · Khóa / Mở khóa tài khoản (`isActive`, chống tự khóa chính mình) |
-| POST | `/api/system/check-connection` | *(Chỉ dành cho `admin`, `thangnh`, `kienvd` — user khác trả `403`)* Chẩn đoán kết nối 2 bước: (1) Kiểm tra CSDL MSSQL (8 bảng `gksk_*`), (2) Kiểm tra xác thực tài khoản CSYT `POST /api/auth/login` (`forceRefresh: true`) và kiểm tra quyền truy cập API GKSK `GET /api/platform/gksk-lai-xe/status` (**không** trả về token/mật khẩu) |
-| GET · PUT | `/api/system/gksk-config` | *(Chỉ dành cho `admin`, `thangnh`, `kienvd` — user khác trả `403`)* Xem thông tin cấu hình kết nối CSYT hiện tại (`baseUrl`, `username`, `facilityId`, `facilityName`, `senderId`, `hasPassword`, **không** trả mật khẩu) · Cập nhật nóng cấu hình tài khoản CSYT trên bộ nhớ server & đồng bộ file `.env` (bọc ngoặc kép an toàn cho mật khẩu có ký tự `#`, `$`), hoặc đọc lại từ `.env` |
-| GET · PUT | `/api/system/cslt-config` | *(Chỉ dành cho `admin`, `thangnh`, `kienvd` — user khác trả `403`)* Xem tóm tắt cấu hình kết nối HIS & CSLT cấp máy chủ (`hisApiServerUrl`, `hasHisApiKey`, `csltEnv`, `csltBaseUrl`, `hasBasicAuthToken`, `hasBasicAuthRefresh` — **không** trả secret) · Cập nhật nóng trên RAM & đồng bộ file `.env` (bắt buộc `https://` khi `production`, ngoại lệ duy nhất cho phép `http://` loopback khi `APP_ENV=test`; khi đổi `csltEnv`/`csltBaseUrl`/`BasicAuth` tự thu hồi & xóa phiên CSLT trên RAM + xóa cache danh mục API 6–11), hoặc đọc lại từ `.env` |
-| GET · POST | `/api/cslt/session` · `/api/cslt/session/login` · `/api/cslt/session/logout` | *(Mọi user đã đăng nhập)* Xem thông tin môi trường CSLT (`csltEnv`, `csltBaseUrlHost`, `hisConfigured`, `csltConfigured` — **không** thêm vào `/api/config` vốn khóa 4 khóa) & trạng thái phiên OAuth2 CSLT của user hiện tại (không lộ token) · Đăng nhập tài khoản CSLT cá nhân (API 1) · Ngắt kết nối & gọi API 3 Revoke |
-| POST | `/api/cslt/check-connection` | *(Mọi user đã đăng nhập)* Kiểm tra kết nối trực tiếp từ màn hình Lưu trú: (1) 3 bảng `gksk_cslt_*` trên MSSQL, (2) máy chủ API HIS/C#, (3) mạng HTTPS & danh mục công khai Cổng CSLT BCA, (4) hiệu lực token & quyền `kbtt:create-3th` của phiên CSLT user đang đăng nhập (**không** lộ secret/token) |
-| GET | `/api/cslt/catalogs/:type` | *(Mọi user đã đăng nhập)* Danh mục `departments` (31 Khoa/Phòng + tùy chọn `0` Toàn viện = 32 mục) và 6 danh mục CSLT API 6–11 (`quoc-tich`, `tinh-tp`, `phuong-xa?maTT=...`, `ly-do-cu-tru`, `loai-giay-to`, `noi-cu-tru`, có cache TTL) |
-| POST | `/api/cslt/sync/his-preview` · `/api/cslt/sync/excel-preview` · `/api/cslt/sync/commit` | *(Mọi user đã đăng nhập)* Kéo HSBA từ API HIS (`khoaId = 0 \| null` = toàn viện) hoặc tải file Excel (≤ 5 MB, ≤ 2.000 dòng, tự nhận diện `qt`) → Xem trước đối chiếu 4 chế độ "tránh lấy lại" → Lưu đợt & các HSBA được chọn vào `gksk_cslt_*` |
-| GET | `/api/cslt/batches` · `/api/cslt/cases` | *(Mọi user đã đăng nhập)* Danh sách đợt kéo HIS/Import Excel · Truy vấn phân trang HSBA đã lưu trong MSSQL kèm bộ đếm 6 tab (`all`, `unsent`, `sent`, `attention`, `checked_out`, `extended`) |
-| GET · PATCH · DELETE | `/api/cslt/cases/:id` · POST `/api/cslt/cases/bulk-expected-departure` · POST `/api/cslt/cases/:id/manual-confirm` | *(Mọi user đã đăng nhập)* Chi tiết HSBA + payload JSON + lịch sử gửi · Sửa nhanh & Xóa cục bộ chỉ mở khi `invalid \| unsent \| failed` (khóa `409 CSLT_CASE_LOCKED` với `sending \| sent \| checked_out \| extended`) · Đặt ngày đi dự kiến hàng loạt · Xác nhận thủ công đã có trên cổng (ghi audit) |
-| POST | `/api/cslt/submit` | *(Mọi user đã đăng nhập)* Quy trình gửi 2 bước (`dryRun: true \| false`) cho `declare` (API 4/5), `checkout` (`TS` API 12/13, chỉ `sent`/`extended`) — tự tách VN/NNN nếu trộn lẫn; `extend` (`GH` API 12/13, chỉ `sent`/`extended`, yêu cầu 1 loại `qt` mỗi lần, cập nhật đồng bộ `ngay_di_date` & `case_fields_json` khi thành công); có `in-flight lock 409`, chặn dữ liệu thật lên `CSLT_ENV=demo`, chia lô & `fallbackSingleOn400` |
-| GET | `/api/cslt/export/bca-excel` · `/api/cslt/export/reconcile-excel` | *(Mọi user đã đăng nhập)* Xuất file `.xlsx` chuẩn mẫu Cổng BCA (bắt buộc `qt=291\|0`; 19 cột VN / 12 cột NNN, không có `SoBenhAn`/`PortalStatus`, tự thu gọn `sqref 1048576→2000` chống OOM) · Xuất file `.xlsx` Đối soát nội bộ |
-| GET | `/api/import/template` | Tải `GKSK_mau_nhap_lieu.xlsx` |
-| POST | `/api/import/excel` | `multipart/form-data` (`file`) → bản xem trước từng dòng + trạng thái đối chiếu `SO` với DB (`new`, `overwrite_pending`, `accepted_unchanged`, `accepted_modified`) |
-| POST | `/api/import/commit` | Body `{filename, rows[]}` → lưu/ghi đè các dòng được chọn (cả dòng `ready` lẫn dòng `invalid` có `SO`) vào DB |
-| GET | `/api/batches` | Danh sách các đợt import Excel (`id`, `filename`, `rowCount`, `createdAt`) để lọc đối soát |
-| GET | `/api/certificates` | `?tab=all\|unsent\|accepted\|attention&status=&batchId=&fromDate=&toDate=&q=&page=&pageSize=` — trả `{ items[], total, counts: { all, ready, accepted, invalid, rejected, error, sending } }`. **Không** trả trường nhạy cảm ở danh sách |
-| GET | `/api/certificates/export-excel` | Xuất file `.xlsx` đối soát theo bộ lọc hiện tại (thông tin giấy, đợt import, trạng thái đẩy, `msg_id`, `server_certificate_id`, lỗi/cảnh báo tiếng Việt) |
-| POST | `/api/certificates/xml-zip` | Body `{ids: number[]}` → tải file `GKSK_XML_<YYYYMMDD_HHmmss>.zip` chứa các file `<SO>.xml` của các giấy hợp lệ (không có lỗi chặn) |
-| GET | `/api/certificates/:id` | Chi tiết chỉ đọc (đủ 25 trường + `issues[]` + `xml` nếu không có lỗi chặn + thông tin đợt import) |
-| DELETE | `/api/certificates/:id` | Xóa cục bộ khỏi DB (không xóa trên Hệ thống Sở) |
-| GET | `/api/certificates/:id/xml` | Tải file `<SO>.xml` (`Content-Disposition: attachment`; tên file làm sạch ký tự; trả `422` nếu giấy đang `invalid`) |
-| GET | `/api/certificates/:id/submissions` | Lịch sử các lần gửi của giấy |
-| POST | `/api/certificates/:id/send` | Gửi một giấy, trả kết quả cuối |
-| POST | `/api/send` | Body `{ids:number[]}` → `{jobId}`; gửi hàng loạt |
-| GET | `/api/jobs/:jobId` | Tiến độ: `{total, done, accepted, rejected, error, items[]}` |
-| POST | `/api/submissions/:id/refresh` | Tra lại status theo `msg_id` trên Hệ thống Sở |
+| Method | Path | Quyền yêu cầu | Mô tả |
+|---|---|---|---|
+| GET | `/api/health` | *(Công khai)* | `{ok:true}` |
+| GET | `/api/config` | *(Công khai)* | `{ appEnv, facilityId, facilityName, baseUrlHost }` — **giữ nguyên đúng 4 trường**, không có bí mật/DB |
+| POST · GET | `/api/auth/login` · `/api/auth/logout` · `/api/auth/me` · `/api/auth/change-password` | *(Đăng nhập / Cá nhân)* | Xác thực kết hợp `dbo.gksk_users` + dự phòng `.env`; `/login` (xóa/bypass cache quyền của user vừa login) & `/me` trả `{ authenticated, user: { username }, isSystemAdmin, isSuperAdmin, roles: [{ id, code, name }], permissions: PermissionCode[], expiresAt }` (`isSystemAdmin` tính động = có ≥ 1 quyền quản trị `system.*`/`users.manage`/`roles.manage`). **Cả `GET /api/auth/me` lẫn `POST /api/auth/change-password` bắt buộc kiểm tra `isActive` Realtime** (nếu tài khoản vừa bị khóa → thu hồi phiên + revoke CSLT best-effort + trả `401 ACCOUNT_DISABLED`). `POST /api/auth/change-password` luôn mở cho 100% user đang hoạt động |
+| GET · POST | `/api/users` | `users.manage` | Danh sách tài khoản kèm danh sách nhóm quyền & số ghi đè (không trả `password_hash`) · Thêm mới hoặc cập nhật (upsert) tài khoản: hỗ trợ `roleIds?: number[]` (tạo mới chưa truyền → `[]` 0 quyền; **cập nhật user đã tồn tại mà không truyền `roleIds` → giữ nguyên nhóm hiện có**); **bắt buộc áp dụng luật chống leo thang đối xứng trên chính route upsert này** (Admin phụ không được đặt lại mật khẩu/cập nhật user có quyền vượt mình hay user `super_admin`) |
+| PATCH | `/api/users/:id/password` · `/api/users/:id/status` | `users.manage` | Đặt lại mật khẩu · Khóa/Mở khóa tài khoản (chống tự khóa `CANNOT_DISABLE_SELF`, chống khóa `super_admin` cuối cùng `LAST_SUPER_ADMIN_PROTECTED`, luật chống leo thang đối xứng `PRIVILEGE_ESCALATION_DENIED`) |
+| GET · PUT | `/api/users/:id/permissions` | `users.manage` | Xem & cập nhật danh sách `roleIds[]` + danh sách ghi đè `overrides: [{ permissionCode, effect: 'allow' \| 'deny' }]` kèm trả về `effectivePermissions[]`; **cấm gắn ghi đè trên user thuộc `super_admin` (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`)**; thực thi đầy đủ anti-lockout & luật chống leo thang đối xứng (cả tập quyền trước lẫn sau sửa ⊆ tập quyền người sửa) |
+| GET · POST · PUT · DELETE | `/api/roles` · `/api/roles/:id` | `roles.manage` *(riêng `GET /api/roles` mở cho cả `users.manage`)* | Quản trị nhóm quyền: xem danh sách kèm số thành viên & danh sách quyền · Tạo/sửa nhóm & danh sách quyền · Xóa nhóm (khóa cứng `super_admin` `is_system=1`; **luật chống leo thang đối xứng**: tập quyền của role cả trước lẫn sau sửa/xóa đều phải ⊆ tập quyền người sửa) |
+| POST | `/api/system/check-connection` | `system.check_connection` | Chẩn đoán kết nối 2 bước: (1) Kiểm tra CSDL MSSQL (12 bảng `gksk_*`), (2) Kiểm tra xác thực tài khoản CSYT & quyền API GKSK (**không** trả về token/mật khẩu) |
+| GET · PUT | `/api/system/gksk-config` | `system.config_gksk` | Xem tóm tắt cấu hình kết nối CSYT & cập nhật nóng RAM/file `.env` (hoặc `reload_env`) |
+| GET · PUT | `/api/system/cslt-config` | `system.config_cslt` | Xem tóm tắt cấu hình HIS & CSLT cấp máy chủ & cập nhật nóng RAM/file `.env` (ép `https://` khi `production`, tự revoke phiên CSLT & xóa cache API 6–11 khi đổi env/URL/BasicAuth) |
+| GET · POST | `/api/cslt/session` · `/api/cslt/session/login` · `/api/cslt/session/logout` | `cslt.view` | Xem thông tin môi trường CSLT (`csltEnv`, `csltBaseUrlHost`, `hisConfigured`, `csltConfigured`) & phiên OAuth2 CSLT cá nhân · Đăng nhập / Ngắt kết nối (API 3 Revoke) |
+| POST | `/api/cslt/check-connection` | `cslt.view` | Kiểm tra kết nối 4 hạng mục: 3 bảng `gksk_cslt_*`, HIS/C#, Cổng BCA (API 10), phiên CSLT cá nhân & quyền `kbtt:create-3th` |
+| GET | `/api/cslt/catalogs/:type` | `cslt.view` | Danh mục `departments` (32 mục) và 6 danh mục CSLT API 6–11 |
+| POST | `/api/cslt/sync/his-preview` · `/api/cslt/sync/excel-preview` · `/api/cslt/sync/commit` | `cslt.sync` | Kéo HSBA từ API HIS (`khoaId = 0 \| null`) hoặc tải file Excel → Xem trước đối chiếu 4 chế độ → Lưu vào `gksk_cslt_*` |
+| GET | `/api/cslt/batches` · `/api/cslt/cases` · `/api/cslt/cases/:id` | `cslt.view` | Danh sách đợt lấy, truy vấn phân trang HSBA kèm bộ đếm 6 tab, xem chi tiết + payload JSON + lịch sử gửi |
+| PATCH · POST | `/api/cslt/cases/:id` · `/api/cslt/cases/bulk-expected-departure` | `cslt.edit` | Sửa nhanh HSBA (`invalid \| unsent \| failed`) & Đặt ngày đi dự kiến hàng loạt (`manual_edited = true`) |
+| DELETE | `/api/cslt/cases/:id` | `cslt.delete` | Xóa cục bộ HSBA (`invalid \| unsent \| failed`; khóa `409 CSLT_CASE_LOCKED` nếu đã đẩy/`sending`) |
+| POST | `/api/cslt/cases/:id/manual-confirm` | `cslt.manual_confirm` | Xác nhận thủ công HSBA đã có trên cổng BCA (ghi audit `manual-sync`) |
+| POST | `/api/cslt/submit` | `cslt.submit` | Quy trình gửi 2 bước (`dryRun: true \| false`) cho `declare`, `checkout` (`TS`), `extend` (`GH`) |
+| GET | `/api/cslt/export/bca-excel` · `/api/cslt/export/reconcile-excel` | `cslt.export` | Xuất Excel chuẩn mẫu Cổng BCA (`qt=291\|0`) & Xuất Excel Đối soát nội bộ |
+| GET · POST | `/api/import/template` · `/api/import/excel` · `/api/import/commit` | `gksk.import` | Tải mẫu Excel GKSK · Xem trước đối chiếu `SO` · Lưu/ghi đè vào DB |
+| GET | `/api/batches` · `/api/certificates` · `/api/certificates/:id` · `/api/certificates/:id/submissions` | `gksk.view` | Danh sách đợt import, danh sách đối soát 4 tab (ẩn 4 trường nhạy cảm), chi tiết chỉ đọc 25 trường + lịch sử gửi *(Tab 2 Drawer vẫn cho xem & sao chép XML chỉ đọc; chỉ ẩn nút tải `.xml`/`.zip`/Excel khi thiếu `gksk.export`)* |
+| GET · POST | `/api/certificates/export-excel` · `/api/certificates/xml-zip` · `/api/certificates/:id/xml` | `gksk.export` | Xuất Excel đối soát 29 cột · Tải gói `.zip` XML · Tải lẻ `<SO>.xml` |
+| DELETE | `/api/certificates/:id` | `gksk.delete` | Xóa cục bộ giấy GKSK khỏi DB |
+| POST · GET | `/api/certificates/:id/send` · `/api/send` · `/api/jobs/:jobId` · `/api/submissions/:id/refresh` | `gksk.send` | Đẩy 1 giấy / hàng loạt lên Sở Y tế · Xem tiến độ job · Tra lại trạng thái theo `msg_id` |
 
 > **Lưu ý 1 (Phân hệ 1 — GKSK):** Không có các endpoint `POST /api/certificates` (tạo tay) hay `PUT /api/certificates/:id` (sửa tay) trong giai đoạn v1 vì toàn bộ dữ liệu GKSK đi qua luồng Import Excel.
-> **Lưu ý 2 (Thứ tự gắn router trong `server/src/app.ts`):** `adminOnlyApi` chặn mọi request đi sau nó bằng `requireSystemAdmin`. Vì vậy **bắt buộc** gắn `protectedApi.use(createCsltRouter(...))` **TRƯỚC** dòng `protectedApi.use(adminOnlyApi)` để nhân viên thường không bị lỗi `HTTP 403 FORBIDDEN_SYSTEM_ADMIN`.
+> **Lưu ý 2 (Phân quyền động RBAC — gắn theo từng route handler):** Thay vì dùng middleware `adminOnlyApi` hardcode `['admin', 'thangnh', 'kienvd']`, mọi endpoint nghiệp vụ & quản trị trong `protectedApi` đều được bảo vệ bằng middleware `requirePermission('<permission_code>')` (hoặc `requireAnyPermission([...])`) **gắn trực tiếp trên từng route handler** (TUYỆT ĐỐI không dùng `router.use(requirePermission(...))` trên router không có prefix vì sẽ chặn lây các router gắn phía sau). Thiếu quyền trả thống nhất **HTTP `403`** với mã **`FORBIDDEN_PERMISSION`** (kèm thông báo tiếng Việt rõ quyền thiếu và `requiredPermission`). Nếu tài khoản bị khóa (`isActive = false`) trong lúc đang đăng nhập, kiểm tra **Realtime** ở mọi route nghiệp vụ lẫn `GET /api/auth/me` và `POST /api/auth/change-password` sẽ thu hồi phiên & chặn ngay bằng **HTTP `401`** (`ACCOUNT_DISABLED`).
 > **Lưu ý 3 (`GET /api/config`):** Giữ nguyên đúng 4 trường công khai `{ appEnv, facilityId, facilityName, baseUrlHost }` (khóa bởi `server/src/routes/auth.test.ts`); thông tin môi trường CSLT (`csltEnv`, `csltBaseUrlHost`) trả từ `GET /api/cslt/session`.
 
-## 5. Schema DB (MSSQL) — migrations `001_init.sql`, `002_users.sql` & `003_cslt.sql`
+### 4.1. Danh mục 17 mã quyền chuẩn & 5 nhóm mặc định (`@gksk/shared/src/rbac/permissions.ts`)
 
-Tất cả 8 bảng dùng tiền tố **`gksk_`** để an toàn khi dùng chung Database trên MSSQL Server hiện tại hoặc tạo Database riêng. Migration tự động kiểm tra và tạo bảng nếu chưa tồn tại (`IF OBJECT_ID(...) IS NULL`).
+| Nhóm | Mã quyền (`PermissionCode`) | Nhãn tiếng Việt |
+|---|---|---|
+| **GKSK Lái xe (5)** | `gksk.view`, `gksk.import`, `gksk.export`, `gksk.send`, `gksk.delete` | Xem danh sách & chi tiết · Import Excel · Xuất XML/ZIP/Excel đối soát · Đẩy cổng SYT & tra trạng thái · Xóa giấy cục bộ |
+| **Lưu trú CSLT (7)** | `cslt.view`, `cslt.sync`, `cslt.edit`, `cslt.submit`, `cslt.manual_confirm`, `cslt.export`, `cslt.delete` | Xem HSBA & kết nối CSLT · Kéo HIS / Import Excel · Sửa nhanh & đặt ngày đi · Đẩy cổng BCA (Mới/TS/GH) · Xác nhận thủ công · Xuất Excel BCA & đối soát · Xóa HSBA cục bộ |
+| **Hệ thống & Quản trị (5)** | `system.check_connection`, `system.config_gksk`, `system.config_cslt`, `users.manage`, `roles.manage` | Kiểm tra kết nối SYT & DB · Cấu hình nóng CSYT · Cấu hình nóng HIS/CSLT · Quản trị người dùng & phân quyền · Quản trị nhóm quyền |
+
+**5 nhóm quyền mặc định (`DEFAULT_ROLE_SEEDS`):**
+
+| Mã nhóm (`code`) | Tên hiển thị | `is_system` | Danh sách quyền mặc định |
+|---|---|---|---|
+| `super_admin` | Quản trị hệ thống | `1` *(khóa cứng)* | Toàn bộ **17/17 `ALL_PERMISSIONS`** (luôn tự đồng bộ đủ mọi mã quyền kể cả quyền bổ sung sau này; không thể xóa, không thể sửa mã/quyền, cấm gắn ghi đè cá nhân) |
+| `staff_all` | Nhân viên nghiệp vụ (GKSK + CSLT) | `0` *(tùy chỉnh/xóa được)* | **12 quyền nghiệp vụ**: 5 quyền `gksk.*` + 7 quyền `cslt.*` (không có 5 quyền Hệ thống/Admin) |
+| `gksk_staff` | Nhân viên GKSK Lái xe | `0` *(tùy chỉnh/xóa được)* | **5 quyền GKSK**: `gksk.view`, `gksk.import`, `gksk.export`, `gksk.send`, `gksk.delete` |
+| `cslt_staff` | Nhân viên Lưu trú CSLT | `0` *(tùy chỉnh/xóa được)* | **7 quyền CSLT**: `cslt.view`, `cslt.sync`, `cslt.edit`, `cslt.submit`, `cslt.manual_confirm`, `cslt.export`, `cslt.delete` |
+| `viewer` | Chỉ xem & Xuất đối soát | `0` *(tùy chỉnh/xóa được)* | **4 quyền chỉ đọc & xuất**: `gksk.view`, `gksk.export`, `cslt.view`, `cslt.export` |
+
+**Công thức giải quyết quyền hiệu lực (`resolveEffectivePermissions`):**
+1. Nếu user thuộc nhóm hệ thống `super_admin` (`isSuperAdmin === true`) → trả thẳng **100% `ALL_PERMISSIONS` (17/17)** (không áp dụng `overrides`; API `PUT /api/users/:id/permissions` từ chối HTTP `400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED` nếu gửi kèm ghi đè trên tài khoản `super_admin`, muốn giới hạn quyền phải gỡ khỏi `super_admin` trước).
+2. Với user không thuộc `super_admin`:
+   - Tập quyền từ Nhóm (`roleSet`) = hợp (`UNION`) toàn bộ `permission_code` của các nhóm mà user tham gia trong `gksk_user_roles`.
+   - Áp dụng ghi đè cá nhân trong `gksk_user_permissions` theo thứ tự ưu tiên **`User Deny > User Allow > Role Grants`**:
+     - Với mỗi bản ghi `effect = 'allow'` → thêm vào tập quyền hiệu lực.
+     - Với mỗi bản ghi `effect = 'deny'` → loại bỏ khỏi tập quyền hiệu lực (thắng cả Role lẫn Allow).
+
+### 4.2. Quy tắc bổ sung RBAC (chốt sau rà soát lần 3 — bắt buộc tuân thủ)
+
+1. **Tài khoản `.env` (`APP_LOGIN_USER`) = `super_admin` ngầm định (break-glass):** luôn được coi là `super_admin` (17/17 quyền, cấm ghi đè) **dù `gksk_users` có dòng hay không và dù dòng đó có nhóm hay không** (vì `POST /api/auth/change-password` tự upsert tài khoản `.env` vào DB với 0 nhóm — nếu chỉ dựa vào nhóm sẽ bị lockout). Vẫn tuân theo `isActive` (dòng DB `is_active = 0` → `401 ACCOUNT_DISABLED`), **được tính vào bộ đếm `LAST_SUPER_ADMIN_PROTECTED`**, và không thể gỡ quyền qua UI/API (chỉ thể hiện badge `super_admin`/`Tài khoản dự phòng .env`). So khớp `username` không phân biệt hoa/thường. `getUserAuthContext` phải xét điều kiện này **trước** khi đọc nhóm từ DB.
+2. **Phụ thuộc giữa mã quyền (`PERMISSION_DEPENDENCIES`, đặt tại `@gksk/shared/rbac`):** mọi mã `gksk.*` khác `gksk.view` yêu cầu `gksk.view`; mọi mã `cslt.*` khác `cslt.view` yêu cầu `cslt.view`; các mã `system.*`, `users.manage`, `roles.manage` không có phụ thuộc. Hàm thuần `validatePermissionDependencies(effectivePermissions)` trả danh sách vi phạm. **Server** (`POST/PUT /api/roles`, `PUT /api/users/:id/permissions`, `POST /api/users` có `roleIds`) tính tập quyền hiệu lực **sau sửa** của đối tượng bị tác động (role: tập quyền role; user: kết quả `resolveEffectivePermissions` với nhóm + ghi đè mới) và từ chối `400 PERMISSION_DEPENDENCY_VIOLATION` nếu vi phạm (vd: role có `gksk.send` mà thiếu `gksk.view`, hoặc user bị `deny gksk.view` trong khi vẫn còn `gksk.send` từ nhóm). Nhóm `super_admin` miễn trừ. **UI** `PermissionMatrix` tự tick `*.view` khi tick quyền khác và tự bỏ các quyền phụ thuộc khi bỏ `*.view`. Bộ 5 nhóm seed phải thỏa phụ thuộc này.
+3. **Anti-lockout mở rộng cho thao tác Role:** ngoài `CANNOT_DISABLE_SELF`, bất kỳ thao tác nào (sửa/xóa Role, gán/gỡ nhóm, ghi đè user, đổi trạng thái) mà khiến **tập quyền hiệu lực của chính người đang thực hiện** mất `users.manage` hoặc `roles.manage` (so với trước khi sửa) đều bị chặn `400 CANNOT_REVOKE_OWN_ADMIN` (áp dụng cho cả route Role lẫn route User; ngoại lệ không có vì `super_admin` luôn full quyền).
+4. **Nhật ký thao tác quản trị (không thêm bảng):** ghi bằng `pino` các sự kiện `rbac_role_created`, `rbac_role_updated`, `rbac_role_deleted`, `rbac_user_access_updated`, `rbac_bootstrap_completed` với trường `actorUsername`, `targetUsername`/`roleCode`, `addedPermissions[]`, `removedPermissions[]`, `roleIdsBefore/After` — **tuyệt đối không log mật khẩu/hash/họ tên/PII**. Không tạo bảng audit mới (giữ đúng 12 bảng `gksk_*`).
+5. **Mã lỗi RBAC chuẩn (tổng hợp):** `401 ACCOUNT_DISABLED`; `403 FORBIDDEN_PERMISSION` (kèm `requiredPermission`); `403 PRIVILEGE_ESCALATION_DENIED`; `400 CANNOT_DISABLE_SELF`; `400 CANNOT_REVOKE_OWN_ADMIN`; `400 LAST_SUPER_ADMIN_PROTECTED`; `400 SYSTEM_ROLE_IMMUTABLE`; `400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`; `400 PERMISSION_DEPENDENCY_VIOLATION`; `409 ROLE_CODE_EXISTS`; `409 ROLE_IN_USE` *(xóa role đang có thành viên: cho phép xóa nhưng phải được xác nhận — mặc định **chặn** `409 ROLE_IN_USE` nếu còn thành viên, Admin phải gỡ thành viên trước)*; `400 INVALID_ROLE_CODE` *(`code` chỉ `[a-z0-9_]`, 2–64 ký tự; cấm trùng mã hệ thống `super_admin`)*; `400 UNKNOWN_PERMISSION_CODE` *(mã quyền ngoài 17 mã chuẩn)*.
+
+## 5. Schema DB (MSSQL) — migrations `001_init.sql`, `002_users.sql`, `003_cslt.sql` & `004_rbac.sql`
+
+Tất cả **12 bảng** dùng tiền tố **`gksk_`** để an toàn khi dùng chung Database trên MSSQL Server hiện tại hoặc tạo Database riêng. Migration tự động kiểm tra và tạo bảng nếu chưa tồn tại (`IF OBJECT_ID(...) IS NULL`).
 
 ```sql
 CREATE TABLE gksk_schema_migrations (
@@ -259,8 +291,46 @@ CREATE INDEX ix_gksk_cslt_case_env_qt_status ON gksk_cslt_cases(cslt_env, qt, st
 CREATE INDEX ix_gksk_cslt_case_env_ngayden ON gksk_cslt_cases(cslt_env, ngay_den_date);
 CREATE INDEX ix_gksk_cslt_case_env_soba ON gksk_cslt_cases(cslt_env, so_benh_an);
 CREATE INDEX ix_gksk_cslt_sub_case ON gksk_cslt_submissions(case_id, id DESC);
+
+-- Phân quyền theo Nhóm & Ghi đè từng User (004_rbac.sql — 4 bảng mới, nâng tổng lên 12 bảng gksk_*)
+CREATE TABLE gksk_roles (
+  id          INT IDENTITY(1,1) PRIMARY KEY,
+  code        VARCHAR(64) NOT NULL,                    -- super_admin, staff_all, gksk_staff, cslt_staff, viewer, hoặc mã tùy chỉnh
+  name        NVARCHAR(128) NOT NULL,
+  description NVARCHAR(500) NOT NULL DEFAULT N'',
+  is_system   BIT NOT NULL DEFAULT 0,                  -- 1 cho super_admin (cấm xóa, cấm đổi code, luôn full quyền)
+  created_at  DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+  updated_at  DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT ux_gksk_roles_code UNIQUE (code)
+);
+
+CREATE TABLE gksk_role_permissions (
+  role_id         INT NOT NULL REFERENCES gksk_roles(id) ON DELETE CASCADE,
+  permission_code VARCHAR(64) NOT NULL,
+  CONSTRAINT pk_gksk_role_permissions PRIMARY KEY (role_id, permission_code)
+);
+
+CREATE TABLE gksk_user_roles (
+  user_id INT NOT NULL REFERENCES gksk_users(id) ON DELETE CASCADE,
+  role_id INT NOT NULL REFERENCES gksk_roles(id) ON DELETE CASCADE,
+  CONSTRAINT pk_gksk_user_roles PRIMARY KEY (user_id, role_id)
+);
+
+CREATE TABLE gksk_user_permissions (
+  user_id         INT NOT NULL REFERENCES gksk_users(id) ON DELETE CASCADE,
+  permission_code VARCHAR(64) NOT NULL,
+  effect          VARCHAR(8) NOT NULL,                 -- 'allow' | 'deny'
+  CONSTRAINT pk_gksk_user_permissions PRIMARY KEY (user_id, permission_code),
+  CONSTRAINT ck_gksk_user_permissions_effect CHECK (effect IN ('allow', 'deny'))
+);
+
+CREATE INDEX ix_gksk_user_roles_role ON gksk_user_roles(role_id);
 ```
 
+- **Bootstrap 2 pha (An toàn khi khởi động lại & sau khi xóa role/gỡ admin):**
+  - *Pha 1 — Invariant (luôn chạy idempotent):* đảm bảo nhóm hệ thống `super_admin` (`is_system = 1`) luôn tồn tại và có đủ toàn bộ 17/17 `ALL_PERMISSIONS`.
+  - *Pha 2 — One-time bootstrap (chỉ chạy DUY NHẤT 1 lần, ghi dấu `'rbac_bootstrap_v1'` vào `dbo.gksk_schema_migrations`):* seed 4 nhóm mẫu (`staff_all`, `gksk_staff`, `cslt_staff`, `viewer` = `gksk.view`, `gksk.export`, `cslt.view`, `cslt.export`) và gán nhóm `super_admin` cho các tài khoản đang tồn tại trong `dbo.gksk_users` thuộc tập `['admin', 'thangnh', 'kienvd', APP_LOGIN_USER]` (chạy **sau** bước seed tài khoản `.env` ở `server/src/index.ts`). **Các tài khoản nhân viên thường đã có sẵn (và tài khoản tạo mới chưa chọn nhóm) giữ nguyên 0 nhóm / 0 quyền** để Admin chủ động phân nhóm. Khi đã có dấu `'rbac_bootstrap_v1'`, các lần khởi động sau tuyệt đối không tạo lại role mẫu đã xóa và không tự cấp lại `super_admin` cho tài khoản đã bị gỡ hoặc mới tạo tên trùng `thangnh`/`kienvd`.
+  - Trong `server/src/app.ts` (`createApp()` là hàm đồng bộ), `rbacService` sử dụng cơ chế **lazy single-flight `ensureReady()`** để tự chạy bootstrap ngay lần truy cập đầu tiên (và tự chạy lại sau `InMemoryRepositories.resetAll()` ở E2E).
 - Không lưu XML/`data`/token/mật khẩu. XML dựng lại từ `fields_json` khi cần; vì dựng **xác định (deterministic)**, `data_sha256` giống nhau ⇔ dữ liệu giống nhau.
 - Mọi truy vấn MSSQL bắt buộc đi qua `pool.request().input('name', sql.NVarChar, value)` — **tuyệt đối cấm** ghép chuỗi SQL.
 
@@ -309,6 +379,7 @@ Các bước trong `sendCertificate(id)`:
 | PII ở DB | Bảo mật kết nối MSSQL bằng tài khoản riêng; ghi chú phân quyền và sao lưu trong hướng dẫn vận hành (S19) |
 | Hiển thị | Bảng danh sách đối soát không hiện `MATUY`, `NONGDOCON`, `LYDO`, `TINHTRANGBENH`; chỉ hiện trong Drawer xem chi tiết 1 giấy |
 | Môi trường | GKSK: `APP_ENV=production` → banner đỏ + hộp xác nhận mỗi lần gửi. **CSLT (`/cslt`):** banner đỏ & hộp xác nhận phụ thuộc độc lập vào **`CSLT_ENV === 'production'`**; khi **`CSLT_ENV === 'demo'`** backend chặn cứng gửi thật (`dryRun=false`) mọi hồ sơ không phải dữ liệu giả (`TESTBA*` / `TEST*`) |
+| Phân quyền RBAC & Chống leo thang | Mô hình Nhiều Nhóm + Ghi đè cá nhân (`User Deny > User Allow > Role Grants`) trên 17 mã quyền chuẩn; riêng tài khoản thuộc `super_admin` luôn có đủ 17/17 quyền và cấm gắn ghi đè (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`). Kiểm tra quyền & `isActive` **Realtime** với cache RAM có **TTL 30 giây** + tự xóa cache tức thì khi API sửa quyền/trạng thái + xóa/bypass cache của user lúc `POST /api/auth/login` (cả `GET /api/auth/me` lẫn `POST /api/auth/change-password` đều kiểm tra `isActive` → `401 ACCOUNT_DISABLED`). Bảo vệ chống tự khóa (`CANNOT_DISABLE_SELF`, `CANNOT_REVOKE_OWN_ADMIN`), chống mất `super_admin` hoạt động cuối cùng (`LAST_SUPER_ADMIN_PROTECTED`), và **luật chống leo thang đối xứng (`PRIVILEGE_ESCALATION_DENIED`)**: áp dụng cho **mọi** thao tác ghi User (gồm cả `POST /api/users` upsert, reset mật khẩu, đổi trạng thái, cập nhật nhóm/ghi đè — kể cả gỡ `deny`) và **mọi** thao tác Role (`POST/PUT/DELETE`): Admin phụ không được tác động lên `super_admin`, và tập quyền của User/Role **cả trước lẫn sau khi sửa** đều phải là tập con (⊆) của tập quyền người sửa. Hỗ trợ cứu hộ khẩn cấp qua CLI `npm run user:set -- <user> <pass> ["Họ tên"] --super-admin` (có hiệu lực ngay khi đăng nhập lại hoặc tối đa 30s) |
 
 ## 8. Phân nhóm trạng thái trên màn hình Danh sách & Đối soát
 

@@ -214,5 +214,51 @@ Toàn bộ test tự động (`npm test`) chạy trên **`InMemoryRepositories`*
   - `GET /api/config` giữ nguyên đúng 4 khóa; `GET /api/cslt/session` trả `csltEnv`/`csltBaseUrlHost`.
   - Khi `CSLT_ENV=demo`, gửi thật hồ sơ không phải `TESTBA*`/`TEST*`/`[TEST]*` trả `400 CSLT_DEMO_REAL_DATA_BLOCKED` (`dryRun=true` vẫn chạy được); khi `APP_ENV=test` nhưng `CSLT_ENV=production`, giao diện `/cslt` vẫn hiện banner đỏ và bắt tick xác nhận.
   - Khi admin gọi `PUT /api/system/cslt-config` đổi `csltEnv`/`csltBaseUrl`/`BasicAuth`, toàn bộ phiên CSLT đang mở trong `csltSessionStore` và cache danh mục API 6–11 đều bị xóa sạch.
-- **Phân quyền API**: nhân viên thường gọi `/api/cslt/check-connection` → `200`, `/api/cslt/cases` → `200` *(chứng minh gắn trước `adminOnlyApi`)*, gọi `/api/system/cslt-config` → `403 FORBIDDEN_SYSTEM_ADMIN`; 3 admin (`admin`, `thangnh`, `kienvd`) gọi được cả hai.
+- **Phân quyền API**: nhân viên có nhóm `cslt_staff` gọi `/api/cslt/check-connection` → `200`, `/api/cslt/cases` → `200`, nhưng gọi `/api/system/cslt-config` → `403 FORBIDDEN_PERMISSION`; tài khoản có `system.config_cslt` (hoặc `super_admin`) gọi được cả hai.
 - **Không hồi quy Phân hệ 1 (GKSK Lái xe)**: toàn bộ test cũ (GKSK XML, Golden Vector, Excel 29 cột, auth, users) vẫn xanh 100%.
+
+---
+
+## 9. Kế hoạch kiểm thử Phân quyền RBAC (`RBAC-S1`–`RBAC-S3`)
+
+Toàn bộ test tự động chạy trên **`InMemoryRepositories`** (0 tác động MSSQL thật); `npm run test:mssql` kiểm chứng đủ **12 bảng `gksk_*`** và **8 chỉ mục `ix_gksk_*`** trên Stateful T-SQL Emulator (hoặc MSSQL test khi có `TEST_MSSQL_*`).
+
+### 9.1 Shared RBAC & Repository (`RBAC-S1`)
+- Đủ **17 mã quyền** chuẩn (`5 GKSK + 7 CSLT + 5 Hệ thống/Admin`), **5 nhóm seed** (xác nhận tường minh `viewer` = `['gksk.view', 'gksk.export', 'cslt.view', 'cslt.export']`).
+- `resolveEffectivePermissions`: kiểm chứng `User Deny > User Allow > Role Grants`, hợp nhiều nhóm, `allow` ghi thêm quyền ngoài nhóm, `deny` chặn quyền đã có trong nhóm; riêng `isSuperAdmin === true` luôn trả trọn 17/17 `ALL_PERMISSIONS`.
+- Kiểm tra tĩnh SQL (`repo.test.ts` test #10): 4 file migration `001`–`004`, đúng **12 bảng** theo thứ tự tạo trong `GKSK_TABLE_NAMES`, đủ **8 chỉ mục** (`3 GKSK + 4 CSLT + 1 ix_gksk_user_roles_role`), 0 `DROP`/`TRUNCATE`, 100% `.input()` tham số hóa, mọi câu `DELETE` có mệnh đề `WHERE` tham số hóa (`id = @id` / `role_id = @roleId` / `user_id = @userId`).
+- Contract tests `RolesRepository`: CRUD nhóm, trùng `code` → lỗi, `ON DELETE CASCADE` khi xóa role hoặc xóa user, lưu/đọc marker `'rbac_bootstrap_v1'` trong `gksk_schema_migrations`.
+- CLI `scripts/set-user.ts`: kiểm tra phân tách cờ `--super-admin` ở mọi vị trí (kể cả khi không truyền `"Họ tên"`, không bao giờ lưu `"--super-admin"` thành `fullName`).
+
+### 9.2 Backend RBAC, Bảo mật chống leo thang & Realtime (`RBAC-S2`)
+- **Bootstrap 2 pha (`rbac_bootstrap_v1`):** lần chạy đầu seed 5 nhóm + gán `super_admin` cho `admin`/`thangnh`/`kienvd`/`APP_LOGIN_USER`, giữ 0 quyền cho user thường đã tồn tại. Sau khi đã có marker `'rbac_bootstrap_v1'`, khởi động lại server (gọi lại `ensureBootstrapRbac`) **không** tạo lại nhóm `viewer` đã bị xóa và **không** cấp lại `super_admin` cho `thangnh` đã bị gỡ hay tài khoản `kienvd` vừa mới tạo sau này; riêng nhóm hệ thống `super_admin` vẫn luôn đủ 17/17 quyền.
+- **Kiểm toán 100% route Express:** mọi endpoint nghiệp vụ & quản trị đều trả `401` khi chưa đăng nhập, `403` khi thiếu CSRF (method ghi), và **`403 FORBIDDEN_PERMISSION`** (kèm `requiredPermission`) khi user 0 quyền hoặc thiếu đúng mã quyền ánh xạ (không chặn lây route nhờ gắn per-route, không dùng root `router.use`). `GET /api/config` giữ nguyên đúng 4 khóa.
+- **Hiệu lực Realtime & Cache TTL 30s:**
+  - Admin tước quyền của user đang đăng nhập → request kế tiếp trả `403 FORBIDDEN_PERMISSION` ngay lập tức.
+  - Admin khóa tài khoản (`isActive = false`) của user đang đăng nhập → request kế tiếp ở route nghiệp vụ **LẪN `GET /api/auth/me` VÀ `POST /api/auth/change-password`** trả `401 ACCOUNT_DISABLED` ngay lập tức (kèm thu hồi phiên & revoke CSLT).
+  - Test đồng hồ giả (`now` tiến 31s) khẳng định cache hết hạn sau TTL 30s (đọc lại thay đổi trực tiếp từ DB như CLI `--super-admin`), và gọi `POST /api/auth/login` bỏ qua/xóa cache ngay lập tức.
+- **Chống tự khóa & bảo vệ `super_admin`:**
+  - Cấm tự khóa chính mình (`400 CANNOT_DISABLE_SELF`), cấm tự tước `users.manage`/`roles.manage` (`400 CANNOT_REVOKE_OWN_ADMIN`).
+  - Cấm khóa hoặc gỡ nhóm `super_admin` trên tài khoản `super_admin` hoạt động cuối cùng (`400 LAST_SUPER_ADMIN_PROTECTED`).
+  - Cấm xóa/sửa mã/sửa quyền nhóm `super_admin` (`400 SYSTEM_ROLE_IMMUTABLE`), cấm gắn ghi đè `allow`/`deny` trên tài khoản `super_admin` (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`).
+- **Luật chống leo thang đối xứng (`403 PRIVILEGE_ESCALATION_DENIED`):**
+  - Admin phụ (`users.manage` + `gksk.view`) gọi **`POST /api/users` (upsert)** lên tài khoản `admin` (`super_admin`) hoặc tài khoản có `gksk.delete` (ngoài quyền của mình) → chặn `403 PRIVILEGE_ESCALATION_DENIED`.
+  - `POST /api/users` upsert user đã có mà **không** gửi `roleIds` → giữ nguyên nhóm cũ của user đó (chỉ tạo mới mới mặc định `[]`).
+  - Admin phụ cố gắng **gỡ một bản ghi `deny`** trên user khiến user đó hồi sinh quyền mà Admin phụ không có → chặn `403 PRIVILEGE_ESCALATION_DENIED`.
+  - Admin phụ cố gắng **sửa/xóa một Role** đang chứa quyền vượt ngoài tập quyền của mình → chặn `403 PRIVILEGE_ESCALATION_DENIED`.
+- **E2E `resetAll()` parity:** gọi `repos.resetAll()` (như `/__e2e/reset`) rồi gửi request tiếp theo → `rbacService` tự động re-bootstrap 5 nhóm & `super_admin` không lỗi.
+
+### 9.2b Ca kiểm thử bổ sung (`ARCHITECTURE.md §4.2`)
+- **Break-glass `.env`:** đăng nhập `APP_LOGIN_USER` → đổi mật khẩu (`change-password` upsert dòng DB 0 nhóm) → `GET /api/users`, `PUT /api/roles/:id` vẫn `200`; dòng DB `is_active=0` → `401 ACCOUNT_DISABLED`; tài khoản này được tính trong `LAST_SUPER_ADMIN_PROTECTED` (không thể khóa khi là super_admin hoạt động cuối).
+- **Phụ thuộc quyền:** `validatePermissionDependencies` (unit); `POST /api/roles` với `gksk.send` thiếu `gksk.view` → `400 PERMISSION_DEPENDENCY_VIOLATION`; `PUT /api/users/:id/permissions` đặt `deny gksk.view` khi nhóm còn `gksk.send` → `400`; 5 nhóm seed thỏa.
+- **Anti-lockout Role:** Admin phụ (`users.manage` + `roles.manage`) sửa role chính mình đang thuộc để bỏ `roles.manage`, hoặc xóa role đó, hoặc gỡ nhóm khỏi chính mình → `400 CANNOT_REVOKE_OWN_ADMIN`.
+- **Validate Role:** `code` sai định dạng → `400 INVALID_ROLE_CODE`; trùng → `409 ROLE_CODE_EXISTS`; mã `super_admin` cho role mới bị chặn; mã quyền lạ → `400 UNKNOWN_PERMISSION_CODE`; xóa role còn thành viên → `409 ROLE_IN_USE`.
+- **Nhật ký:** spy logger khẳng định có `rbac_role_updated`/`rbac_user_access_updated` với `actorUsername` và 0 chuỗi mật khẩu/hash/họ tên.
+
+### 9.3 Frontend UI & E2E trên `dev:mock` (`RBAC-S3`)
+- Không còn `SYSTEM_ADMIN_USERNAMES` / `isSystemAdminUsername` ở `client/`.
+- User 0 quyền: ẩn toàn bộ menu nghiệp vụ, hiển thị `NoPermissionPage` thân thiện, vẫn đổi mật khẩu & đăng xuất được.
+- User chỉ có `gksk.view`: chỉ thấy `Danh sách & Đối soát` (ẩn `Import Excel`, `Lưu trú (CSLT)`, ẩn nút Đẩy cổng/Tải XML/Tải ZIP/Xuất Excel/Xóa); trong Drawer Tab 2 vẫn xem & sao chép XML nhưng ẩn nút Tải `<SO>.xml`; truy cập tay `/cslt` tự chuyển về `/`.
+- Admin phụ chỉ có `users.manage`: thấy nút `⚙️ Hệ thống & Tài khoản` nhưng chỉ hiện tab `👥 Quản trị người dùng` & `🔑 Đổi mật khẩu` (ẩn tab Kết nối & Nhóm quyền), khóa thao tác sửa tài khoản `super_admin`.
+- Super Admin: thao tác trọn vẹn CRUD nhóm quyền (ma trận 17 quyền 3 khối), tạo user kèm nhóm, phân quyền chi tiết user (nhiều nhóm + ghi đè 3 trạng thái + xem trước Quyền hiệu lực, khóa phần ghi đè khi user thuộc `super_admin`).
+- Không hồi quy 100% test & E2E của GKSK Lái xe và Lưu trú CSLT (`npm run test:e2e` & `scripts/verify-CSLT-S7.mjs`).

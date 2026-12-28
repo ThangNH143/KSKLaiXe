@@ -1,19 +1,20 @@
 ---
 name: gksk-step-runner
 description: >-
-  Standardized execution and verification workflow for completing any step (S0-S19
-  and CSLT-S1 to CSLT-S7) in the GKSKLaiXe project. Activate this skill whenever
-  starting, verifying, or reporting completion of a step from docs/IMPLEMENTATION-PLAN.md.
+  Standardized execution and verification workflow for completing any step (S0-S19,
+  CSLT-S1 to CSLT-S7, and RBAC-S1 to RBAC-S3) in the GKSKLaiXe project. Activate
+  this skill whenever starting, verifying, or reporting completion of a step from
+  docs/IMPLEMENTATION-PLAN.md.
 ---
 
-# GKSKLaiXe Step Runner & Evidence Generator (`S0`–`S19`, `CSLT-S1`–`CSLT-S7`)
+# GKSKLaiXe Step Runner & Evidence Generator (`S0`–`S19`, `CSLT-S1`–`CSLT-S7`, `RBAC-S1`–`RBAC-S3`)
 
-Use this skill whenever executing a step `S<n>` or `CSLT-S<n>` in `docs/IMPLEMENTATION-PLAN.md` to ensure strict compliance with the single-step rule, mandatory evidence generation (`docs/evidence/<STEP>/`), and the 5-part completion report.
+Use this skill whenever executing a step `S<n>`, `CSLT-S<n>`, or `RBAC-S<n>` in `docs/IMPLEMENTATION-PLAN.md` to ensure strict compliance with the single-step rule, mandatory evidence generation (`docs/evidence/<STEP>/`), and the 5-part completion report.
 
 ## Step-by-Step Procedure
 
 ### 1. Pre-Flight Check
-1. Read `CHANGELOG.md` to confirm which step was last completed and identify the exact single next step (`S<n>` or `CSLT-S<n>`).
+1. Read `CHANGELOG.md` to confirm which step was last completed and identify the exact single next step (`S<n>`, `CSLT-S<n>`, or `RBAC-S<n>`).
 2. Read the section for that step in `docs/IMPLEMENTATION-PLAN.md` (including `📦`, `🧪`, `📸`, and `🚦`).
 3. If the step involves GKSK XML/`msg_id`/signature/Excel or CSLT API/Excel/validation (`S2`–`S11`, `CSLT-S1`–`CSLT-S5`), also read `.agents/skills/gksk-protocol-guard/SKILL.md` (and `docs/CSLT-SPEC.md` for CSLT steps).
 
@@ -31,8 +32,8 @@ Use this skill whenever executing a step `S<n>` or `CSLT-S<n>` in `docs/IMPLEMEN
 1. Create or update the standalone verification script `scripts/verify-<STEP>.ts` (or `.mjs`) — e.g. `scripts/verify-S4.ts` or `scripts/verify-CSLT-S4.ts`.
 2. Run the script so that it writes real verifiable outputs into `docs/evidence/<STEP>/`:
    - Always generate `docs/evidence/<STEP>/verify-output.txt` (or `.md` report).
-   - For data/file steps (`S2`–`S11`, `CSLT-S1`–`CSLT-S5`), save real sample outputs into `docs/evidence/<STEP>/` (e.g., `.xml`, `.json`, `.xlsx`, `.zip`) so the user can open and inspect them directly.
-3. For steps with UI or web servers (`S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`):
+   - For data/file/backend steps (`S2`–`S12`, `CSLT-S1`–`CSLT-S5`, `RBAC-S1`–`RBAC-S2`), save real sample outputs or audit reports into `docs/evidence/<STEP>/` (e.g., `.xml`, `.json`, `.xlsx`, `.zip`, `.txt`, `.md`) so the user can open and inspect them directly.
+3. For steps with UI or web servers (`S0`, `S13`–`S19`, `CSLT-S6`, `CSLT-S7`, `RBAC-S3`):
    - Start the development or mock server (`npm run dev` or `npm run dev:mock`).
    - Delegate to the `browser` subagent (or run Playwright) to navigate through every required UI state for `<STEP>`, verify there are 0 console errors and no leaked CSYT/CSLT tokens or query-string tokens in logs/network responses, and save screenshots to `docs/evidence/<STEP>/*.png` as specified in `docs/IMPLEMENTATION-PLAN.md`.
 

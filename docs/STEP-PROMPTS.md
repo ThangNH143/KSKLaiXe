@@ -574,6 +574,107 @@ Thực hiện DUY NHẤT bước **CSLT-S7 — Kiểm Thử Toàn Trình Trên M
 
 ---
 
+## PHẦN 1C — Bộ Prompt Phân Quyền Theo Nhóm & Chi Tiết Theo User (`RBAC-S1` → `RBAC-S3`)
+
+> **Lưu ý về lệnh `/` kèm theo (chỉ gõ ở đầu tin nhắn chat của bạn):**
+> - Các lệnh `/` như `/plan`, `/boost`, `/goal` là **lệnh do người dùng gõ trực tiếp ở đầu prompt** khi mở phiên chat mới (Agent không tự chạy được).
+> - Nếu ngữ cảnh một phiên dài (đặc biệt ở `RBAC-S2` hoặc `RBAC-S3`), bạn có thể dùng `/compact` để tóm gọn hội thoại trước khi tiếp tục.
+
+| Bước | Tên bước | Model khuyên dùng | Lệnh `/` kèm đầu prompt | Lý do chọn |
+|---|---|---|---|---|
+| **RBAC-S1** | Shared RBAC Catalog, Migration `004_rbac.sql` (12 bảng `gksk_*`), Repository Parity & CLI `--super-admin` | **Gemini 4 Argon (Medium)** | *(Không bắt buộc — tùy chọn `/plan`)* | Đặc tả & schema đã khóa 100%, phạm vi tập trung ở `shared/rbac`, `db/`, `test-mssql.ts` và `set-user.ts` |
+| **RBAC-S2** | Backend `rbacService` (Realtime, Anti-Lockout, Chống leo thang đối xứng), `requirePermission`, Routes `/api/roles*` & Nâng cấp toàn bộ Routes/Tests | **Gemini 4 Argon (High)** | **`/boost`** *(hoặc `/plan`)* | Bước lõi bảo mật phức tạp nhất: đụng toàn bộ 7 router, chống leo thang đối xứng, break-glass `.env`, phụ thuộc quyền & toàn bộ test backend |
+| **RBAC-S3** | Frontend Quản lý Nhóm quyền & Phân quyền User (`SystemAdminModal`), Ẩn UI theo 17 quyền, `USER-GUIDE.md` & E2E trên `dev:mock` | **Gemini 4 Neon (High)** | **`/goal`** | Bước dài nhiều đầu việc (UI ma trận 17 quyền + ẩn nút toàn app + chụp 7 ảnh Playwright + cập nhật `USER-GUIDE.md` + `test:e2e` + `verify-CSLT-S7`), cần chạy tới đích không dừng giữa chừng |
+
+---
+
+### Bước RBAC-S1 — Shared RBAC Catalog, Migration `004_rbac.sql` & Repository Parity
+- **Model chọn trên UI**: `Gemini 4 Argon (Medium)`
+- **Lệnh `/` kèm đầu prompt**: *(Không bắt buộc; có thể thêm `/plan ` vào đầu nếu muốn duyệt trước danh sách file sửa)*
+
+```text
+Hãy kích hoạt skill `gksk-step-runner`, đọc `AGENTS.md`, `project_context.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md` (§4.1, §4.2, §5), `docs/TEST-PLAN.md` (§9.1) và `docs/IMPLEMENTATION-PLAN.md` (mục RBAC-S1).
+
+Thực hiện DUY NHẤT bước **RBAC-S1 — Shared RBAC Catalog, Migration `004_rbac.sql` (12 bảng `gksk_*`) & Repository Parity**:
+1. Tạo `packages/shared/src/rbac/{permissions,resolver,index}.ts` và re-export từ `packages/shared/src/index.ts`:
+   - Khai báo đầy đủ 17 `PermissionCode` (5 GKSK: `gksk.{view,import,export,send,delete}`; 7 CSLT: `cslt.{view,sync,edit,submit,manual_confirm,export,delete}`; 5 Hệ thống/Admin: `system.{check_connection,config_gksk,config_cslt}`, `users.manage`, `roles.manage`), `PERMISSION_GROUPS`, `SYSTEM_ADMIN_PERMISSIONS`, `SUPER_ADMIN_ROLE_CODE = 'super_admin'`, và 5 nhóm mẫu `DEFAULT_ROLE_SEEDS` (`super_admin` full 17, `staff_all` 12 nghiệp vụ, `gksk_staff` 5 GKSK, `cslt_staff` 7 CSLT, và `viewer` đúng 4 quyền `['gksk.view', 'gksk.export', 'cslt.view', 'cslt.export']`).
+   - Khai báo `PERMISSION_DEPENDENCIES` (mọi `gksk.*` khác cần `gksk.view`; mọi `cslt.*` khác cần `cslt.view`) và cài đặt hàm thuần `validatePermissionDependencies(effectivePermissions)` (đảm bảo 5 nhóm seed thỏa phụ thuộc — xem `ARCHITECTURE.md §4.2`).
+   - Cài đặt hàm thuần `resolveEffectivePermissions(...)`: nếu `isSuperAdmin === true` trả thẳng `[...ALL_PERMISSIONS]` (không áp dụng `overrides`); ngược lại áp dụng đúng thứ tự ưu tiên `User Deny > User Allow > Role Grants`, cùng `hasPermission`, `hasAnyPermission`, `isSystemAdminPermissions`.
+2. Tạo `server/src/db/migrations/004_rbac.sql` với 4 bảng mới 100% tiền tố `gksk_` (`dbo.gksk_roles`, `dbo.gksk_role_permissions`, `dbo.gksk_user_roles`, `dbo.gksk_user_permissions`), bọc `IF OBJECT_ID(..., N'U') IS NULL`, `ON DELETE CASCADE`, `CHECK (effect IN ('allow', 'deny'))`, index `ix_gksk_user_roles_role` (0 `DROP`/`TRUNCATE`).
+3. Mở rộng `server/src/db/types.ts` (`GKSK_TABLE_NAMES` đủ **12 bảng theo đúng thứ tự tạo** trong `001`–`004`, thêm `RolesRepository` vào `DbRepositories` gồm cả `hasMigrationMarker` / `markMigrationApplied` trên `dbo.gksk_schema_migrations`) và cài đặt đồng bộ trên cả `server/src/db/inMemoryRepo.ts` (đảm bảo `resetAll()` dọn sạch cả store RBAC & marker bootstrap) lẫn `server/src/db/mssqlRepo.ts` (100% truy vấn SQL dùng `.input()` tham số hóa, cấm ghép chuỗi SQL).
+4. Cập nhật `server/src/db/repo.test.ts` (lưu ý đủ 4 chốt tĩnh ở test #10: `migrationFiles` 4 file, `GKSK_TABLE_NAMES` 12 bảng đúng thứ tự, `createdIndexes` tăng **7 → 8**, và kiểm tra `DELETE` cho phép `WHERE (id = @id | role_id = @roleId | user_id = @userId)` trong khi vẫn cấm `DELETE` không `WHERE`; thêm contract tests cho `RolesRepository`, `ON DELETE CASCADE`, migration marker) và cập nhật `scripts/test-mssql.ts` (Stateful T-SQL Emulator hỗ trợ đủ 12 bảng `gksk_*` & 8 chỉ mục).
+5. Cập nhật `scripts/set-user.ts`: **tách riêng các flag bắt đầu bằng `--` (như `--super-admin`) khỏi `positionalArgs` trước khi đọc `username`, `password`, `fullName`** để tránh lưu nhầm `"--super-admin"` thành họ tên khi không nhập họ tên; khi bật `--super-admin`, tự đảm bảo nhóm `super_admin` tồn tại (đủ 17 quyền) và gán cho tài khoản.
+6. Viết unit test ≥ 25 ca cho `shared/rbac` (gồm cả `PERMISSION_DEPENDENCIES` & `validatePermissionDependencies`), viết & chạy script kiểm chứng độc lập:
+   - `node node_modules/tsx/dist/cli.mjs scripts/verify-RBAC-S1.ts` → lưu bằng chứng vào `docs/evidence/RBAC-S1/verify-output.txt`.
+   - Chạy trọn cổng kiểm thử (lưu ý Windows PowerShell 5.1 tách lệnh bằng `;`, kiểm tra `$LASTEXITCODE`): `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:mssql`, `npm run build` — bắt buộc xanh 100% (0 `skip`/`only`).
+7. Cập nhật `CHANGELOG.md` và báo cáo theo đúng **Mẫu Báo cáo bàn giao 5 mục bắt buộc**. Không làm sang `RBAC-S2`.
+```
+
+---
+
+### Bước RBAC-S2 — Backend `rbacService`, Middleware `requirePermission`, Routes `/api/roles*` & Nâng cấp toàn bộ Routes/Tests
+- **Model chọn trên UI**: `Gemini 4 Argon (High)`
+- **Lệnh `/` kèm đầu prompt (khuyên dùng)**: **`/boost`** *(hoặc `/plan`)* — **gõ `/boost ` ngay trước khối prompt bên dưới**
+
+```text
+/boost Hãy kích hoạt skill `gksk-step-runner`, đọc `AGENTS.md`, `project_context.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md` (§4, §4.1, §4.2, §5, §7), `docs/TEST-PLAN.md` (§9.2, §9.2b) và `docs/IMPLEMENTATION-PLAN.md` (mục RBAC-S2).
+
+Thực hiện DUY NHẤT bước **RBAC-S2 — Backend `rbacService`, Middleware `requirePermission`, Routes `/api/roles*` & Nâng cấp toàn bộ Routes/Tests**:
+1. Tạo `server/src/services/rbacService.ts`:
+   - **Bootstrap 2 pha (`ensureBootstrapRbac`):** Pha 1 luôn đảm bảo nhóm `super_admin` (`is_system=1`) đủ 17/17 quyền; Pha 2 **chỉ chạy duy nhất 1 lần** khi chưa có marker `'rbac_bootstrap_v1'` trong `gksk_schema_migrations` để seed 4 nhóm mẫu (`staff_all`, `gksk_staff`, `cslt_staff`, `viewer`) và gán `super_admin` cho các tài khoản đang có trong `dbo.gksk_users` thuộc `['admin', 'thangnh', 'kienvd', envLoginUser]`, **giữ nguyên 0 quyền cho user thường khác**, rồi đánh dấu `'rbac_bootstrap_v1'`. Sau khi đã đánh dấu, không tạo lại role mẫu đã xóa và không tự cấp lại `super_admin` cho user đã bị gỡ/tạo mới.
+   - **Khởi tạo an toàn (`createApp()` là hàm đồng bộ):** không `await` trong `createApp()`; cài đặt lazy single-flight `ensureReady()` trong `rbacService` (tự re-bootstrap nếu marker chưa có, kể cả sau `repos.resetAll()` ở E2E), đồng thời gọi `await ensureBootstrapRbac(...)` trong `server/src/index.ts` **SAU** bước seed user `.env` vào `dbo.gksk_users`.
+   - **Tài khoản `.env` (`APP_LOGIN_USER`) = `super_admin` ngầm định (break-glass — `ARCHITECTURE.md §4.2`):** so khớp `username` không phân biệt hoa/thường, **xét trước khi đọc nhóm từ DB** — luôn là `super_admin` (17/17 quyền, cấm ghi đè) kể cả khi `gksk_users` đã có dòng 0 nhóm (sau `POST /api/auth/change-password`), vẫn tuân theo `isActive`, và được tính vào bộ đếm `LAST_SUPER_ADMIN_PROTECTED`.
+   - **Cache Realtime có TTL 30 giây (`getUserAuthContext`):** hỗ trợ inject `cacheTtlMs` (mặc định `30_000`) & `now`, tự `invalidateAll()` ngay khi API sửa quyền/trạng thái, và xóa/bypass cache của user khi `POST /api/auth/login` (để CLI `--super-admin` ăn ngay khi đăng nhập lại hoặc tối đa 30s).
+   - **Chống tự khóa, Phụ thuộc quyền, Validate Role & Luật chống leo thang đối xứng:**
+     - Anti-Lockout: `400 CANNOT_DISABLE_SELF`, `400 CANNOT_REVOKE_OWN_ADMIN` (**áp dụng cho cả route Role lẫn User** nếu thao tác làm chính người sửa mất `users.manage`/`roles.manage`), `400 LAST_SUPER_ADMIN_PROTECTED`, `400 SYSTEM_ROLE_IMMUTABLE`, và **cấm gắn ghi đè trên `super_admin` (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`)**.
+     - Phụ thuộc quyền (`validatePermissionDependencies`): kiểm tra trên tập quyền hiệu lực **sau sửa** (cả Role lẫn User), vi phạm trả `400 PERMISSION_DEPENDENCY_VIOLATION`.
+     - Validate Role: `code` `[a-z0-9_]` 2–64 ký tự (`400 INVALID_ROLE_CODE`, cấm mã `super_admin`), trùng mã (`409 ROLE_CODE_EXISTS`), mã quyền lạ (`400 UNKNOWN_PERMISSION_CODE`), xóa role còn thành viên (`409 ROLE_IN_USE`).
+     - Anti-Escalation đối xứng (`403 PRIVILEGE_ESCALATION_DENIED`) cho **MỌI** thao tác ghi User (**kể cả `POST /api/users` upsert**, reset password, đổi status, sửa nhóm/ghi đè — kể cả gỡ `deny`) và **MỌI** thao tác Role (`POST/PUT/DELETE`): Admin phụ không được đụng `super_admin`, và tập quyền của target/role **CẢ TRƯỚC LẪN SAU khi sửa** đều phải ⊆ tập quyền của actor.
+     - Nhật ký quản trị bằng `pino` (`rbac_role_created|updated|deleted`, `rbac_user_access_updated`, `rbac_bootstrap_completed` — không log mật khẩu/hash/họ tên/PII, **không thêm bảng audit**).
+2. Cập nhật `server/src/middleware/requireAuth.ts`: gỡ bỏ hardcode `SYSTEM_ADMIN_USERNAMES` / `isSystemAdminUsername` / `createRequireSystemAdminMiddleware`; bổ sung `createRequirePermissionMiddleware` & `createRequireAnyPermissionMiddleware` trả thống nhất `401 ACCOUNT_DISABLED` (nếu bị khóa Realtime) hoặc `403 FORBIDDEN_PERMISSION` (kèm thông báo tiếng Việt & `requiredPermission`).
+3. Tạo `server/src/routes/roles.ts` (`GET/POST /api/roles`, `PUT/DELETE /api/roles/:id`) và cập nhật `server/src/routes/users.ts`:
+   - `POST /api/users` (upsert): tạo mới chưa truyền `roleIds` → `[]` (0 quyền); **cập nhật user đã tồn tại mà không truyền `roleIds` → giữ nguyên nhóm hiện có**; bắt buộc kiểm tra chống leo thang đối xứng & anti-lockout trước khi ghi DB.
+   - `GET /api/users` trả thêm `roles`/`overrideCount`/`isSuperAdmin`; thêm `GET/PUT /api/users/:id/permissions`.
+4. Cập nhật `server/src/routes/auth.ts`: `/login` (bypass/xóa cache user) & `/me` trả `isSystemAdmin`, `isSuperAdmin`, `roles`, `permissions`; **cả `GET /api/auth/me` lẫn `POST /api/auth/change-password` bắt buộc kiểm tra `isActive` Realtime** (bị khóa → thu hồi phiên + revoke CSLT best-effort + trả `401 ACCOUNT_DISABLED`). Giữ nguyên thứ tự `POST /api/auth/logout` đọc session trước khi revoke token để gọi CSLT API 3 Revoke, và **giữ nguyên tuyệt đối 4 khóa của `GET /api/config`**.
+5. Gắn `requirePermission(...)` **trực tiếp trên từng route handler** (TUYỆT ĐỐI KHÔNG dùng `router.use(requirePermission(...))` trên router không có prefix!) cho toàn bộ `import.ts`, `certificates.ts`, `send.ts`, `cslt.ts`, `system.ts`, `users.ts`, `roles.ts`, bỏ `adminOnlyApi` trong `server/src/app.ts`, và cập nhật `/__e2e/reset` ở `tests/e2e/dev-mock-server.ts` xóa cache RBAC sau `repos.resetAll()`.
+6. Viết bộ test tích hợp `server/src/routes/rbac.test.ts` (đủ toàn bộ ca ở `docs/TEST-PLAN.md §9.2` & `§9.2b`, gồm ca `.env` đổi mật khẩu vẫn giữ `super_admin` và spy logger kiểm tra `rbac_*` không PII) và cập nhật đồng bộ `auth.test.ts`, `cslt.test.ts` (gán `cslt_staff` cho `staff_cslt`), các route test khác.
+7. Viết & chạy script kiểm chứng độc lập + cổng chất lượng:
+   - `node node_modules/tsx/dist/cli.mjs scripts/verify-RBAC-S2.ts` → xuất biên bản kiểm toán route & RBAC ra `docs/evidence/RBAC-S2/verify-output.txt`.
+   - Chạy trọn bộ (tách lệnh bằng `;` trên Windows PowerShell 5.1): `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` — bắt buộc xanh 100% (0 `skip`/`only`).
+8. Cập nhật `CHANGELOG.md` và báo cáo theo đúng **Mẫu Báo cáo bàn giao 5 mục bắt buộc**. Không làm sang `RBAC-S3`.
+```
+
+---
+
+### Bước RBAC-S3 — Frontend Quản lý Nhóm quyền & Phân quyền User (`SystemAdminModal`), Ẩn UI theo 17 Quyền & E2E
+- **Model chọn trên UI**: `Gemini 4 Neon (High)`
+- **Lệnh `/` kèm đầu prompt (khuyên dùng)**: **`/goal`** — **gõ `/goal ` ngay trước khối prompt bên dưới**
+
+```text
+/goal Hãy kích hoạt skill `gksk-step-runner`, đọc `AGENTS.md`, `project_context.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md` (§4, §4.1, §4.2, §7), `docs/TEST-PLAN.md` (§9.3) và `docs/IMPLEMENTATION-PLAN.md` (mục RBAC-S3).
+
+Thực hiện DUY NHẤT bước **RBAC-S3 — Frontend Quản lý Nhóm quyền & Phân quyền User (`SystemAdminModal`), Ẩn UI theo 17 Quyền & E2E trên `dev:mock`**:
+1. Gỡ bỏ hoàn toàn hardcode `SYSTEM_ADMIN_USERNAMES` & `isSystemAdminUsername` ở `client/src/api/auth.ts`; tạo `client/src/api/roles.ts` và cập nhật `client/src/api/users.ts` (`roleIds`, `getUserPermissions`, `updateUserPermissions`); mọi request đi qua `http.ts` (`X-Requested-With: gksk`).
+2. Cập nhật `client/src/App.tsx` và tạo `client/src/pages/NoPermissionPage.tsx`:
+   - Ẩn hẳn link topbar không có quyền (`gksk.view`, `gksk.import`, `cslt.view`); nút góc phải hiện `⚙️ Hệ thống & Tài khoản` khi user có ≥ 1 quyền quản trị, ngược lại hiện `🔑 Đổi mật khẩu`.
+   - Tự redirect về trang hợp lệ đầu tiên nếu truy cập URL không có quyền; hiển thị `NoPermissionPage` thân thiện cho tài khoản chưa có quyền xem phân hệ nào (vẫn cho Đổi mật khẩu & Đăng xuất).
+3. Ẩn hẳn nút thao tác không có quyền bên trong `ListPage.tsx`, `CertificateDetailDrawer.tsx`, `XmlPreview.tsx`, `CsltPage.tsx`, `CsltCaseDrawer.tsx` theo đúng 17 mã quyền (lưu ý: user chỉ có `gksk.view` vẫn xem & sao chép XML ở Tab 2 Drawer, chỉ ẩn nút Tải `<SO>.xml` / Tải `.zip` / Xuất Excel khi thiếu `gksk.export`; không dùng `alert()`/`confirm()`, không tạo form nhập liệu GKSK).
+4. Mở rộng `client/src/components/SystemAdminModal.tsx` và tạo `client/src/components/rbac/{PermissionMatrix,RolesAdminTab,UserPermissionsModal}.tsx`:
+   - Tab `🔌 Kiểm tra kết nối SYT & DB` ẩn/hiện độc lập 3 khối theo `system.check_connection`, `system.config_gksk`, `system.config_cslt`.
+   - `PermissionMatrix` áp dụng `PERMISSION_DEPENDENCIES` (tick quyền khác → tự tick `*.view`; bỏ `*.view` → tự bỏ các quyền phụ thuộc) và hiển thị thông báo lỗi tiếng Việt rõ ràng cho `PERMISSION_DEPENDENCY_VIOLATION`, `CANNOT_REVOKE_OWN_ADMIN`, `ROLE_IN_USE`, `PRIVILEGE_ESCALATION_DENIED`.
+   - Tab `👥 Quản trị người dùng` (`users.manage`): chọn `roleIds` khi tạo user, hiển thị badge nhóm & số ghi đè, tài khoản `.env` hiện badge `super_admin (tài khoản dự phòng .env)` và khóa mọi thao tác gỡ quyền; nút `🛡️ Phân quyền` mở `UserPermissionsModal` (chọn nhiều nhóm + ghi đè 3 trạng thái Theo nhóm/Allow/Deny + xem trước Quyền hiệu lực; khóa/ẩn phần ghi đè kèm ghi chú khi user thuộc `super_admin` và khóa thao tác trên `super_admin` / user quyền cao hơn đối với Admin phụ).
+   - Thêm tab thứ 4 `🛡️ Nhóm quyền` (`roles.manage`) quản lý CRUD nhóm với ma trận 17 quyền 3 khối.
+5. Viết component test mới (`RbacAdmin.test.tsx`), cập nhật `App.test.tsx`, `ListPage.test.tsx`, `CsltPage.test.tsx` và cập nhật `scripts/verify-CSLT-S7.mjs` (gán nhóm `cslt_staff` cho `staff_cslt`).
+6. Viết và chạy `scripts/verify-RBAC-S3.mjs` trên `npm run dev:mock` (dùng Playwright / Browser Subagent) chụp đủ 7 ảnh màn hình thực tế (`01-roles-admin-tab.png` .. `07-sub-admin-anti-escalation.png`) tại `docs/evidence/RBAC-S3/` (0 lỗi console, 0 lộ bí mật, 100% dữ liệu giả `TEST*`).
+7. Cập nhật `docs/USER-GUIDE.md` lên v1.3 (thay mô tả 3 admin hardcode bằng hướng dẫn Quản trị Nhóm quyền & Phân quyền User kèm nhúng ảnh chụp thực tế từ `docs/evidence/RBAC-S3/`).
+8. Chạy trọn bộ lệnh kiểm chứng (tách lệnh bằng `;` trên Windows PowerShell 5.1):
+   - `node scripts/verify-RBAC-S3.mjs`
+   - `node scripts/verify-CSLT-S7.mjs` *(xác nhận 0 hồi quy toàn trình CSLT sau khi áp dụng RBAC)*
+   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e` — bắt buộc xanh 100% (0 `skip`/`only`), lưu kết quả và cập nhật `CHANGELOG.md`, rồi báo cáo theo đúng **Mẫu Báo cáo bàn giao 5 mục bắt buộc**.
+```
+
+---
+
 ## PHẦN 2 — Bộ Prompt Thêm / Sửa Chức năng, Sửa Lỗi & Bảo trì Code (Sau v1.0.0)
 
 > Khi dự án đã hoàn thành `v1.0.0`, mọi chỉnh sửa hoặc bổ sung tính năng mới đều phải đi qua **Quy trình Thay đổi An toàn 6 bước (Safe Change Loop)** để đảm bảo:

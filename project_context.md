@@ -1,7 +1,7 @@
 # project_context.md — Webapp GKSK Lái xe (GKSKLaiXe)
 
 > **Đây là file Agent phải đọc ĐẦU TIÊN, mỗi phiên làm việc.** Sau đó đọc `docs/IMPLEMENTATION-PLAN.md` (và `docs/CSLT-SPEC.md` khi làm việc với phân hệ Lưu trú CSLT).
-> Cập nhật lần cuối: 25/12/2026 · Phiên bản tài liệu: 1.2
+> Cập nhật lần cuối: 28/12/2026 · Phiên bản tài liệu: 1.3
 
 ---
 
@@ -29,14 +29,15 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 - Một CSYT / một triển khai (cấu hình tài khoản CSYT trong `.env` phía server).
 - Gửi `xml/base64`, giấy **chưa ký số** (API chấp nhận, trả cảnh báo `GKSK_UNSIGNED` — đây là kết quả bình thường, không phải lỗi).
 - Import Excel (kèm ghi đè thông minh theo `SO`), danh sách kiểm tra & đối soát (đã đẩy / chưa đẩy / cần xử lý), xuất XML (lẻ `<SO>.xml` và gói `.zip`), xuất Excel đối soát, Drawer xem chi tiết chỉ đọc (đủ 25 trường + xem trước XML + lịch sử gửi), tra trạng thái, gửi lại.
-- Cơ sở dữ liệu **MSSQL** trên server hiện tại (dùng tiền tố bảng `gksk_`).
+- Cơ sở dữ liệu **MSSQL** trên server hiện tại (dùng tiền tố bảng `gksk_`, gồm 12 bảng cho GKSK, Người dùng, Lưu trú CSLT và Phân quyền RBAC).
+- **Phân nhóm người dùng & Phân quyền chi tiết theo từng User (RBAC v1.3)**: thay thế hardcode 3 tài khoản quản trị bằng 4 bảng MSSQL (`gksk_roles`, `gksk_role_permissions`, `gksk_user_roles`, `gksk_user_permissions`), 17 mã quyền chuẩn (5 GKSK + 7 CSLT + 5 Hệ thống/Admin), mô hình Nhiều Nhóm + Ghi đè `allow`/`deny` riêng từng User (`User Deny > User Allow > Role Grants`), kiểm tra Realtime, chống tự khóa & chống leo thang đặc quyền chặt.
 - Mock server của API để kiểm thử không cần mạng.
 
 **Ngoài phạm vi (v1) — KHÔNG làm**
 - **Màn hình nhập liệu / form chỉnh sửa giấy trực tiếp trên web** (sửa trên Excel rồi import đè theo `SO`).
 - Ký số XMLDSig cho giấy (`<Signature>` / `SIGNDATA`). Chưa bắt buộc.
 - Gửi dạng `json/base64`; gửi file XML đã ký có sẵn (có thể làm ở v2).
-- Nhiều CSYT, phân quyền theo vai trò, đa ngôn ngữ.
+- Nhiều CSYT, đa ngôn ngữ.
 - Gửi lên Cổng BHXH (app này chỉ gửi Hệ thống Sở Y tế Đồng Nai).
 - Báo cáo thống kê phức tạp ngoài bảng & file Excel đối soát.
 
@@ -48,10 +49,10 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 | D2 | **TypeScript** toàn bộ; Node ≥ 20 LTS | Giảm sai sót kiểu dữ liệu |
 | D3 | Backend: Express 4.x; Frontend: React 18 + Vite + React Router | Phổ biến, đơn giản |
 | D4 | Kiểm tra dữ liệu & cấu hình: hàm thuần `validateRecord` ở `shared` + `zod` cho cấu hình/API (bỏ `react-hook-form` vì không làm màn hình nhập liệu) | Một nguồn luật, gọn nhẹ |
-| D5 | DB: **MSSQL** (`mssql` package) trên SQL Server hiện tại, dùng tiền tố bảng **`gksk_`** (8 bảng: `gksk_schema_migrations`, `gksk_users`, `gksk_import_batches`, `gksk_certificates`, `gksk_submissions`, `gksk_cslt_batches`, `gksk_cslt_cases`, `gksk_cslt_submissions`) và tự chạy migration tạo bảng nếu chưa có. Tách **Repository Interface**: khi chạy `npm test` mặc định dùng bộ lưu trữ trong bộ nhớ (`InMemoryRepository`) để test nhanh và tuyệt đối không đụng vào MSSQL đang vận hành; có `npm run test:mssql` riêng cho DB test | Tận dụng hạ tầng MSSQL sẵn có của đơn vị, an toàn cho cả DB dùng chung lẫn DB riêng |
+| D5 | DB: **MSSQL** (`mssql` package) trên SQL Server hiện tại, dùng tiền tố bảng **`gksk_`** (**12 bảng**: `gksk_schema_migrations`, `gksk_users`, `gksk_import_batches`, `gksk_certificates`, `gksk_submissions`, `gksk_cslt_batches`, `gksk_cslt_cases`, `gksk_cslt_submissions`, `gksk_roles`, `gksk_role_permissions`, `gksk_user_roles`, `gksk_user_permissions`) và tự chạy migration tạo bảng nếu chưa có. Tách **Repository Interface**: khi chạy `npm test` mặc định dùng bộ lưu trữ trong bộ nhớ (`InMemoryRepository`) để test nhanh và tuyệt đối không đụng vào MSSQL đang vận hành; có `npm run test:mssql` riêng cho DB test | Tận dụng hạ tầng MSSQL sẵn có của đơn vị, an toàn cho cả DB dùng chung lẫn DB riêng |
 | D6 | Excel: **`exceljs`** (không dùng gói `xlsx`/SheetJS trên npm) cho toàn bộ đọc/ghi Excel GKSK và 2 biểu mẫu Excel Lưu trú CSLT (mẫu Cổng BCA 19/12 cột & mẫu Đối soát) | `xlsx` trên npm bản cũ, có lỗ hổng đã biết |
-| D7 | Thông tin đăng nhập CSYT Sở Y tế và khóa `CSLT_BASIC_AUTH_*` / `HIS_API_KEY` chỉ nằm ở **server `.env`** (chỉ 3 tài khoản quản trị `admin`, `thangnh`, `kienvd` được cấu hình nóng); phiên tài khoản CSLT Bộ Công An do từng nhân viên đăng nhập giữ trên RAM server — trình duyệt **không bao giờ** thấy token/mật khẩu/API key; mọi user đã đăng nhập đều có nút kiểm tra kết nối trên màn hình Lưu trú | Bảo mật & thuận tiện vận hành |
-| D8 | App có đăng nhập riêng (một tài khoản nội bộ cấu hình trong `.env`) | Tránh người lạ trong mạng nội bộ gửi giấy bằng tài khoản CSYT |
+| D7 | Thông tin đăng nhập CSYT Sở Y tế và khóa `CSLT_BASIC_AUTH_*` / `HIS_API_KEY` chỉ nằm ở **server `.env`** (chỉ người dùng có quyền RBAC `system.config_gksk` / `system.config_cslt` được cấu hình nóng); phiên tài khoản CSLT Bộ Công An do từng nhân viên đăng nhập giữ trên RAM server — trình duyệt **không bao giờ** thấy token/mật khẩu/API key; người dùng có quyền `cslt.view` được kiểm tra kết nối trực tiếp trên màn hình Lưu trú | Bảo mật & thuận tiện vận hành |
+| D8 | App có đăng nhập đa tài khoản nội bộ lưu trong `dbo.gksk_users` (dự phòng 1 tài khoản `.env`) kết hợp **RBAC linh hoạt** (Nhiều Nhóm + Ghi đè `allow`/`deny` riêng từng User, ưu tiên `User Deny > User Allow > Role Grants`, riêng `super_admin` luôn đủ 17/17 quyền và cấm gắn ghi đè; 17 mã quyền chuẩn tại `@gksk/shared`, kiểm tra Realtime có cache TTL 30s + bypass khi login, bootstrap 1 lần `rbac_bootstrap_v1`, chống tự khóa & luật chống leo thang đối xứng trên mọi thao tác User/Role) | Kiểm soát chặt quyền thao tác giữa các bộ phận (GKSK, Lưu trú CSLT, Quản trị hệ thống) mà không hardcode username |
 | D9 | XML: tự dựng bằng code với escape chặt, **không** có DOCTYPE/comment/`Signature`; hỗ trợ tải lẻ `.xml` và đóng gói `.zip` | API từ chối DOCTYPE; tiện xuất hàng loạt |
 | D10 | Test: Vitest (+ Supertest cho API, Playwright cho E2E ở S17) | |
 | D11 | Biến `APP_ENV=test\|production`; production hiện banner đỏ và bắt xác nhận trước khi gửi | Tài liệu: chỉ gửi dữ liệu giả lên môi trường kiểm thử |
@@ -76,10 +77,10 @@ Nguồn sự thật nghiệp vụ: `docs/reference/tai_lieu_api_gksk_lai_xe_v1_0
 14. **Token hết hạn sau 12 giờ** → đăng nhập lại; gặp 403 thì đăng nhập lại **đúng một lần** rồi thử lại, vẫn 403 thì báo lỗi.
 15. **Độ dài thẻ theo bảng BHXH** (DATA-SPEC §1): `SOCMND_PASSPORT` ≤ 12, `NOICAP` ≤ 30, `HANGBANGLAI` ≤ 10, mã tỉnh/huyện/xã ≤ 10… Vượt → server chỉ cảnh báo `GKSK_FIELD_TOO_LONG`. `SO`: BHXH quy định 20 nhưng ví dụ của BHXH dài 21 (`00001/GKSKLX/34001/20`); Sở từ chối khi > 30.
 16. **Thứ tự thẻ XML theo bảng BHXH** (bắt đầu `SO`, `NGAYKHAM`, `HOTEN`… kết thúc `STATE`), không theo bảng của Sở. Thẻ giới tính: app xuất `GIOITINHVAL`; Excel chấp nhận cả `GIOITINH`.
-17. **An toàn MSSQL:** mọi bảng phải có tiền tố `gksk_` (đủ 8 bảng); truy vấn bắt buộc dùng tham số (`request.input(...)`), tuyệt đối cấm ghép chuỗi SQL; `npm test` mặc định chỉ chạy trên `InMemoryRepository` để không bao giờ tác động lên MSSQL đang vận hành.
+17. **An toàn MSSQL:** mọi bảng phải có tiền tố `gksk_` (đủ 12 bảng sau `004_rbac.sql`); truy vấn bắt buộc dùng tham số (`request.input(...)`), tuyệt đối cấm ghép chuỗi SQL; `npm test` mặc định chỉ chạy trên `InMemoryRepository` để không bao giờ tác động lên MSSQL đang vận hành.
 18. **Bẫy giao thức CSLT Bộ Công An (`docs/CSLT-SPEC.md`):** API 4 dùng `soHoChieu` nhưng API 13 dùng **`soHc`**; 2 khóa Basic Auth tách biệt (API 1 ≠ API 2/3); mã giới tính số từ HIS `/api/baocaobv/soluutru` theo chuẩn BHXH (`0 = Nam`, `1 = Nữ`, **khác** `BVLK_Report`); kiểm tra đồng thời `res.ok` và `String(body.code) === "200"`; **cấm log full URL / query string** của API 2 & 3 (chứa token).
 19. **An toàn môi trường & dữ liệu CSLT:** `CSLT_ENV=demo` **chặn cứng gửi thật** dữ liệu bệnh nhân thật (chỉ nhận `TESTBA*` / `TEST*`); banner đỏ & hộp xác nhận production trên `/cslt` phụ thuộc độc lập vào **`CSLT_ENV === 'production'`**. `TS`/`GH` chỉ mở cho `sent`/`extended`; kéo lại HIS dùng **Non-empty Merge** bảo vệ dữ liệu sửa tay (`manual_edited`).
-20. **Thứ tự gắn router CSLT:** trong `server/src/app.ts`, **bắt buộc** gắn `createCsltRouter(...)` **trước** `adminOnlyApi` để nhân viên thường không bị `403 FORBIDDEN_SYSTEM_ADMIN`.
+20. **Phân quyền động RBAC (`004_rbac.sql`):** không hardcode danh sách admin (`admin`, `thangnh`, `kienvd`) ở middleware/UI (chỉ dùng duy nhất 1 lần trong one-time bootstrap đánh dấu `rbac_bootstrap_v1` ở `gksk_schema_migrations`). Gắn `requirePermission(...)` **trực tiếp trên từng route handler** (cấm dùng `router.use(requirePermission(...))` trên router không có prefix); thiếu quyền trả `403 FORBIDDEN_PERMISSION`; kiểm tra `isActive` Realtime (TTL 30s + invalidate tức thì + bypass khi login) ở mọi route nghiệp vụ lẫn `/api/auth/me` & `/api/auth/change-password` (`401 ACCOUNT_DISABLED`). Tài khoản `super_admin` luôn đủ 17/17 quyền và cấm gắn ghi đè (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`). Áp dụng **luật chống leo thang đối xứng** cho mọi thao tác ghi User (gồm cả `POST /api/users` upsert) và Role. Tài khoản thường chưa được gán nhóm mặc định có **0 quyền**.
 
 ## 5. Bản đồ tài liệu — thứ tự đọc
 
@@ -166,7 +167,8 @@ CSLT_BASIC_AUTH_REFRESH=                     # Basic Auth cho API 2 Refresh & AP
 
 Xem `CHANGELOG.md`:
 - **Phân hệ 1 (GKSK Lái xe — Sở Y tế Đồng Nai):** Đã hoàn tất phiên bản **`v1.0.0`** (`S0`–`S19`).
-- **Phân hệ 2 (Lưu trú & Tạm trú CSLT — Bộ Công An v1.5):** Đã chốt 100% bộ tài liệu đặc tả (`Q14`–`Q26`), kế hoạch `CSLT-S1`–`CSLT-S7`, bộ prompt copy-paste `STEP-PROMPTS.md`, tài liệu API gốc, JSON mẫu HIS & 2 biểu mẫu Excel BCA; **bước kế tiếp: `CSLT-S1`** (**sẵn sàng bắt đầu code**).
+- **Phân hệ 2 (Lưu trú & Tạm trú CSLT — Bộ Công An v1.5):** Đã hoàn thành kiểm thử & nghiệm thu trên `dev:mock` (7/7 bước `CSLT-S1`–`CSLT-S7`, chờ phối hợp đối chiếu thực tế `Q14`/`Q15`/`TEST_MSSQL_*` trước go-live).
+- **Phân quyền theo Nhóm & Chi tiết theo User (RBAC — v1.3):** Đã chốt 100% đặc tả & 8 quyết định thiết kế (`/grill-me`), cập nhật `ARCHITECTURE.md`, `IMPLEMENTATION-PLAN.md`, `STEP-PROMPTS.md`; **bước kế tiếp: `RBAC-S1`** (**sẵn sàng bắt đầu code**).
 
 ## 10. Câu hỏi mở (tóm tắt — chi tiết ở `docs/OPEN-QUESTIONS.md`)
 

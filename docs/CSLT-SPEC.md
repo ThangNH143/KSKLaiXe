@@ -473,29 +473,30 @@ Khi chạy `POST /api/cslt/sync/his-preview` hoặc `POST /api/cslt/sync/excel-p
 
 ---
 
-## 7. Hợp Đồng API Nội Bộ, Thứ Tự Gắn Router & Phân Quyền
+## 7. Hợp Đồng API Nội Bộ & Phân Quyền RBAC (v1.3)
 
 > [!IMPORTANT]
 > **Hai chốt chặn kỹ thuật bắt buộc trong `server/src/app.ts` & `routes/`:**
-> 1. **Thứ tự gắn router:** `adminOnlyApi` được bảo vệ bởi `requireSystemAdmin` (chỉ cho 3 tài khoản `admin`, `thangnh`, `kienvd`). Ở `CSLT-S5`, **BẮT BUỘC gắn `protectedApi.use(createCsltRouter(...))` TRƯỚC dòng `protectedApi.use(adminOnlyApi)`** để nhân viên thường gọi được toàn bộ `/api/cslt/*` mà không bị chặn `HTTP 403 FORBIDDEN_SYSTEM_ADMIN`.
+> 1. **Phân quyền RBAC theo từng route (`docs/ARCHITECTURE.md §4`):** Thay thế hoàn toàn cơ chế `adminOnlyApi` hardcode 3 tài khoản quản trị trước đây. Gắn middleware `requirePermission('<code>')` **trực tiếp trên từng route handler** (TUYỆT ĐỐI không dùng `router.use(requirePermission(...))` trên router gắn ở gốc `/api` không có prefix để tránh chặn lây sang các router khác). Thiếu quyền trả thống nhất **`HTTP 403 FORBIDDEN_PERMISSION`**; tài khoản bị khóa trả **`HTTP 401 ACCOUNT_DISABLED`**.
 > 2. **KHÔNG thêm trường vào `GET /api/config`:** Bộ test S12 (`server/src/routes/auth.test.ts`) khóa cứng `GET /api/config` chỉ trả đúng 4 trường `{ appEnv, facilityId, facilityName, baseUrlHost }`. Mọi thông tin môi trường CSLT (`csltEnv`, `csltBaseUrlHost`, `hisConfigured`, `csltConfigured`) trả qua **`GET /api/cslt/session`**.
 
-- **Mọi người dùng đã đăng nhập (`requireAuth` + CSRF `X-Requested-With: gksk`):**
-  - `GET /api/cslt/session` → trả `{ csltEnv, csltBaseUrlHost, hisConfigured, csltConfigured, authenticated, session: { csltUsername, csltId, maTTCuaCslt, maPxCuaCslt, authorities, hasCreateAuthority, expiresAt } | null }` *(kể cả khi user chưa đăng nhập CSLT vẫn trả đủ `csltEnv`, `csltBaseUrlHost`, `hisConfigured`, `csltConfigured`; không bao giờ trả token/secret)*.
-  - `POST /api/cslt/session/login` (`{ username, password }`) · `POST /api/cslt/session/logout` (gọi API 3 Revoke best-effort).
-  - `POST /api/cslt/check-connection` — kiểm tra nhanh: (1) 3 bảng `gksk_cslt_*` trong MSSQL, (2) kết nối mạng tới API HIS/C#, (3) thông mạng HTTPS & danh mục công khai Cổng BCA (API 10), và (4) tình trạng hiệu lực + quyền `kbtt:create-3th` của chính phiên CSLT cá nhân *(không lộ `HIS_API_KEY`, `CSLT_BASIC_AUTH_*`, `AccessToken`, `RefreshToken`)*.
-  - `GET /api/cslt/catalogs/:type` (`departments` gồm 31 Khoa/Phòng + `0` Toàn viện = 32 mục; và API 6–11: `quoc-tich`, `tinh-tp`, `phuong-xa?maTT=...`, `ly-do-cu-tru`, `loai-giay-to`, `noi-cu-tru`).
-  - `POST /api/cslt/sync/his-preview` (`{ fromDate, toDate, khoaId: number | null, qt: 291 | 0 }`) · `POST /api/cslt/sync/excel-preview` (`multipart/form-data`, trường `file`, ≤ 5 MB, ≤ 2.000 dòng, tự nhận diện `qt`) · `POST /api/cslt/sync/commit` (`{ sourceType, sourceLabel, qt, overwriteEmpty?: boolean, items: [...] }`).
-  - `GET /api/cslt/batches` · `GET /api/cslt/cases` (`?tab=all|unsent|sent|attention|checked_out|extended&qt=291|0&khoaId=&batchId=&fromDate=&toDate=&q=&page=&pageSize=` → trả `{ items[], total, page, pageSize, counts: { all, unsent, sent, attention, checked_out, extended, invalid, failed, sending } }`).
-  - `GET /api/cslt/cases/:id` (đủ trường + payload xem trước đã cô lập `SoBenhAn` + `submissions[]`) · `PATCH /api/cslt/cases/:id` (chỉ `invalid | unsent | failed`; trả `409 CSLT_CASE_LOCKED` nếu đã đẩy/`sending`) · `DELETE /api/cslt/cases/:id` (chỉ `invalid | unsent | failed`; trả `409 CSLT_CASE_LOCKED` nếu `sending | sent | checked_out | extended` — `Q24`).
-  - `POST /api/cslt/cases/bulk-expected-departure` (`{ ids, mode, days?, fixedDateTime?, overwriteExisting? }`).
-  - `POST /api/cslt/cases/:id/manual-confirm` (`{ note }` tối thiểu 5 ký tự).
-  - `POST /api/cslt/submit`:
+- **Phân quyền 7 mã quyền Phân hệ Lưu trú CSLT (`requireAuth` + CSRF `X-Requested-With: gksk` + `requirePermission`):**
+  - **Quyền `cslt.view`:**
+    - `GET /api/cslt/session` → trả `{ csltEnv, csltBaseUrlHost, hisConfigured, csltConfigured, authenticated, session: { csltUsername, csltId, maTTCuaCslt, maPxCuaCslt, authorities, hasCreateAuthority, expiresAt } | null }` *(kể cả khi user chưa đăng nhập CSLT vẫn trả đủ `csltEnv`, `csltBaseUrlHost`, `hisConfigured`, `csltConfigured`; không bao giờ trả token/secret)*.
+    - `POST /api/cslt/session/login` (`{ username, password }`) · `POST /api/cslt/session/logout` (gọi API 3 Revoke best-effort).
+    - `POST /api/cslt/check-connection` — kiểm tra nhanh: (1) 3 bảng `gksk_cslt_*` trong MSSQL, (2) kết nối mạng tới API HIS/C#, (3) thông mạng HTTPS & danh mục công khai Cổng BCA (API 10), và (4) tình trạng hiệu lực + quyền `kbtt:create-3th` của chính phiên CSLT cá nhân *(không lộ `HIS_API_KEY`, `CSLT_BASIC_AUTH_*`, `AccessToken`, `RefreshToken`)*.
+    - `GET /api/cslt/catalogs/:type` (`departments` gồm 31 Khoa/Phòng + `0` Toàn viện = 32 mục; và API 6–11: `quoc-tich`, `tinh-tp`, `phuong-xa?maTT=...`, `ly-do-cu-tru`, `loai-giay-to`, `noi-cu-tru`).
+    - `GET /api/cslt/batches` · `GET /api/cslt/cases` (`?tab=all|unsent|sent|attention|checked_out|extended&qt=291|0&khoaId=&batchId=&fromDate=&toDate=&q=&page=&pageSize=` → trả `{ items[], total, page, pageSize, counts: { all, unsent, sent, attention, checked_out, extended, invalid, failed, sending } }`) · `GET /api/cslt/cases/:id` (đủ trường + payload xem trước đã cô lập `SoBenhAn` + `submissions[]`).
+  - **Quyền `cslt.sync`:** `POST /api/cslt/sync/his-preview` (`{ fromDate, toDate, khoaId: number | null, qt: 291 | 0 }`) · `POST /api/cslt/sync/excel-preview` (`multipart/form-data`, trường `file`, ≤ 5 MB, ≤ 2.000 dòng, tự nhận diện `qt`) · `POST /api/cslt/sync/commit` (`{ sourceType, sourceLabel, qt, overwriteEmpty?: boolean, items: [...] }`).
+  - **Quyền `cslt.edit`:** `PATCH /api/cslt/cases/:id` (chỉ `invalid | unsent | failed`; trả `409 CSLT_CASE_LOCKED` nếu đã đẩy/`sending`) · `POST /api/cslt/cases/bulk-expected-departure` (`{ ids, mode, days?, fixedDateTime?, overwriteExisting? }`).
+  - **Quyền `cslt.delete`:** `DELETE /api/cslt/cases/:id` (chỉ `invalid | unsent | failed`; trả `409 CSLT_CASE_LOCKED` nếu `sending | sent | checked_out | extended` — `Q24`).
+  - **Quyền `cslt.manual_confirm`:** `POST /api/cslt/cases/:id/manual-confirm` (`{ note }` tối thiểu 5 ký tự).
+  - **Quyền `cslt.submit`:** `POST /api/cslt/submit`:
     - Request body: `{ action: 'declare' | 'checkout' | 'extend', caseIds: number[], dryRun: boolean, confirmProduction?: boolean, extendOptions?: { thoiGianStr: string, thoiHanTamTruVnStr?: string } }`.
     - **Quy tắc trộn lẫn VN / NNN (`Q23`):** với `declare` và `checkout` (`TS`), backend tự tách 2 nhóm chạy tuần tự đúng API VN (`5`/`12`) và NNN (`4`/`13`); riêng `extend` (`GH`) **từ chối HTTP `400 CSLT_MIXED_QT_NOT_ALLOWED`** nếu danh sách `caseIds` chứa cả VN lẫn NNN (yêu cầu gia hạn riêng từng nhóm quốc tịch).
     - Khi `dryRun === false` và `CSLT_ENV === 'production'`, bắt buộc `confirmProduction === true` (thiếu trả `400 CSLT_PROD_CONFIRM_REQUIRED`).
-  - `GET /api/cslt/export/bca-excel` (`?qt=291|0&ids=...` hoặc bộ lọc hiện tại) · `GET /api/cslt/export/reconcile-excel` (`?qt=291|0&ids=...` hoặc bộ lọc hiện tại).
-- **Chỉ 3 tài khoản quản trị hệ thống (`admin`, `thangnh`, `kienvd` — gắn sau `requireSystemAdmin`):**
+  - **Quyền `cslt.export`:** `GET /api/cslt/export/bca-excel` (`?qt=291|0&ids=...` hoặc bộ lọc hiện tại) · `GET /api/cslt/export/reconcile-excel` (`?qt=291|0&ids=...` hoặc bộ lọc hiện tại).
+- **Quyền cấu hình nóng máy chủ (`system.config_cslt` — `requirePermission('system.config_cslt')`):**
   - `GET /api/system/cslt-config` và `PUT /api/system/cslt-config`: xem tóm tắt cấu hình máy chủ (`hisApiServerUrl`, `hasHisApiKey`, `csltEnv`, `csltBaseUrl`, `hasBasicAuthToken`, `hasBasicAuthRefresh` — **không** trả secret) và cập nhật nóng trên RAM + lưu an toàn vào `.env` (hoặc `action: 'reload_env'`).
   - **Quy tắc an toàn khi đổi nóng cấu hình CSLT:** nếu `CSLT_ENV === 'production'` thì bắt buộc `csltBaseUrl` dùng `https://` *(ngoại lệ duy nhất cho phép `http://` loopback `127.0.0.1`/`localhost`/`::1` chỉ khi `APP_ENV === 'test'`)*; khi `csltEnv`, `csltBaseUrl`, `basicAuthToken` hoặc `basicAuthRefresh` thay đổi, server **bắt buộc thu hồi (best-effort theo cấu hình cũ) & xóa toàn bộ phiên CSLT đang hoạt động trong `csltSessionStore`** và **xóa trắng cache danh mục API 6–11** để không bao giờ dùng token/danh mục `demo` sang `production` hoặc ngược lại.
 
