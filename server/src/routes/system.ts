@@ -784,7 +784,15 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         let nextCsltBaseUrl: string;
         if (data.csltBaseUrl !== undefined) {
           const cleaned = data.csltBaseUrl.trim().replace(/\/+$/, '');
-          nextCsltBaseUrl = cleaned || CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+          if (
+            !cleaned ||
+            (nextCsltEnv !== prevCsltEnv &&
+              cleaned === CSLT_DEFAULT_BASE_URLS[prevCsltEnv])
+          ) {
+            nextCsltBaseUrl = CSLT_DEFAULT_BASE_URLS[nextCsltEnv];
+          } else {
+            nextCsltBaseUrl = cleaned;
+          }
         } else if (
           nextCsltEnv !== prevCsltEnv &&
           prevCsltBaseUrl === CSLT_DEFAULT_BASE_URLS[prevCsltEnv]

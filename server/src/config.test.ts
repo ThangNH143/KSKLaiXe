@@ -371,6 +371,25 @@ describe('loadConfig', () => {
       }),
     );
     expect(prodCfg.cslt.baseUrl).toBe('https://api-tbltkbtt.bocongan.gov.vn');
+    // 5. Chặn trộn chéo host chính thức giữa demo và production
+    expect(() =>
+      loadConfig(
+        makeValidEnv({
+          APP_ENV: 'test',
+          CSLT_ENV: 'production',
+          CSLT_BASE_URL: 'https://api-kbtt.ai-vlab.com',
+        }),
+      ),
+    ).toThrow(ConfigError);
+    expect(() =>
+      loadConfig(
+        makeValidEnv({
+          APP_ENV: 'test',
+          CSLT_ENV: 'demo',
+          CSLT_BASE_URL: 'https://api-tbltkbtt.bocongan.gov.vn',
+        }),
+      ),
+    ).toThrow(ConfigError);
   });
 
   it('kiểm tra biên CSLT_BATCH_SIZE, CSLT_ENV, HIS_API_SERVER_URL và không lộ secret HIS/CSLT trong ConfigError', () => {

@@ -21,6 +21,11 @@ import {
   type SystemConnectionCheckResult,
 } from '../api';
 
+const CSLT_DEFAULT_URLS: Readonly<Record<CsltEnv, string>> = {
+  demo: 'https://api-kbtt.ai-vlab.com',
+  production: 'https://api-tbltkbtt.bocongan.gov.vn',
+};
+
 export type SystemAdminTab = 'connection' | 'users' | 'password';
 
 export interface SystemAdminModalProps {
@@ -798,11 +803,16 @@ export function SystemAdminModal({
                     <select
                       id="cslt-cfg-env"
                       value={csltEnvInput}
-                      onChange={(e) =>
-                        setCsltEnvInput(
-                          e.target.value === 'production' ? 'production' : 'demo',
-                        )
-                      }
+                      onChange={(e) => {
+                        const nextEnv: CsltEnv =
+                          e.target.value === 'production' ? 'production' : 'demo';
+                        const prevDefault = CSLT_DEFAULT_URLS[csltEnvInput];
+                        setCsltEnvInput(nextEnv);
+                        const trimmedUrl = csltBaseUrlInput.trim().replace(/\/+$/, '');
+                        if (!trimmedUrl || trimmedUrl === prevDefault) {
+                          setCsltBaseUrlInput(CSLT_DEFAULT_URLS[nextEnv]);
+                        }
+                      }}
                       disabled={savingCsltConfig}
                       data-testid="cslt-cfg-env-select"
                     >
@@ -822,7 +832,7 @@ export function SystemAdminModal({
                       type="text"
                       value={csltBaseUrlInput}
                       onChange={(e) => setCsltBaseUrlInput(e.target.value)}
-                      placeholder="https://api-kbtt.ai-vlab.com"
+                      placeholder={CSLT_DEFAULT_URLS[csltEnvInput]}
                       disabled={savingCsltConfig}
                       data-testid="cslt-cfg-base-url-input"
                     />

@@ -620,12 +620,20 @@ describe('CSLT-S3 — hisClient, csltSessionStore, csltClient (13 API), dev-mock
     }
   });
 
-  it('hisClient: gọi toàn viện (khoa_id=0|null), lọc khoa, 3 shape JSON, checkConnection & bảo toàn giới tính BHXH', async () => {
+  it('hisClient: gọi toàn viện (khoa_id=0 tự đổi thành null gửi HIS), lọc khoa, 3 shape JSON, checkConnection & bảo toàn giới tính BHXH', async () => {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const spyingFetch: typeof fetch = async (input, init) => {
+      if (typeof init?.body === 'string') {
+        capturedBodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return globalThis.fetch(input, init);
+    };
     const logs = createLogCollector();
     const his = createHisClient({
       apiServerUrl: baseUrl,
       apiKey: MOCK_HIS_KEY,
       timeoutMs: 200,
+      fetchImpl: spyingFetch,
       logger: logs.logger,
     });
 
@@ -637,6 +645,7 @@ describe('CSLT-S3 — hisClient, csltSessionStore, csltClient (13 API), dev-mock
       qt: 291,
       reportUser: 'thangnh',
     });
+    expect(capturedBodies[0]?.khoa_id).toBeNull();
     expect(resAll0.ok).toBe(true);
     if (resAll0.ok) {
       expect(resAll0.rows).toHaveLength(3);

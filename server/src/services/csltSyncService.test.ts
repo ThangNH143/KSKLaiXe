@@ -164,7 +164,8 @@ describe('csltSyncService', () => {
       khoaId: 0,
       qt: 291,
     });
-    expect((capturedBodies[1] as { khoa_id: unknown }).khoa_id).toBe(0);
+    // API HIS/C# thật chỉ hiểu khoa_id=null là toàn viện (truyền 0 trả 0 dòng)
+    expect((capturedBodies[1] as { khoa_id: unknown }).khoa_id).toBeNull();
     expect(secondPreview.rows[0]!.conflictMode).toBe('existing_pending_unchanged');
     expect(secondPreview.rows[0]!.defaultSelected).toBe(false);
     expect(secondPreview.rows[1]!.conflictMode).toBe('existing_pending_modified');

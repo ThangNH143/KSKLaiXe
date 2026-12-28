@@ -225,12 +225,16 @@ export class HisClient {
       };
     }
 
+    // Stored Procedure HIS/C# thật lọc toàn viện khi `khoa_id = null` (truyền `0` trả 0 dòng).
+    const normalizedKhoaId =
+      params.khoaId === null || params.khoaId === 0 ? null : params.khoaId;
+
     const payload = {
       tungay: fromCompact,
       TuNgay: fromCompact,
       denngay: toCompact,
       DenNgay: toCompact,
-      khoa_id: params.khoaId,
+      khoa_id: normalizedKhoaId,
       qt: params.qt,
     };
 
@@ -366,7 +370,7 @@ export class HisClient {
 
   /**
    * Kiểm tra thông mạng tới API HIS/C# bằng lời gọi chỉ-đọc `POST /api/baocaobv/soluutru`
-   * cho ngày hiện tại (`UTC+7`), `khoa_id = 0`, `qt = 291`. Không trả dữ liệu bệnh nhân hay `HIS_API_KEY`.
+   * cho ngày hiện tại (`UTC+7`), `khoa_id = null` (toàn viện), `qt = 291`. Không trả dữ liệu bệnh nhân hay `HIS_API_KEY`.
    */
   public async checkConnection(options?: {
     reportUser?: string;
@@ -388,7 +392,7 @@ export class HisClient {
     const result = await this.fetchSoLuuTru({
       fromDate: probeDate,
       toDate: probeDate,
-      khoaId: 0,
+      khoaId: null,
       qt: 291,
       ...(options?.reportUser ? { reportUser: options.reportUser } : {}),
     });

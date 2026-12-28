@@ -192,8 +192,20 @@ export function validateCsltBaseUrl(
     return 'CSLT_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://';
   }
 
+  const normalizedHost = parsed.hostname.trim().toLowerCase();
+  const demoHost = new URL(CSLT_DEFAULT_BASE_URLS.demo).hostname.toLowerCase();
+  const prodHost = new URL(CSLT_DEFAULT_BASE_URLS.production).hostname.toLowerCase();
+
+  if (csltEnv === 'production' && normalizedHost === demoHost) {
+    return `CSLT_ENV=production không được trỏ vào host demo (${demoHost}). Hãy để trống CSLT_BASE_URL hoặc dùng ${CSLT_DEFAULT_BASE_URLS.production}.`;
+  }
+
+  if (csltEnv === 'demo' && normalizedHost === prodHost) {
+    return `CSLT_ENV=demo không được trỏ vào host production (${prodHost}). Hãy để trống CSLT_BASE_URL hoặc dùng ${CSLT_DEFAULT_BASE_URLS.demo}.`;
+  }
+
   if (csltEnv === 'production' && parsed.protocol !== 'https:') {
-    if (appEnv === 'test' && isLoopbackHost(parsed.hostname)) {
+    if (appEnv === 'test' && isLoopbackHost(normalizedHost)) {
       return null;
     }
     return 'Khi CSLT_ENV=production, CSLT_BASE_URL bắt buộc phải dùng https:// (chỉ cho phép http:// loopback khi APP_ENV=test)';

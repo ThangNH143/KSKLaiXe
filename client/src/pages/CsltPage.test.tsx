@@ -762,6 +762,79 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
     expect(screen.queryByTestId('cslt-config-form')).not.toBeInTheDocument();
   });
 
+  it('5b. SystemAdminModal: đổi CSLT_ENV từ demo sang production tự đổi CSLT_BASE_URL mặc định tương ứng', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/system/gksk-config') {
+        return jsonResponse(
+          {
+            config: {
+              baseUrl: 'http://127.0.0.1:4010',
+              baseUrlHost: '127.0.0.1:4010',
+              username: '75001',
+              facilityId: '75001',
+              facilityName: 'CSYT Mau',
+              senderId: '75001',
+              hasPassword: true,
+              passwordLength: 4,
+            },
+          },
+          200,
+        );
+      }
+      if (url === '/api/system/cslt-config') {
+        return jsonResponse(
+          {
+            config: {
+              hisApiServerUrl: 'http://127.0.0.1:4010',
+              hisTimeoutMs: 60000,
+              hasHisApiKey: true,
+              hisConfigured: true,
+              csltEnv: 'demo',
+              csltBaseUrl: 'https://api-kbtt.ai-vlab.com',
+              csltBaseUrlHost: 'api-kbtt.ai-vlab.com',
+              hasBasicAuthToken: true,
+              hasBasicAuthRefresh: true,
+              csltConfigured: true,
+              csltTimeoutMs: 30000,
+              csltBatchSize: 50,
+              activeCsltSessionCount: 0,
+            },
+          },
+          200,
+        );
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    render(
+      <SystemAdminModal
+        open={true}
+        onClose={vi.fn()}
+        config={null}
+        currentUser={{ username: 'admin' }}
+      />,
+    );
+
+    const envSelect = (await screen.findByTestId(
+      'cslt-cfg-env-select',
+    )) as HTMLSelectElement;
+    const urlInput = screen.getByTestId(
+      'cslt-cfg-base-url-input',
+    ) as HTMLInputElement;
+
+    expect(envSelect.value).toBe('demo');
+    await waitFor(() => {
+      expect(urlInput.value).toBe('https://api-kbtt.ai-vlab.com');
+    });
+
+    fireEvent.change(envSelect, { target: { value: 'production' } });
+    expect(urlInput.value).toBe('https://api-tbltkbtt.bocongan.gov.vn');
+
+    fireEvent.change(envSelect, { target: { value: 'demo' } });
+    expect(urlInput.value).toBe('https://api-kbtt.ai-vlab.com');
+  });
+
   it('6. CsltPage: nút Đặt lại làm mới cả danh sách đợt lấy & HSBA khi bộ lọc đang ở mặc định; Xuất Excel Đối soát mở hộp chọn VN/NNN khi qt=all để không bỏ sót NNN', async () => {
     const vnSent = makeCaseRow({ id: 1, qt: 291, status: 'sent' });
     const nnUnsent = makeCaseRow({ id: 2, qt: 0, status: 'unsent' });
