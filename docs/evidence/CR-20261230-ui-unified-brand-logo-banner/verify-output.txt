@@ -1,0 +1,22 @@
+========================================================================
+BIEN BAN KIEM CHUNG CR-20261230-ui-unified-brand-logo-banner
+Thoi diem: 2026-12-30T06:31:11.595Z
+========================================================================
+Isolated ports: mock=4130, server=3121, client=5293
+PASS [1/6] LoginPage: Brand Hero Banner + Logo SVG + 1 banner Production cap nen tang
+PASS [2/6] GKSK List (/): Logo SVG + ten chung + huy hieu PRODUCTION + 1 banner GKSK
+PASS [3/6] CSLT Both-Prod (/cslt): Logo SVG + ten chung + huy hieu PRODUCTION + duy nhat 1 banner CSLT
+PASS [4/6] APP_ENV=prod + CSLT_ENV=demo tren /cslt: huy hieu canh logo tu dong bo DEMO & 0 banner do
+PASS [5/6] Live dev:mock RBAC (nv_cslt_only): Logo/ten chung + huy hieu PRODUCTION dong bo + an menu GKSK
+PASS [6/6] Live dev:mock RBAC (0 quyen): Logo/ten chung + NoPermissionPage than thien
+
+Danh sach 6 anh bang chung PNG da chup:
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/01-login-brand-banner-prod.png (118064 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/02-gksk-list-unified-brand.png (134207 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/03-cslt-prod-unified-brand-banner.png (145368 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/04-cslt-demo-synced-badge.png (106964 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/05-rbac-cslt-only-unified-brand.png (141321 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-brand-logo-banner/06-no-permission-unified-brand.png (49761 bytes, 1366x820)
+
+Audit Console & Network: 0 console errors, 0 page errors, 0 leaked secrets/tokens.
+KET QUA KIEM CHUNG CR-20261230-ui-unified-brand-logo-banner: PASS 6/6 HANG MUC.

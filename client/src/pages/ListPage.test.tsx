@@ -1291,7 +1291,10 @@ describe('S16 — Đẩy cổng hàng loạt, Ngăn trượt (Drawer) Chi tiết
     expect(
       screen.queryByTestId('download-xml-zip-btn'),
     ).not.toBeInTheDocument();
-    expect(screen.queryByTestId('list-import-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('gksk-open-import-btn')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('empty-state-open-import-btn'),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId('download-xml-btn-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('send-cert-btn-1')).not.toBeInTheDocument();
     expect(
@@ -1354,5 +1357,161 @@ describe('S16 — Đẩy cổng hàng loạt, Ngăn trượt (Drawer) Chi tiết
     fireEvent.click(screen.getByTestId('confirm-delete-cert-btn'));
 
     await waitFor(() => expect(deleteCalled).toBe(true));
+  });
+
+  it('11. CR-20261230: nút Import Excel mở GkskImportModal ngay trên ListPage, sau khi lưu tự lọc theo đợt mới; truy cập ?import=1 thiếu gksk.import KHÔNG mở modal', async () => {
+    let batchesList: ImportBatchItem[] = [...SAMPLE_BATCHES];
+    let lastCertQuery = '';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/batches') {
+        return jsonResponse({ items: batchesList }, 200);
+      }
+      if (url === '/api/import/excel') {
+        return jsonResponse(
+          {
+            filename: 'dot_3_modal.xlsx',
+            sheetName: 'GKSK',
+            matchedColumns: [
+              'SO',
+              'HOTEN',
+              'NGAYSINH',
+              'SOCMND_PASSPORT',
+              'KETLUAN',
+              'NGAYKETLUAN',
+            ],
+            ignoredColumns: [],
+            summary: {
+              totalRows: 1,
+              readyCount: 1,
+              invalidCount: 0,
+              newCount: 1,
+              overwritePendingCount: 0,
+              acceptedUnchangedCount: 0,
+              acceptedModifiedCount: 0,
+              missingSoCount: 0,
+              defaultSelectedCount: 1,
+            },
+            rows: [
+              {
+                rowNumber: 2,
+                so: 'TEST.75001.MODAL.01',
+                fields: {
+                  ...createEmptyRecord(),
+                  SO: 'TEST.75001.MODAL.01',
+                  HOTEN: 'TEST NGUYEN VAN MODAL',
+                  NGAYSINH: '21/05/1990',
+                  SOCMND_PASSPORT: 'TESTGKSK91',
+                  IDBENHVIEN: '75001',
+                  BENHVIEN: 'Benh vien Da khoa Dong Nai',
+                  NGAYKETLUAN: '06/11/2026',
+                  KETLUAN: 'A0-1',
+                  STATE: 'ADD',
+                },
+                dataSha256: 'SHA_MODAL_1',
+                status: 'ready',
+                conflictMode: 'new',
+                canCommit: true,
+                defaultSelected: true,
+                existingCertificateId: null,
+                existingStatus: null,
+                issues: [],
+              },
+            ],
+          },
+          200,
+        );
+      }
+      if (url === '/api/import/commit') {
+        const createdBatch: ImportBatchItem = {
+          id: 3,
+          filename: 'dot_3_modal.xlsx',
+          rowCount: 1,
+          createdAt: '2026-12-30T03:00:00.000Z',
+        };
+        batchesList = [createdBatch, ...batchesList];
+        return jsonResponse(
+          {
+            batch: createdBatch,
+            totalCommitted: 1,
+            inserted: 1,
+            updated: 0,
+            readyCount: 1,
+            invalidCount: 0,
+            skippedCount: 0,
+          },
+          200,
+        );
+      }
+      if (url.startsWith('/api/certificates?')) {
+        lastCertQuery = url;
+        return jsonResponse(
+          {
+            items: [
+              makeCertificateItem(99, {
+                so: 'TEST.75001.MODAL.01',
+                batchId: 3,
+                batchFilename: 'dot_3_modal.xlsx',
+              }),
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 20,
+            counts: { ...SAMPLE_COUNTS, all: 1, unsent: 1, ready: 1 },
+          } satisfies CertificateListResponse,
+          200,
+        );
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route
+            path="/"
+            element={<ListPage permissions={['gksk.view', 'gksk.import']} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId('reconcile-table');
+    fireEvent.click(screen.getByTestId('gksk-open-import-btn'));
+    expect(screen.getByTestId('gksk-import-modal')).toBeInTheDocument();
+
+    const fileInput = screen.getByTestId('excel-file-input');
+    const mockFile = new File(['dummy'], 'dot_3_modal.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+    await screen.findByTestId('import-preview-section');
+
+    fireEvent.click(screen.getByTestId('commit-import-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('gksk-import-modal')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('list-action-notice')).toHaveTextContent(
+      'dot_3_modal.xlsx',
+    );
+    await waitFor(() => expect(lastCertQuery).toContain('batchId=3'));
+    unmount();
+
+    // Truy cập /?import=1 khi chỉ có gksk.view (thiếu gksk.import) -> KHÔNG mở modal Import
+    render(
+      <MemoryRouter initialEntries={['/?import=1']}>
+        <Routes>
+          <Route
+            path="/"
+            element={<ListPage permissions={['gksk.view']} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId('reconcile-table');
+    expect(screen.queryByTestId('gksk-import-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('gksk-open-import-btn')).not.toBeInTheDocument();
   });
 });

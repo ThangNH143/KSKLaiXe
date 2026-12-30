@@ -313,6 +313,9 @@ export class JobService {
 
       const dispatchTimeMs = this.nowFn();
       this.lastDispatchMs = dispatchTimeMs;
+      if (this.dispatchTimestampsMs.length >= 5000) {
+        this.dispatchTimestampsMs.shift();
+      }
       this.dispatchTimestampsMs.push(dispatchTimeMs);
     });
 

@@ -120,9 +120,17 @@ function parseCertificateListQuery(req: Request): CertificateListQuery {
 }
 
 function buildContentDispositionAttachment(fileName: string): string {
-  const safeFileName = fileName.replace(/["\\\r\n]/g, '_');
-  const encoded = encodeURIComponent(safeFileName);
-  return `attachment; filename="${safeFileName}"; filename*=UTF-8''${encoded}`;
+  const utf8SafeName = fileName.replace(/["\\\r\n]/g, '_');
+  const asciiFallback =
+    utf8SafeName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, (ch) => (ch === 'đ' ? 'd' : 'D'))
+      .replace(/[^\x20-\x7e]/g, '_')
+      .replace(/["\\;\r\n]/g, '_')
+      .trim() || 'download';
+  const encoded = encodeURIComponent(utf8SafeName);
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export interface CertificatesRouterDeps {

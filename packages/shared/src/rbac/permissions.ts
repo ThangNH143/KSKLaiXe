@@ -198,7 +198,7 @@ export function getPermissionLabel(code: PermissionCode): string {
 export const PERMISSION_GROUPS: readonly PermissionGroupDefinition[] = [
   {
     key: 'gksk',
-    label: 'Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai)',
+    label: 'Phân hệ 1 — KSK Lái xe (Sở Y tế Đồng Nai)',
     description: '5 quyền thao tác Import Excel, Xuất XML/ZIP, Đẩy cổng và Đối soát GKSK lái xe.',
     permissions: GKSK_PERMISSIONS.map((code) => PERMISSION_META_BY_CODE[code]),
   },

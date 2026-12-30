@@ -2,7 +2,7 @@
 BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP BƯỚC RBAC-S2 — GKSKLaiXe v1.3
 Backend rbacService, Middleware requirePermission, Routes /api/roles*
 & Nâng cấp toàn bộ Routes/Tests (100% InMemoryRepositories, dữ liệu giả TEST*)
-Thời điểm chạy: 2026-12-28T08:07:07.247Z
+Thời điểm chạy: 2026-12-30T06:30:40.037Z
 ================================================================================
 
 [1/7] Quét tĩnh mã nguồn server & schema (0 hardcode admin, 0 root router.use, 12 bảng gksk_*)

@@ -30,8 +30,7 @@
 ![Màn hình Đăng nhập hệ thống GKSK Lái xe](evidence/S13/01-login-page.png)
 
 3. Sau khi đăng nhập thành công, giao diện chính tự động **hiển thị các mục menu & nút thao tác đúng theo quyền RBAC của tài khoản**:
-   - **Danh sách & Đối soát** *(hiện khi có quyền `gksk.view`)*
-   - **Import Excel** *(hiện khi có quyền `gksk.import`)*
+   - **KSK Lái xe** *(hiện khi có quyền `gksk.view` — tích hợp sẵn nút **📥 Import Excel** ngay trên thanh công cụ khi có quyền `gksk.import`)*
    - **Lưu trú (CSLT)** *(hiện khi có quyền `cslt.view`)*
    - Nếu tài khoản vừa tạo **chưa được cấp quyền xem phân hệ nào**, hệ thống sẽ hiển thị màn hình thân thiện **Tài khoản chưa được phân quyền** (vẫn cho phép **Đổi mật khẩu** và **Đăng xuất**).
    - Ở góc trên bên phải:
@@ -41,8 +40,8 @@
        - **👥 Quản trị người dùng** *(theo quyền `users.manage` — quản lý bảng `dbo.gksk_users`, gán nhóm & ghi đè quyền từng tài khoản)*.
        - **🛡️ Nhóm quyền** *(theo quyền `roles.manage` — tạo/sửa/xóa nhóm trên ma trận 17 mã quyền chuẩn)*.
        - **🔑 Đổi mật khẩu của tôi** *(luôn mở cho 100% tài khoản đang hoạt động)*.
-   - Ở góc trên luôn hiển thị **Mã CSYT và Tên cơ sở y tế** đang cấu hình.
-   - **Lưu ý quan trọng khi chạy môi trường Thật (`production`)**: Đầu trang sẽ hiển thị **thanh cảnh báo màu đỏ nổi bật** nhắc nhở dữ liệu sẽ được gửi trực tiếp lên Hệ thống Sở Y tế Đồng Nai.
+   - Ở góc trên bên trái luôn hiển thị **logo & tên nền tảng chung (`Cổng Liên thông Y tế`)**, **Mã CSYT và Tên cơ sở y tế** đang cấu hình, kèm **huy hiệu môi trường** tự đồng bộ theo đúng phân hệ đang mở (`PRODUCTION` / `Kiểm thử` theo `APP_ENV` ở GKSK; `PRODUCTION` / `DEMO` theo `CSLT_ENV` ở Lưu trú CSLT).
+   - **Lưu ý quan trọng khi chạy môi trường Thật (`production`)**: Đầu trang sẽ hiển thị **duy nhất 1 thanh cảnh báo màu đỏ nổi bật** tự thích ứng theo đúng phân hệ bạn đang mở (phụ thuộc độc lập biến môi trường riêng: `APP_ENV` cho GKSK Lái xe — Sở Y tế Đồng Nai, `CSLT_ENV` cho Lưu trú CSLT — Bộ Công An, và `<MOD>_ENV` cho các phân hệ mở rộng sau này). Khi phân hệ đang mở ở chế độ `test`/`demo`, thanh cảnh báo đỏ sẽ tự ẩn để tránh nhầm lẫn giữa các phân hệ.
 
 ![Giao diện khung ứng dụng ở chế độ Production có banner cảnh báo đỏ](evidence/S13/03-app-shell-prod-banner.png)
 
@@ -50,8 +49,8 @@
 
 ## Bước 2 — Tải File Excel Mẫu & Chuẩn bị Dữ liệu
 
-1. Bấm vào mục **Import Excel** trên thanh điều hướng.
-2. Bấm nút **Tải file Excel mẫu (`GKSK_mau_nhap_lieu.xlsx`)** để tải file chuẩn về máy.
+1. Mở phân hệ **KSK Lái xe** trên thanh điều hướng (hoặc bấm nút **📥 Import Excel** trên thanh công cụ để mở hộp thoại Import Excel).
+2. Bấm nút **Tải file Excel mẫu (`GKSK_mau_nhap_lieu.xlsx`)** ngay ở đầu hộp thoại để tải file chuẩn về máy.
 
 ![Trang Import Excel với nút Tải file mẫu và vùng chọn file](evidence/S14/01-import-upload.png)
 
@@ -86,13 +85,13 @@
 
 ![Bảng xem trước ghi đè thông minh khi Import lại file Excel trùng mã SO](evidence/S14/03-import-preview-smart-overwrite.png)
 
-4. Bấm nút **Lưu vào Danh sách đối soát** → hệ thống tự động chuyển về trang **Danh sách & Đối soát** đã lọc sẵn theo đợt import vừa tạo.
+4. Bấm nút **Lưu vào Danh sách đối soát** → hộp thoại Import tự đóng và màn hình **KSK Lái xe** tự động lọc sẵn theo đợt import vừa tạo.
 
 ---
 
 ## Bước 4 — Kiểm tra 4 Tab Đối soát & Xem Chi tiết (Ngăn trượt Drawer)
 
-Trên màn hình **Danh sách & Đối soát**, 4 thẻ thống kê và 4 Tab lọc nhanh giúp theo dõi ngay quân số:
+Trên màn hình **KSK Lái xe (Danh sách & Đối soát)**, 4 thẻ thống kê và 4 Tab lọc nhanh giúp theo dõi ngay quân số:
 - **Tất cả**: Toàn bộ giấy đã import có mã `SO`.
 - **Chưa đẩy (Sẵn sàng)**: Giấy hợp lệ (`🟦 Chờ đẩy cổng`), sẵn sàng xuất XML và đẩy lên Sở.
 - **Đã đẩy thành công**: Giấy đã được Hệ thống Sở tiếp nhận (`✅ Đã đẩy thành công`).
@@ -162,7 +161,7 @@ Nếu mạng chập chờn hoặc máy chủ Sở tạm thời gián đoạn, gi
 3. **Cách sửa lỗi nhanh nhất**:
    - Mở trực tiếp file Excel đối soát 29 cột vừa tải.
    - Lọc các dòng có lỗi ở cột `TRANG_THAI_DOI_SOAT` / `CHI_TIET_LOI_CANH_BAO`, sửa lại dữ liệu sai ngay trên các cột gốc (ví dụ sửa `NGAYSINH` sai) rồi lưu file (**không cần xóa 6 cột đối soát ở cuối**).
-   - Vào trang **Import Excel** và nạp lại chính file Excel đối soát này: hệ thống tự động bỏ qua 6 cột đối soát, tự bỏ chọn các giấy đã đẩy thành công, và **chỉ tự động tick chọn các dòng bạn vừa sửa** để lưu đè và đẩy cổng tiếp!
+   - Ngay trên màn hình **KSK Lái xe**, bấm nút **📥 Import Excel** và nạp lại chính file Excel đối soát này vào hộp thoại: hệ thống tự động bỏ qua 6 cột đối soát, tự bỏ chọn các giấy đã đẩy thành công, và **chỉ tự động tick chọn các dòng bạn vừa sửa** để lưu đè và đẩy cổng tiếp!
 
 ---
 
@@ -182,7 +181,7 @@ Nếu mạng chập chờn hoặc máy chủ Sở tạm thời gián đoạn, gi
 Phân hệ **Lưu trú (CSLT)** giúp nhân viên các Khoa lâm sàng / Phòng Kế hoạch Tổng hợp lấy danh sách bệnh nhân lưu trú từ phần mềm HIS (hoặc file Excel), lưu trữ bền vững để tìm kiếm/đối soát trên phần mềm mà **không bị lấy trùng lại**, và đẩy trực tiếp lên **Cổng Khai báo Tạm trú & Thông báo Lưu trú Bộ Công An (CSLT v1.5)**.
 
 ### 1. Kiểm tra Kết nối & Đăng nhập Tài khoản CSLT Cá nhân
-1. Bấm vào mục **Lưu trú (CSLT)** trên thanh điều hướng. Quan sát huy hiệu môi trường ở đầu khung kết nối: **`[DEMO]`** (màu vàng — thử nghiệm, **hệ thống chặn cứng không cho gửi dữ liệu bệnh nhân thật**, chỉ nhận dữ liệu giả `TESTBA*` / `TEST*`) hoặc **`[PRODUCTION]`** (màu đỏ — gửi thật lên Bộ Công An, luôn hiện banner đỏ & bắt buộc tick xác nhận theo `CSLT_ENV`).
+1. Bấm vào mục **Lưu trú (CSLT)** trên thanh điều hướng. Quan sát huy hiệu môi trường ở đầu khung kết nối: **`[DEMO]`** (màu vàng — thử nghiệm, **hệ thống chặn cứng không cho gửi dữ liệu bệnh nhân thật**, chỉ nhận dữ liệu giả `TESTBA*` / `TEST*`, đồng thời ẩn banner đỏ đầu trang) hoặc **`[PRODUCTION]`** (màu đỏ — gửi thật lên Bộ Công An, hiển thị **duy nhất 1 banner đỏ cảnh báo CSLT trên đầu trang** & bắt buộc tick xác nhận gửi thật phụ thuộc độc lập vào `CSLT_ENV`).
 2. Bấm nút **🔌 Kiểm tra kết nối HIS & CSLT** (dành cho **mọi nhân viên**): hệ thống tự động kiểm tra thông mạng tới CSDL MSSQL (`gksk_cslt_*`), máy chủ dữ liệu HIS, Cổng Bộ Công An và tình trạng phiên tài khoản CSLT của bạn.
 3. Bấm **Đăng nhập CSLT** → nhập **Tên đăng nhập** và **Mật khẩu** tài khoản Cơ sở lưu trú do Công an cấp cho đơn vị/nhân viên:
    - Mật khẩu chỉ dùng một lần để lấy phiên làm việc trên RAM máy chủ (tuyệt đối không lưu mật khẩu).

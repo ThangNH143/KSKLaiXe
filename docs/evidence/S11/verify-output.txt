@@ -1,10 +1,10 @@
 # Báo cáo Kiểm chứng Bước S11 — Mẫu Excel & Import Ghi đè Thông minh (`smart-import-report.md`)
 
-- **Thời gian thực thi**: `2026-11-25T01:49:20.335Z`
+- **Thời gian thực thi**: `2026-12-30T06:29:40.593Z`
 - **Kho dữ liệu**: `InMemoryRepositories` (tuân thủ quy tắc bảo vệ MSSQL đang vận hành).
-- **File mẫu thực tế đã sinh**: `docs/evidence/S11/GKSK_mau_nhap_lieu.xlsx` (95696 bytes)
+- **File mẫu thực tế đã sinh**: `docs/evidence/S11/GKSK_mau_nhap_lieu.xlsx` (95697 bytes)
 - **Bộ fixtures kiểm thử đã sinh**: **19 file** tại `tests/fixtures/*.xlsx` theo đúng `docs/TEST-PLAN.md §2.1`.
-- **Kiểm toán Log Pino (4 dòng)**: **0 rò rỉ PII** (không chứa họ tên, CCCD, dữ liệu ô Excel).
+- **Kiểm toán Log Pino (6 dòng)**: **0 rò rỉ PII** (không chứa họ tên, CCCD, dữ liệu ô Excel).
 
 ---
 

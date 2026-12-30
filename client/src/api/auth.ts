@@ -76,12 +76,9 @@ export function normalizeAuthSession(
  */
 export function resolveDefaultRoute(
   permissions: readonly PermissionCode[],
-): '/' | '/import' | '/cslt' | null {
+): '/' | '/cslt' | null {
   if (hasPermission(permissions, 'gksk.view')) {
     return '/';
-  }
-  if (hasPermission(permissions, 'gksk.import')) {
-    return '/import';
   }
   if (hasPermission(permissions, 'cslt.view')) {
     return '/cslt';

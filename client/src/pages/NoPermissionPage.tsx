@@ -32,8 +32,8 @@ export function NoPermissionPage({
         </h1>
         <p className="no-permission-desc">
           Tài khoản <strong>{username}</strong> đã đăng nhập thành công nhưng
-          hiện chưa được cấp quyền truy cập phân hệ nghiệp vụ nào (GKSK Lái xe
-          hoặc Lưu trú CSLT).
+          hiện chưa được cấp quyền truy cập phân hệ nghiệp vụ nào trên hệ thống
+          (GKSK Lái xe, Lưu trú CSLT hoặc các phân hệ API tích hợp).
         </p>
         <p className="no-permission-hint">
           {canAccessSystemAdmin

@@ -442,17 +442,17 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
  * Chỉ trả đúng 4 trường `{ appEnv, facilityId, facilityName, baseUrlHost }`,
  * tuyệt đối không bao giờ chứa mật khẩu, token, đường dẫn khóa hay thông tin DB.
  */
-export function createConfigRouter(publicConfig: PublicConfig): Router {
+export function createConfigRouter(
+  configOrGetter: PublicConfig | (() => PublicConfig),
+): Router {
   const router = Router();
-
-  const safePayload: PublicConfig = {
-    appEnv: publicConfig.appEnv,
-    facilityId: publicConfig.facilityId,
-    facilityName: publicConfig.facilityName,
-    baseUrlHost: publicConfig.baseUrlHost,
-  };
+  const resolveConfig =
+    typeof configOrGetter === 'function'
+      ? configOrGetter
+      : () => configOrGetter;
 
   router.get('/config', (_req: Request, res: Response) => {
+    const safePayload = resolveConfig();
     res.status(200).json({
       appEnv: safePayload.appEnv,
       facilityId: safePayload.facilityId,

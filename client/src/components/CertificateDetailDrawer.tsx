@@ -211,7 +211,7 @@ export function CertificateDetailDrawer({
       if (event.key !== 'Escape') {
         return;
       }
-      const openModal = document.querySelector('dialog[open]');
+      const openModal = document.querySelector('dialog[open], .modal-backdrop');
       if (openModal) {
         return;
       }

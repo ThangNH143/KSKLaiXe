@@ -5,9 +5,9 @@
 ```
  Trình duyệt (React/Vite)                 Server (Node/Express)                       Hệ thống Ngoài
  ┌──────────────────────────┐  cookie     ┌─────────────────────────────────┐  HTTPS  ┌──────────────────┐
- │ Phân hệ 1: GKSK Lái xe   │ ──────────► │ routes → services → repo(DB)    │ ──────► │ Cổng Sở Y tế ĐN  │
+ │ Phân hệ 1: KSK Lái xe    │ ──────────► │ routes → services → repo(DB)    │ ──────► │ Cổng Sở Y tế ĐN  │
  │  • Danh sách & Đối soát  │ ◄────────── │        ├─► gkskClient (Sở Y tế) │ ◄────── │  /api/platform/..│
- │  • Import Excel / XML    │  JSON/File  │        ├─► hisClient (HIS / C#) │ ──────► ├──────────────────┤
+ │  • Modal Import Excel    │  JSON/File  │        ├─► hisClient (HIS / C#) │ ──────► ├──────────────────┤
  ├──────────────────────────┤             │        └─► csltClient + RAM     │  HTTP/S │ API HIS / C#     │
  │ Phân hệ 2: Lưu trú CSLT  │ ──────────► │            SessionStore (13 API)│ ──────► │ /api/baocaobv/.. │
  │  • Tìm kiếm HSBA đã lưu  │ ◄────────── └─────────────────────────────────┘ ◄────── ├──────────────────┤
@@ -50,9 +50,9 @@ GKSK_LaiXe/
 ├─ client/
 │  └─ src/
 │     ├─ main.tsx  App.tsx  api/  (http.ts, auth.ts, users.ts, roles.ts, system.ts, certificates.ts, import.ts, send.ts, cslt.ts)
-│     ├─ pages/    LoginPage.tsx  ImportPage.tsx  ListPage.tsx  CsltPage.tsx  NoPermissionPage.tsx
+│     ├─ pages/    LoginPage.tsx  ListPage.tsx  CsltPage.tsx  NoPermissionPage.tsx
 │     └─ components/
-│        ├─ CertificateDetailDrawer.tsx  ReconcileSummary.tsx  IssueList.tsx  StatusBadge.tsx  XmlPreview.tsx  EnvBanner.tsx  SystemAdminModal.tsx
+│        ├─ CertificateDetailDrawer.tsx  GkskImportModal.tsx  ReconcileSummary.tsx  IssueList.tsx  StatusBadge.tsx  XmlPreview.tsx  EnvBanner.tsx  SystemAdminModal.tsx
 │        ├─ rbac/  RolesAdminTab.tsx  UserPermissionsModal.tsx  PermissionMatrix.tsx
 │        └─ cslt/  CsltConnectionBar.tsx  CsltSyncModal.tsx  CsltCaseDrawer.tsx  CsltSubmitModal.tsx
 ├─ tools/

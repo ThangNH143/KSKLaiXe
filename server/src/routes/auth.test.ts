@@ -16,6 +16,7 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
 } from '../middleware/requireAuth.js';
+import { extractClientIp } from '../middleware/rateLimit.js';
 import {
   formatSafeDotenvValue,
   patchDotenvContent,
@@ -745,5 +746,42 @@ describe('S12 — Xác thực ứng dụng (auth, requireAuth, CSRF, rateLimit, 
       });
     expect(staffChangePass.status).toBe(200);
     expect(staffChangePass.body.ok).toBe(true);
+  });
+
+  it('7. Reverse proxy (trust proxy loopback) & extractClientIp tách IP:port từ X-Forwarded-For IIS ARR để không khóa nhầm toàn viện', async () => {
+    expect(
+      extractClientIp({ ip: '::ffff:192.168.1.55:54321' } as unknown as Parameters<typeof extractClientIp>[0]),
+    ).toBe('192.168.1.55');
+    expect(
+      extractClientIp({ ip: '192.168.1.55:54321' } as unknown as Parameters<typeof extractClientIp>[0]),
+    ).toBe('192.168.1.55');
+
+    const app = createApp();
+
+    // Máy trạm A (192.168.1.10) thử sai 10 lần với cổng nguồn thay đổi mỗi request (IIS ARR format)
+    for (let i = 0; i < 10; i += 1) {
+      const failRes = await request(app)
+        .post('/api/auth/login')
+        .set('X-Requested-With', CSRF_HEADER_VALUE)
+        .set('X-Forwarded-For', `192.168.1.10:${51000 + i}`)
+        .send({ username: DEFAULT_TEST_LOGIN_USER, password: 'wrong-password' });
+      expect(failRes.status).toBe(401);
+    }
+
+    // Lần thứ 11 từ máy trạm A (cổng nguồn khác) bị chặn 429
+    const blockedRes = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', CSRF_HEADER_VALUE)
+      .set('X-Forwarded-For', '192.168.1.10:51099')
+      .send({ username: DEFAULT_TEST_LOGIN_USER, password: DEFAULT_TEST_LOGIN_PASSWORD });
+    expect(blockedRes.status).toBe(429);
+
+    // Máy trạm B (192.168.1.20) vẫn đăng nhập bình thường (HTTP 200)
+    const workstationB = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', CSRF_HEADER_VALUE)
+      .set('X-Forwarded-For', '192.168.1.20:52001')
+      .send({ username: DEFAULT_TEST_LOGIN_USER, password: DEFAULT_TEST_LOGIN_PASSWORD });
+    expect(workstationB.status).toBe(200);
   });
 });

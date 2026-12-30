@@ -673,8 +673,17 @@ async function main() {
       timeout: 15_000,
     });
     assert(
+      (await page.locator('[data-testid="nav-link-gksk-list"]').textContent())?.trim() ===
+        'KSK Lái xe',
+      'Menu Phân hệ 1 phải hiển thị tên "KSK Lái xe"',
+    );
+    assert(
       (await page.locator('[data-testid="nav-link-import"]').count()) === 0,
-      'User gksk.view không được thấy link Import Excel',
+      'User gksk.view không được thấy link Import Excel rời',
+    );
+    assert(
+      (await page.locator('[data-testid="gksk-open-import-btn"]').count()) === 0,
+      'User gksk.view không được thấy nút Import Excel trên màn hình KSK Lái xe',
     );
     assert(
       (await page.locator('[data-testid="nav-link-cslt"]').count()) === 0,

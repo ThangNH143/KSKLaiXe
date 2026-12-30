@@ -1,13 +1,13 @@
 # Biên Bản Nghiệm Thu Toàn Trình CSLT-S7 (Trên `dev:mock` & Quét Bảo Mật)
 
-> Thời điểm chạy: `2026-12-28T08:07:03.002Z` · Ngày kiểm thử (`UTC+7`): `2026-12-28`
+> Thời điểm chạy: `2026-12-30T06:30:36.336Z` · Ngày kiểm thử (`UTC+7`): `2026-12-30`
 > **Cam kết dữ liệu:** Toàn bộ bản ghi, log và ảnh chụp trong thư mục này **chỉ chứa dữ liệu giả `TEST*` / `TESTBA*`**. Không kết nối cổng HIS/CSLT thật, không lưu dữ liệu bệnh nhân thật vào repo.
 
 ## 1. Môi trường kiểm thử
 
 - Stack: `node scripts/dev-mock.mjs` (`APP_ENV=test`, `CSLT_ENV=demo`, `GKSK_USE_IN_MEMORY_DB=1`, `LOG_LEVEL=debug`)
 - Mock HTTP: `http://127.0.0.1:4010` (GKSK + HIS + 13 API CSLT v1.5)
-- Server API: `http://127.0.0.1:64436` · Client Vite: `http://127.0.0.1:64437`
+- Server API: `http://127.0.0.1:3001` · Client Vite: `http://127.0.0.1:5173`
 - Kiểm tra CSDL MSSQL (`npm run test:mssql`): không có `TEST_MSSQL_*` trong môi trường hiện tại → chạy bằng **Stateful T-SQL Emulator** kiểm chứng đủ 8 bảng `gksk_*` (chi tiết xem mục báo cáo tổng hợp).
 
 ## 2. Kết quả kịch bản kiểm thử toàn trình (12/12 hạng mục PASS)
@@ -38,14 +38,14 @@
 
 | File ảnh | Kích thước | Mô tả trạng thái |
 |---|---|---|
-| `01-staff-login-cslt.png` | 1366x920 (101679 B) | User thường `staff_cslt` vào `/cslt`, chỉ hiện `Đổi mật khẩu` (ẩn menu admin), badge `[DEMO]` |
-| `02-check-conn-and-cslt-session.png` | 1366x1122 (161643 B) | Đăng nhập CSLT `demo_tich_hop` (`kbtt:create-3th`) & 4 thẻ xanh kiểm tra kết nối HIS/CSLT |
-| `03-his-pull-all-depts-preview.png` | 1366x1122 (197244 B) | Preview kéo HIS toàn viện (`khoa_id=0`, `qt=291`): Mới `3`, mặc định chọn đủ `3`, `TESTBA260002` giữ trống `DenNgay` |
-| `04-his-repull-skip-duplicates.png` | 1366x1309 (244814 B) | Kéo lại HIS: Mới `0`, Đã lấy (không đổi) `3`, tất cả checkbox tự bỏ chọn (tránh lấy lại) |
-| `05-drawer-quick-edit-and-bulk.png` | 1366x920 (185990 B) | Drawer sửa nhanh `TESTBA260001` (đổi sang hôm nay `UTC+7` → `Chưa đẩy`, `Đã sửa tay`) sau bulk `TESTBA260002` |
-| `06-submit-2step-fallback400.png` | 1366x920 (143884 B) | Modal đẩy cổng 2 bước sau lỗi lô 400 (`fallbackSingleOn400`): `TESTBA260003` Đã gửi, `TESTBA260001` Thất bại |
-| `07-manual-confirm-and-history.png` | 1366x920 (148467 B) | `manual_confirm` `TESTBA260002` chuyển `Đã khai báo` & ghi audit `manual_confirm` trong tab Lịch sử gửi |
-| `08-final-reconcile-tabs.png` | 1366x1096 (179223 B) | Màn hình đối soát cuối: `Tất cả 5`, `Đã khai báo 1`, `Cần xử lý 1`, `Đã trả sớm 3`, `Đã gia hạn 0` |
+| `01-staff-login-cslt.png` | 1366x920 (105373 B) | User thường `staff_cslt` vào `/cslt`, chỉ hiện `Đổi mật khẩu` (ẩn menu admin), badge `[DEMO]` |
+| `02-check-conn-and-cslt-session.png` | 1366x1120 (163945 B) | Đăng nhập CSLT `demo_tich_hop` (`kbtt:create-3th`) & 4 thẻ xanh kiểm tra kết nối HIS/CSLT |
+| `03-his-pull-all-depts-preview.png` | 1366x1120 (200084 B) | Preview kéo HIS toàn viện (`khoa_id=0`, `qt=291`): Mới `3`, mặc định chọn đủ `3`, `TESTBA260002` giữ trống `DenNgay` |
+| `04-his-repull-skip-duplicates.png` | 1366x1308 (247253 B) | Kéo lại HIS: Mới `0`, Đã lấy (không đổi) `3`, tất cả checkbox tự bỏ chọn (tránh lấy lại) |
+| `05-drawer-quick-edit-and-bulk.png` | 1366x920 (188799 B) | Drawer sửa nhanh `TESTBA260001` (đổi sang hôm nay `UTC+7` → `Chưa đẩy`, `Đã sửa tay`) sau bulk `TESTBA260002` |
+| `06-submit-2step-fallback400.png` | 1366x920 (146354 B) | Modal đẩy cổng 2 bước sau lỗi lô 400 (`fallbackSingleOn400`): `TESTBA260003` Đã gửi, `TESTBA260001` Thất bại |
+| `07-manual-confirm-and-history.png` | 1366x920 (150733 B) | `manual_confirm` `TESTBA260002` chuyển `Đã khai báo` & ghi audit `manual_confirm` trong tab Lịch sử gửi |
+| `08-final-reconcile-tabs.png` | 1366x1094 (181521 B) | Màn hình đối soát cuối: `Tất cả 5`, `Đã khai báo 1`, `Cần xử lý 1`, `Đã trả sớm 3`, `Đã gia hạn 0` |
 
 ## 5. File Excel mẫu đã xuất & kiểm tra cấu trúc ZIP XML
 

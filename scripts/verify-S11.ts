@@ -9,9 +9,14 @@ import {
   TEMPLATE_FIELDS,
   type GkskRecord,
 } from '../packages/shared/src/index.js';
-import { createApp } from '../server/src/app.js';
+import {
+  createApp,
+  DEFAULT_TEST_LOGIN_PASSWORD,
+  DEFAULT_TEST_LOGIN_USER,
+} from '../server/src/app.js';
 import { createInMemoryRepositories } from '../server/src/db/inMemoryRepo.js';
 import { createLogger } from '../server/src/logger.js';
+import { CSRF_HEADER_VALUE } from '../server/src/middleware/requireAuth.js';
 import {
   RECONCILE_ALL_COLUMNS,
   RECONCILE_EXTRA_COLUMNS,
@@ -78,10 +83,20 @@ async function runVerification(): Promise<void> {
     logger,
   });
 
+  const agent = request.agent(app);
+  const loginRes = await agent
+    .post('/api/auth/login')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
+    .send({
+      username: DEFAULT_TEST_LOGIN_USER,
+      password: DEFAULT_TEST_LOGIN_PASSWORD,
+    });
+  assert(loginRes.status === 200, 'Đăng nhập vào app phải trả HTTP 200');
+
   // ===========================================================================
   // 1. Gọi GET /api/import/template để sinh file mẫu thật docs/evidence/S11/GKSK_mau_nhap_lieu.xlsx
   // ===========================================================================
-  const templateRes = await request(app)
+  const templateRes = await agent
     .get('/api/import/template')
     .buffer(true)
     .parse((res, callback) => {
@@ -162,8 +177,9 @@ async function runVerification(): Promise<void> {
   });
 
   // 2.1 Xem trước Import Lần 1
-  const preview1Res = await request(app)
+  const preview1Res = await agent
     .post('/api/import/excel')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
     .attach('file', round1Buf, 'DS_KSK_Dot1.xlsx');
   assert(preview1Res.status === 200, 'POST /api/import/excel lần 1 thất bại');
   const preview1Rows = preview1Res.body.rows as ImportPreviewRow[];
@@ -175,8 +191,9 @@ async function runVerification(): Promise<void> {
   );
 
   // 2.2 Lưu đợt Import Lần 1 vào Danh sách đối soát
-  const commit1Res = await request(app)
+  const commit1Res = await agent
     .post('/api/import/commit')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
     .send({
       filename: 'DS_KSK_Dot1.xlsx',
       rows: preview1Rows.map((r) => ({
@@ -252,7 +269,7 @@ async function runVerification(): Promise<void> {
   });
 
   // 2.4 Xuất file Excel đối soát 29 cột từ GET /api/certificates/export-excel
-  const exportRes = await request(app)
+  const exportRes = await agent
     .get('/api/certificates/export-excel')
     .buffer(true)
     .parse((res, callback) => {
@@ -311,8 +328,9 @@ async function runVerification(): Promise<void> {
   );
 
   // 2.6 Import lại lần 2 bằng chính file Excel đối soát 29 cột vừa sửa!
-  const preview2Res = await request(app)
+  const preview2Res = await agent
     .post('/api/import/excel')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
     .attach('file', editedReconcileBuffer, 'GKSK_doi_soat_da_sua.xlsx');
   assert(
     preview2Res.status === 200,
@@ -370,8 +388,9 @@ async function runVerification(): Promise<void> {
   );
 
   // 2.7 Commit lần 2 theo đúng lựa chọn mặc định thông minh (4 dòng được chọn: #03, #04, #05, #06; tự động bỏ qua 2 dòng accepted #01, #02)
-  const commit2Res = await request(app)
+  const commit2Res = await agent
     .post('/api/import/commit')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
     .send({
       filename: 'GKSK_doi_soat_da_sua.xlsx',
       rows: preview2Body.rows.map((r: ImportPreviewRow) => ({

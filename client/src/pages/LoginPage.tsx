@@ -6,6 +6,8 @@ import {
   type AuthSessionResponse,
   type PublicConfig,
 } from '../api';
+import { APP_BRAND } from '../branding';
+import { BrandLogo } from '../components/BrandLogo';
 import { EnvBanner } from '../components/EnvBanner';
 
 export interface LoginPageProps {
@@ -68,15 +70,19 @@ export function LoginPage({
 
   return (
     <div className="login-page-shell">
-      <EnvBanner config={config} />
+      <EnvBanner config={config} scope="platform" />
 
       <main id="main-content" className="login-main">
         <div className="login-card">
-          <header className="login-header">
-            <div className="login-brand-row">
-              <span className="brand-mark" aria-hidden="true">
-                GK
-              </span>
+          <div className="login-hero-banner" data-testid="login-brand-banner">
+            <div className="login-hero-top">
+              <div className="login-hero-brand">
+                <BrandLogo size="lg" />
+                <div className="login-hero-copy">
+                  <div className="login-hero-name">{APP_BRAND.name}</div>
+                  <div className="login-hero-tagline">{APP_BRAND.tagline}</div>
+                </div>
+              </div>
               <span
                 className={`env-badge ${
                   config?.appEnv === 'production'
@@ -86,28 +92,43 @@ export function LoginPage({
                 data-testid="login-env-badge"
               >
                 {config?.appEnv === 'production'
-                  ? 'Môi trường Sản xuất'
-                  : 'Môi trường Kiểm thử'}
+                  ? 'Sản xuất'
+                  : 'Kiểm thử'}
               </span>
             </div>
+            <div className="login-hero-modules" aria-label="Các phân hệ tích hợp">
+              {APP_BRAND.moduleTags.map((tag) => (
+                <span key={tag} className="login-hero-module-pill">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
 
-            <h1>Đăng nhập GKSKLaiXe</h1>
-            <p className="login-subtitle">
-              Hệ thống Import Excel, Xuất XML &amp; Đối soát Giấy khám sức khỏe
-              lái xe
-            </p>
+          <div className="login-card-body">
+            <header className="login-header">
+              <h1>Đăng nhập hệ thống</h1>
+              <p className="login-subtitle">
+                Sử dụng tài khoản nội bộ để truy cập các phân hệ API được cấp
+                quyền tại cơ sở y tế
+              </p>
 
-            {config && (
-              <div className="facility-summary-box" data-testid="login-facility-info">
-                <div>
-                  <span className="facility-label">Mã CSYT:</span>{' '}
-                  <strong>{config.facilityId}</strong>
+              {config && (
+                <div
+                  className="facility-summary-box"
+                  data-testid="login-facility-info"
+                >
+                  <div>
+                    <span className="facility-label">Mã CSYT:</span>{' '}
+                    <strong>{config.facilityId}</strong>
+                  </div>
+                  <div className="facility-name">{config.facilityName}</div>
+                  <div className="facility-host">
+                    Cổng GKSK mặc định: {config.baseUrlHost}
+                  </div>
                 </div>
-                <div className="facility-name">{config.facilityName}</div>
-                <div className="facility-host">Cổng kết nối: {config.baseUrlHost}</div>
-              </div>
-            )}
-          </header>
+              )}
+            </header>
 
           {sessionNotice && !errorMessage && (
             <div
@@ -226,10 +247,8 @@ export function LoginPage({
             </button>
           </form>
 
-          <footer className="login-footer">
-            Tài khoản nội bộ do quản trị viên CSYT cấp. Thông tin đăng nhập Cổng
-            Sở Y tế chỉ được lưu an toàn tại máy chủ.
-          </footer>
+            <footer className="login-footer">{APP_BRAND.loginFooter}</footer>
+          </div>
         </div>
       </main>
     </div>

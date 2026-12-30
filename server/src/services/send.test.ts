@@ -140,6 +140,7 @@ describe('server/src/services/{sendService,jobService}.ts & routes/send.ts — S
     mockServer = await new Promise<Server>((resolve) => {
       const s = mockApp.listen(0, '127.0.0.1', () => resolve(s));
     });
+    mockServer.keepAliveTimeout = 60_000;
     const port = (mockServer.address() as AddressInfo).port;
     mockBaseUrl = `http://127.0.0.1:${port}`;
   });
@@ -151,7 +152,10 @@ describe('server/src/services/{sendService,jobService}.ts & routes/send.ts — S
   });
 
   beforeEach(async () => {
-    await fetch(`${mockBaseUrl}/__mock/reset`, { method: 'POST' });
+    await fetch(`${mockBaseUrl}/__mock/reset`, {
+      method: 'POST',
+      headers: { Connection: 'close' },
+    });
   });
 
   async function setMockFailure(payload: {

@@ -2,11 +2,11 @@
 BIÊN BẢN KIỂM CHỨNG ĐỘC LẬP BƯỚC RBAC-S1 — GKSKLaiXe v1.3
 Shared RBAC Catalog, Migration 004_rbac.sql (12 bảng gksk_*),
 Repository Parity (InMemory / MSSQL) & CLI --super-admin
-Thời điểm chạy: 2026-12-28T08:07:04.361Z
+Thời điểm chạy: 2026-12-30T06:30:37.430Z
 ================================================================================
 
 [1/6] Kiểm chứng @gksk/shared/rbac (17 mã quyền, 5 nhóm mặc định, phụ thuộc *.view)
-  - [GKSK] Phân hệ 1 — GKSK Lái xe (Sở Y tế Đồng Nai) (5 quyền):
+  - [GKSK] Phân hệ 1 — KSK Lái xe (Sở Y tế Đồng Nai) (5 quyền):
       • gksk.view                -> Xem danh sách & chi tiết GKSK (độc lập)
       • gksk.import              -> Import Excel GKSK (cần: gksk.view)
       • gksk.export              -> Xuất XML / ZIP & Excel đối soát GKSK (cần: gksk.view)

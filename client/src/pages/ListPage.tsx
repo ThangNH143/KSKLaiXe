@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   ALL_PERMISSIONS,
   hasPermission,
@@ -32,6 +32,7 @@ import {
   type BatchJobProgress,
   type CertificateListItem,
   type CertificateListQueryParams,
+  type CommitImportResponse,
   type ImportBatchItem,
   type PublicConfig,
   type ReconcileCounts,
@@ -40,6 +41,7 @@ import {
   CertificateDetailDrawer,
   type DrawerTabKey,
 } from '../components/CertificateDetailDrawer';
+import { GkskImportModal } from '../components/GkskImportModal';
 import { IssueList, type IssueListItem } from '../components/IssueList';
 import {
   ReconcileSummary,
@@ -269,6 +271,10 @@ export function ListPage({
   );
   const [deletingCert, setDeletingCert] = useState<boolean>(false);
 
+  // CR-20261230 — Hộp thoại Import Excel tích hợp ngay trên màn hình KSK Lái xe
+  const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
+  const [refreshTick, setRefreshTick] = useState<number>(0);
+
   const isProduction = config?.appEnv === 'production';
 
   // Đồng bộ các bộ lọc lên URL searchParams
@@ -299,6 +305,15 @@ export function ListPage({
     [setSearchParams],
   );
 
+  const reloadBatches = useCallback(async () => {
+    try {
+      const res = await listBatches();
+      setBatches(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      // Không chặn hiển thị danh sách giấy nếu lỗi tải danh sách đợt
+    }
+  }, []);
+
   // Tải danh sách các đợt import Excel (`GET /api/batches`)
   useEffect(() => {
     let cancelled = false;
@@ -317,6 +332,19 @@ export function ListPage({
       cancelled = true;
     };
   }, []);
+
+  // Tương thích ngược URL cũ `/import` -> `/?import=1` (chỉ mở modal khi có quyền `gksk.import`)
+  useEffect(() => {
+    if (searchParams.get('import') !== '1') {
+      return;
+    }
+    const nextSp = new URLSearchParams(searchParams);
+    nextSp.delete('import');
+    setSearchParams(nextSp, { replace: true });
+    if (canImport) {
+      setImportModalOpen(true);
+    }
+  }, [searchParams, setSearchParams, canImport]);
 
   const currentQueryParams = useMemo<CertificateListQueryParams>(() => {
     const params: CertificateListQueryParams = {
@@ -458,7 +486,7 @@ export function ListPage({
     return () => {
       cancelled = true;
     };
-  }, [currentQueryParams]);
+  }, [currentQueryParams, refreshTick]);
 
   // S16 — Polling tiến độ đẩy cổng hàng loạt theo `jobId` mỗi 1 giây (`1000ms`)
   const activeJobId = activeJob?.jobId ?? null;
@@ -1159,6 +1187,33 @@ export function ListPage({
     (t) => t.status === 'error',
   ).length;
 
+  function handleImportCommitted(result: CommitImportResponse) {
+    setImportModalOpen(false);
+    setActiveTab('all');
+    setAttentionStatus(undefined);
+    setSelectedBatchId(result.batch.id);
+    setFromDate('');
+    setToDate('');
+    setSearchInput('');
+    setAppliedQuery('');
+    setPage(1);
+    syncUrlParams({
+      tab: 'all',
+      status: undefined,
+      batchId: result.batch.id,
+      fromDate: '',
+      toDate: '',
+      q: '',
+      page: 1,
+    });
+    setErrorMessage(null);
+    setActionNotice(
+      `📥 Đã lưu đợt import #${result.batch.id} ("${result.batch.filename}"): ${result.totalCommitted} giấy (${result.inserted} mới, ${result.updated} ghi đè · ${result.readyCount} chờ đẩy cổng, ${result.invalidCount} cần xử lý).`,
+    );
+    void reloadBatches();
+    setRefreshTick((t) => t + 1);
+  }
+
   return (
     <section className="workspace-panel list-page">
       <div className="panel-heading-row">
@@ -1179,9 +1234,20 @@ export function ListPage({
           </p>
         </div>
 
-        {/* Các nút công cụ Xuất dữ liệu, Đẩy cổng hàng loạt & Đối soát */}
-        {(canSend || canExport || canImport) && (
+        {/* Các nút công cụ Import Excel, Đẩy cổng hàng loạt & Xuất dữ liệu đối soát */}
+        {(canImport || canSend || canExport) && (
           <div className="heading-actions" data-testid="export-toolbar">
+            {canImport && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setImportModalOpen(true)}
+                data-testid="gksk-open-import-btn"
+              >
+                📥 Import Excel
+              </button>
+            )}
+
             {canSend && (
               <button
                 type="button"
@@ -1238,16 +1304,6 @@ export function ListPage({
                     : `📦 Tải XML (.zip) (${selectedValidIds.length})`}
                 </button>
               </>
-            )}
-
-            {canImport && (
-              <Link
-                to="/import"
-                className="btn-secondary"
-                data-testid="list-import-link"
-              >
-                📥 Import Excel
-              </Link>
             )}
           </div>
         )}
@@ -1394,8 +1450,16 @@ export function ListPage({
             {canImport ? (
               <>
                 {' '}
-                Bạn có thể <Link to="/import">Import file Excel</Link> để nạp dữ
-                liệu đối soát.
+                Bạn có thể{' '}
+                <button
+                  type="button"
+                  className="inline-action-link"
+                  onClick={() => setImportModalOpen(true)}
+                  data-testid="empty-state-open-import-btn"
+                >
+                  Import file Excel
+                </button>{' '}
+                để nạp dữ liệu đối soát.
               </>
             ) : null}
           </div>
@@ -1977,6 +2041,14 @@ export function ListPage({
           void fetchCertificatesData({ silent: true, preserveSelection: true });
         }}
       />
+
+      {canImport && (
+        <GkskImportModal
+          open={importModalOpen}
+          onClose={() => setImportModalOpen(false)}
+          onCommitted={handleImportCommitted}
+        />
+      )}
     </section>
   );
 }

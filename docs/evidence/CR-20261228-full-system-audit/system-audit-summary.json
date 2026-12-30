@@ -1,15 +1,15 @@
 {
-  "executedAt": "2026-12-28T08:04:48.862Z",
+  "executedAt": "2026-12-30T03:07:06.161Z",
   "nodeVersion": "v24.21.0",
   "devPortsBefore": {
-    "port3001": true,
-    "port5173": true,
+    "port3001": false,
+    "port5173": false,
     "port3019": false
   },
   "staticAudit": {
     "trackedEnvFiles": 0,
     "gitignoreBlocksEnv": true,
-    "scannedCodeFiles": 126,
+    "scannedCodeFiles": 131,
     "dangerouslySetInnerHTML": 0,
     "todoFixme": 0,
     "skipOrOnlyTests": 0,
@@ -34,16 +34,16 @@
         "tests": 177
       },
       "@gksk/client": {
-        "files": 6,
-        "tests": 41
+        "files": 7,
+        "tests": 52
       },
       "@gksk/mock-gksk-api": {
         "files": 2,
         "tests": 13
       }
     },
-    "totalFiles": 33,
-    "totalTests": 473
+    "totalFiles": 34,
+    "totalTests": 484
   },
   "auditOmitDev": {
     "counts": {
@@ -122,19 +122,19 @@
     "gkskS17": [
       {
         "file": "docs/evidence/S17/e2e-flow1-import-reconcile.png",
-        "bytes": 124922,
+        "bytes": 134047,
         "width": 1280,
         "height": 900
       },
       {
         "file": "docs/evidence/S17/e2e-flow2-drawer-xml-send-export.png",
-        "bytes": 125496,
+        "bytes": 139855,
         "width": 1280,
         "height": 900
       },
       {
         "file": "docs/evidence/S17/e2e-flow3-reimport-retry-same-msgid.png",
-        "bytes": 149410,
+        "bytes": 148779,
         "width": 1280,
         "height": 900
       }
@@ -142,7 +142,7 @@
     "productionS19": [
       {
         "file": "docs/evidence/S19/production-single-port.png",
-        "bytes": 71112,
+        "bytes": 109939,
         "width": 1280,
         "height": 820
       }
@@ -150,93 +150,93 @@
     "csltS7": [
       {
         "file": "docs/evidence/CSLT-S7/01-staff-login-cslt.png",
-        "bytes": 101679,
+        "bytes": 105373,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png",
-        "bytes": 161643,
+        "bytes": 164093,
         "width": 1366,
-        "height": 1122
+        "height": 1120
       },
       {
         "file": "docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png",
-        "bytes": 197244,
+        "bytes": 200084,
         "width": 1366,
-        "height": 1122
+        "height": 1120
       },
       {
         "file": "docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png",
-        "bytes": 244814,
+        "bytes": 247253,
         "width": 1366,
-        "height": 1309
+        "height": 1308
       },
       {
         "file": "docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png",
-        "bytes": 185990,
+        "bytes": 188995,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/CSLT-S7/06-submit-2step-fallback400.png",
-        "bytes": 143884,
+        "bytes": 146353,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/CSLT-S7/07-manual-confirm-and-history.png",
-        "bytes": 148467,
+        "bytes": 151015,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/CSLT-S7/08-final-reconcile-tabs.png",
-        "bytes": 179223,
+        "bytes": 181505,
         "width": 1366,
-        "height": 1096
+        "height": 1094
       }
     ],
     "rbacS3": [
       {
         "file": "docs/evidence/RBAC-S3/01-roles-admin-tab.png",
-        "bytes": 151358,
+        "bytes": 153091,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/02-create-custom-role.png",
-        "bytes": 152627,
+        "bytes": 153375,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/03-users-list-with-roles.png",
-        "bytes": 136859,
+        "bytes": 138669,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/04-user-permissions-override.png",
-        "bytes": 149406,
+        "bytes": 150256,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/05-restricted-staff-gksk-view-only.png",
-        "bytes": 140814,
+        "bytes": 143778,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/06-no-permission-user-page.png",
-        "bytes": 44360,
+        "bytes": 50051,
         "width": 1366,
         "height": 920
       },
       {
         "file": "docs/evidence/RBAC-S3/07-sub-admin-anti-escalation.png",
-        "bytes": 116572,
+        "bytes": 120495,
         "width": 1366,
         "height": 920
       }
@@ -247,56 +247,56 @@
       "id": "GATE-1",
       "title": "Kiểm toán tĩnh mã nguồn, Git & Phụ thuộc",
       "status": "PASS",
-      "durationMs": 2121,
-      "detail": "126 file, 0 vi phạm bảo mật/hardcode/skip/only, 4 migration sạch, npm audit: critical=0, high=4 (WARN phụ thuộc bắc cầu), moderate=1"
+      "durationMs": 3222,
+      "detail": "131 file, 0 vi phạm bảo mật/hardcode/skip/only, 4 migration sạch, npm audit: critical=0, high=4 (WARN phụ thuộc bắc cầu), moderate=1"
     },
     {
       "id": "GATE-2",
       "title": "Monorepo lint / typecheck / test / build",
       "status": "PASS",
-      "durationMs": 72599,
-      "detail": "lint PASS, typecheck 4/4 PASS, test 33 files / 473 tests PASS, build PASS (server/dist/index.js đúng gốc)"
+      "durationMs": 93042,
+      "detail": "lint PASS, typecheck 4/4 PASS, test 34 files / 484 tests PASS, build PASS (server/dist/index.js đúng gốc)"
     },
     {
       "id": "GATE-3",
       "title": "MssqlRepositories & 12 bảng gksk_* (Stateful T-SQL Emulator)",
       "status": "PASS",
-      "durationMs": 1065,
+      "durationMs": 1247,
       "detail": "[test:mssql] PASS 100%: 12/12 nhóm kiểm thử MssqlRepositories (118 câu lệnh T-SQL tham số hóa đã thực thi trên 12 bảng [gksk_schema_migrations, gksk_import_batches, gksk_certificates, gksk_submissions, gksk_users, gksk_cslt_batches, gksk_cslt_cases, gksk_cslt_submissions, gksk_roles, gksk_role_permissions, gksk_user_roles, gksk_user_permissions])."
     },
     {
       "id": "GATE-4",
       "title": "Phân hệ 1 GKSK E2E (3/3 luồng) & Đóng gói Production 1 cổng S19",
       "status": "PASS",
-      "durationMs": 37217,
-      "detail": "test:e2e 3 passed (20483 ms, 0 PII log leak, Excel 29 cột), verify-S19 PASS (16679 ms)"
+      "durationMs": 36522,
+      "detail": "test:e2e 3 passed (20453 ms, 0 PII log leak, Excel 29 cột), verify-S19 PASS (16010 ms)"
     },
     {
       "id": "GATE-5",
       "title": "Phân hệ 2 Lưu trú CSLT v1.5 toàn trình (CSLT-S7)",
       "status": "PASS",
-      "durationMs": 21191,
+      "durationMs": 17514,
       "detail": "12/12 hạng mục CSLT-S7 PASS, đủ 8 ảnh PNG, 2 mẫu Excel BCA + 1 đối soát, quét bảo mật log 0 rò rỉ"
     },
     {
       "id": "GATE-6",
       "title": "Phân quyền động RBAC v1.3 (RBAC-S1 + RBAC-S2 + RBAC-S3)",
       "status": "PASS",
-      "durationMs": 22656,
-      "detail": "RBAC-S1 (1467 ms) PASS, RBAC-S2 (4392 ms) PASS, RBAC-S3 (16794 ms) PASS + đủ 7 ảnh PNG"
+      "durationMs": 20671,
+      "detail": "RBAC-S1 (1498 ms) PASS, RBAC-S2 (3853 ms) PASS, RBAC-S3 (15315 ms) PASS + đủ 7 ảnh PNG"
     },
     {
       "id": "GATE-7",
       "title": "Bảo toàn phiên dev đang mở của người dùng",
       "status": "PASS",
-      "durationMs": 3,
-      "detail": "3001=BUSY (nguyên vẹn), 5173=BUSY (nguyên vẹn)"
+      "durationMs": 4,
+      "detail": "3001=FREE, 5173=FREE"
     }
   ],
   "devPortsAfter": {
-    "port3001": true,
-    "port5173": true
+    "port3001": false,
+    "port5173": false
   },
-  "totalDurationMs": 156893,
+  "totalDurationMs": 172262,
   "status": "PASS"
 }

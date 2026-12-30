@@ -1,9 +1,9 @@
 === BIEN BAN KIEM CHUNG RBAC-S3 (Frontend & E2E dev:mock) ===
-Thoi gian: 2026-12-28T08:07:25.677Z
+Thoi gian: 2026-12-30T06:30:57.651Z
 Tong so hang muc: 10 PASS
 
 --- Chi tiet kiem chung ---
-  [PASS] S3-STATIC: Quét tĩnh client/src không còn hardcode admin & alert/confirm | Đã quét 41 file, 0 vi phạm
+  [PASS] S3-STATIC: Quét tĩnh client/src không còn hardcode admin & alert/confirm | Đã quét 46 file, 0 vi phạm
   [PASS] S3-01: Tab Nhóm quyền hiển thị nhóm mặc định & ma trận 17 quyền 3 khối | 01-roles-admin-tab.png
   [PASS] S3-02: Tạo nhóm tùy chỉnh gksk_audit (tự tick gksk.view) thành công | 02-create-custom-role.png
   [PASS] S3-03: Tab Quản trị người dùng hiển thị nhóm quyền & badge tài khoản .env | 03-users-list-with-roles.png
@@ -15,10 +15,10 @@ Tong so hang muc: 10 PASS
   [PASS] S3-LOG-SCAN: Quét e2e-server.log chống lộ mật khẩu/hash/token | Đã quét 35 dòng, 12 mẫu cấm -> 0 rò rỉ
 
 --- Anh chup man hinh thuc te (docs/evidence/RBAC-S3/) ---
-  - 01-roles-admin-tab.png (1366x920, 151358 bytes)
-  - 02-create-custom-role.png (1366x920, 152627 bytes)
-  - 03-users-list-with-roles.png (1366x920, 136859 bytes)
-  - 04-user-permissions-override.png (1366x920, 149406 bytes)
-  - 05-restricted-staff-gksk-view-only.png (1366x920, 140814 bytes)
-  - 06-no-permission-user-page.png (1366x920, 44360 bytes)
-  - 07-sub-admin-anti-escalation.png (1366x920, 116572 bytes)
+  - 01-roles-admin-tab.png (1366x920, 153091 bytes)
+  - 02-create-custom-role.png (1366x920, 153375 bytes)
+  - 03-users-list-with-roles.png (1366x920, 138517 bytes)
+  - 04-user-permissions-override.png (1366x920, 150256 bytes)
+  - 05-restricted-staff-gksk-view-only.png (1366x920, 143778 bytes)
+  - 06-no-permission-user-page.png (1366x920, 50051 bytes)
+  - 07-sub-admin-anti-escalation.png (1366x920, 120540 bytes)

@@ -1,0 +1,22 @@
+========================================================================
+BIEN BAN KIEM CHUNG CR-20261230-ui-unified-prod-banner
+Thoi diem: 2026-12-30T06:30:58.183Z
+========================================================================
+Isolated ports: mock=4120, server=3111, client=5283
+PASS [1/6] Live dev:mock (APP_ENV=test + CSLT_ENV=production): 0 banner o /, dung 1 banner CSLT tren cung o /cslt
+PASS [2/6] Live dev:mock RBAC (nv_cslt_only): an menu GKSK, dung 1 banner CSLT tren cung
+PASS [3/6] Both-Prod tren / (GKSK Danh sach): dung 1 banner do GKSK SYT tren cung
+PASS [4/6] Both-Prod khi mo Import Modal: dung 1 banner do GKSK SYT tren cung
+PASS [5/6] Both-Prod tren /cslt: CHI CON DUY NHAT 1 banner do CSLT tren cung (0 banner trung lap)
+PASS [6/6] APP_ENV=production + CSLT_ENV=demo tren /cslt: 0 banner do (khong hien nham banner GKSK SYT)
+
+Danh sach 6 anh bang chung PNG da chup:
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/05-cslt-prod-when-gksk-test.png (142849 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/06-rbac-cslt-only-user-prod.png (141320 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/01-gksk-list-both-prod.png (134207 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/02-gksk-import-both-prod.png (133276 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/03-cslt-both-prod-single-banner.png (145368 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-unified-prod-banner/04-cslt-demo-when-gksk-prod.png (106964 bytes, 1366x820)
+
+Audit Console & Network: 0 console errors, 0 page errors, 0 leaked secrets/tokens.
+KET QUA KIEM CHUNG CR-20261230-ui-unified-prod-banner: PASS 6/6 HANG MUC.

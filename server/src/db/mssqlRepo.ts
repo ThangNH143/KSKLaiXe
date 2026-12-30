@@ -252,6 +252,16 @@ export function escapeSqlLikePattern(raw: string): string {
   return raw.replace(/[\\%_[]/g, (ch) => `\\${ch}`);
 }
 
+function truncateDbStr(
+  value: string | null | undefined,
+  maxLen: number,
+): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value.length > maxLen ? value.slice(0, maxLen) : value;
+}
+
 function mapRawBatchRow(raw: RawBatchRecord): ImportBatchRow {
   return {
     id: Number(raw.id),
@@ -650,7 +660,7 @@ export class MssqlRepositories implements DbRepositories {
         const createdAt = new Date(toIsoTimestamp(input.createdAt));
         const result = await this.pool
           .request()
-          .input('filename', sql.NVarChar(255), input.filename.trim())
+          .input('filename', sql.NVarChar(255), truncateDbStr(input.filename.trim(), 255)!)
           .input('rowCount', sql.Int, input.rowCount)
           .input('createdAt', sql.DateTime2, createdAt)
           .query<RawBatchRecord>(
@@ -1178,12 +1188,12 @@ export class MssqlRepositories implements DbRepositories {
           .input('dataSha256', sql.Char(64), input.dataSha256)
           .input('attempts', sql.Int, input.attempts ?? 0)
           .input('httpStatus', sql.Int, input.httpStatus ?? null)
-          .input('resCode', sql.VarChar(64), input.resCode ?? null)
+          .input('resCode', sql.VarChar(64), truncateDbStr(input.resCode ?? null, 64))
           .input('resultStatus', sql.VarChar(20), input.resultStatus ?? null)
-          .input('serverSubmissionId', sql.NVarChar(64), input.serverSubmissionId ?? null)
+          .input('serverSubmissionId', sql.NVarChar(64), truncateDbStr(input.serverSubmissionId ?? null, 64))
           .input('errorsJson', sql.NVarChar(sql.MAX), errorsJson)
           .input('warningsJson', sql.NVarChar(sql.MAX), warningsJson)
-          .input('lastError', sql.NVarChar(500), input.lastError ?? null)
+          .input('lastError', sql.NVarChar(500), truncateDbStr(input.lastError ?? null, 500))
           .input('createdAt', sql.DateTime2, createdAt)
           .input('finishedAt', sql.DateTime2, finishedAt)
           .query<RawSubmissionRecord>(
@@ -1284,12 +1294,12 @@ export class MssqlRepositories implements DbRepositories {
           .input('sendDatetime', sql.BigInt, nextSendDatetime)
           .input('attempts', sql.Int, nextAttempts)
           .input('httpStatus', sql.Int, nextHttpStatus)
-          .input('resCode', sql.VarChar(64), nextResCode)
+          .input('resCode', sql.VarChar(64), truncateDbStr(nextResCode, 64))
           .input('resultStatus', sql.VarChar(20), nextResultStatus)
-          .input('serverSubmissionId', sql.NVarChar(64), nextServerSubmissionId)
+          .input('serverSubmissionId', sql.NVarChar(64), truncateDbStr(nextServerSubmissionId, 64))
           .input('errorsJson', sql.NVarChar(sql.MAX), nextErrorsJson)
           .input('warningsJson', sql.NVarChar(sql.MAX), nextWarningsJson)
-          .input('lastError', sql.NVarChar(500), nextLastError)
+          .input('lastError', sql.NVarChar(500), truncateDbStr(nextLastError, 500))
           .input('finishedAt', sql.DateTime2, nextFinishedAt)
           .query<RawSubmissionRecord>(
             `
@@ -1444,7 +1454,7 @@ export class MssqlRepositories implements DbRepositories {
           .request()
           .input('csltEnv', sql.VarChar(16), input.csltEnv)
           .input('sourceType', sql.VarChar(24), input.sourceType)
-          .input('sourceLabel', sql.NVarChar(255), input.sourceLabel.trim())
+          .input('sourceLabel', sql.NVarChar(255), truncateDbStr(input.sourceLabel.trim(), 255)!)
           .input('qt', sql.Int, input.qt)
           .input('fetchedCount', sql.Int, input.fetchedCount ?? 0)
           .input('insertedCount', sql.Int, input.insertedCount ?? 0)
@@ -1612,12 +1622,12 @@ export class MssqlRepositories implements DbRepositories {
           await this.pool
             .request()
             .input('id', sql.Int, existing.id)
-            .input('soBenhAn', sql.NVarChar(64), nextSoBenhAn)
+            .input('soBenhAn', sql.NVarChar(64), truncateDbStr(nextSoBenhAn, 64))
             .input('qt', sql.Int, input.qt)
-            .input('hoTen', sql.NVarChar(255), input.hoTen.trim())
-            .input('soGiayTo', sql.NVarChar(32), nextSoGiayTo)
+            .input('hoTen', sql.NVarChar(255), truncateDbStr(input.hoTen.trim(), 255)!)
+            .input('soGiayTo', sql.NVarChar(32), truncateDbStr(nextSoGiayTo, 32)!)
             .input('khoaId', sql.Int, nextKhoaId)
-            .input('tenKhoa', sql.NVarChar(255), nextTenKhoa)
+            .input('tenKhoa', sql.NVarChar(255), truncateDbStr(nextTenKhoa, 255)!)
             .input('ngayDenDate', sql.Char(10), nextNgayDenDate)
             .input('ngayDiDate', sql.Char(10), nextNgayDiDate)
             .input('caseFieldsJson', sql.NVarChar(sql.MAX), caseFieldsJson)
@@ -1626,9 +1636,9 @@ export class MssqlRepositories implements DbRepositories {
             .input('previousStatus', sql.VarChar(20), nextPreviousStatus)
             .input('manualEdited', sql.Bit, nextManualEdited)
             .input('lastAction', sql.VarChar(24), nextLastAction)
-            .input('lastExtendedTo', sql.VarChar(32), nextLastExtendedTo)
-            .input('lastMessage', sql.NVarChar(500), nextLastMessage)
-            .input('csltId', sql.NVarChar(40), nextCsltId)
+            .input('lastExtendedTo', sql.VarChar(32), truncateDbStr(nextLastExtendedTo, 32))
+            .input('lastMessage', sql.NVarChar(500), truncateDbStr(nextLastMessage, 500))
+            .input('csltId', sql.NVarChar(40), truncateDbStr(nextCsltId, 40))
             .input('batchId', sql.Int, nextBatchId)
             .input('firstSentAt', sql.DateTime2, nextFirstSentAt)
             .input('updatedBy', sql.NVarChar(64), input.updatedBy.trim())
@@ -1678,13 +1688,13 @@ export class MssqlRepositories implements DbRepositories {
         const insertResult = await this.pool
           .request()
           .input('csltEnv', sql.VarChar(16), input.csltEnv)
-          .input('recordKey', sql.NVarChar(80), cleanKey)
-          .input('soBenhAn', sql.NVarChar(64), input.soBenhAn?.trim() || null)
+          .input('recordKey', sql.NVarChar(80), truncateDbStr(cleanKey, 80)!)
+          .input('soBenhAn', sql.NVarChar(64), truncateDbStr(input.soBenhAn?.trim() || null, 64))
           .input('qt', sql.Int, input.qt)
-          .input('hoTen', sql.NVarChar(255), input.hoTen.trim())
-          .input('soGiayTo', sql.NVarChar(32), (input.soGiayTo ?? '').trim())
+          .input('hoTen', sql.NVarChar(255), truncateDbStr(input.hoTen.trim(), 255)!)
+          .input('soGiayTo', sql.NVarChar(32), truncateDbStr((input.soGiayTo ?? '').trim(), 32)!)
           .input('khoaId', sql.Int, input.khoaId ?? null)
-          .input('tenKhoa', sql.NVarChar(255), (input.tenKhoa ?? '').trim())
+          .input('tenKhoa', sql.NVarChar(255), truncateDbStr((input.tenKhoa ?? '').trim(), 255)!)
           .input('ngayDenDate', sql.Char(10), normalizeDateOnlyFilter(input.ngayDenDate))
           .input('ngayDiDate', sql.Char(10), normalizeDateOnlyFilter(input.ngayDiDate))
           .input('caseFieldsJson', sql.NVarChar(sql.MAX), caseFieldsJson)
@@ -1693,9 +1703,9 @@ export class MssqlRepositories implements DbRepositories {
           .input('previousStatus', sql.VarChar(20), input.previousStatus ?? null)
           .input('manualEdited', sql.Bit, input.manualEdited ?? false)
           .input('lastAction', sql.VarChar(24), input.lastAction ?? null)
-          .input('lastExtendedTo', sql.VarChar(32), input.lastExtendedTo ?? null)
-          .input('lastMessage', sql.NVarChar(500), input.lastMessage ?? null)
-          .input('csltId', sql.NVarChar(40), input.csltId ?? null)
+          .input('lastExtendedTo', sql.VarChar(32), truncateDbStr(input.lastExtendedTo ?? null, 32))
+          .input('lastMessage', sql.NVarChar(500), truncateDbStr(input.lastMessage ?? null, 500))
+          .input('csltId', sql.NVarChar(40), truncateDbStr(input.csltId ?? null, 40))
           .input('batchId', sql.Int, input.batchId ?? null)
           .input('firstSentAt', sql.DateTime2, firstSentAtDate)
           .input('updatedBy', sql.NVarChar(64), input.updatedBy.trim())
@@ -2279,11 +2289,11 @@ export class MssqlRepositories implements DbRepositories {
         await this.pool
           .request()
           .input('id', sql.Int, id)
-          .input('soBenhAn', sql.NVarChar(64), nextSoBenhAn)
-          .input('hoTen', sql.NVarChar(255), nextHoTen)
-          .input('soGiayTo', sql.NVarChar(32), nextSoGiayTo)
+          .input('soBenhAn', sql.NVarChar(64), truncateDbStr(nextSoBenhAn, 64))
+          .input('hoTen', sql.NVarChar(255), truncateDbStr(nextHoTen, 255)!)
+          .input('soGiayTo', sql.NVarChar(32), truncateDbStr(nextSoGiayTo, 32)!)
           .input('khoaId', sql.Int, nextKhoaId)
-          .input('tenKhoa', sql.NVarChar(255), nextTenKhoa)
+          .input('tenKhoa', sql.NVarChar(255), truncateDbStr(nextTenKhoa, 255)!)
           .input('ngayDenDate', sql.Char(10), nextNgayDenDate)
           .input('ngayDiDate', sql.Char(10), nextNgayDiDate)
           .input('caseFieldsJson', sql.NVarChar(sql.MAX), nextFieldsJson)
@@ -2292,9 +2302,9 @@ export class MssqlRepositories implements DbRepositories {
           .input('previousStatus', sql.VarChar(20), nextPreviousStatus)
           .input('manualEdited', sql.Bit, nextManualEdited)
           .input('lastAction', sql.VarChar(24), nextLastAction)
-          .input('lastExtendedTo', sql.VarChar(32), nextLastExtendedTo)
-          .input('lastMessage', sql.NVarChar(500), nextLastMessage)
-          .input('csltId', sql.NVarChar(40), nextCsltId)
+          .input('lastExtendedTo', sql.VarChar(32), truncateDbStr(nextLastExtendedTo, 32))
+          .input('lastMessage', sql.NVarChar(500), truncateDbStr(nextLastMessage, 500))
+          .input('csltId', sql.NVarChar(40), truncateDbStr(nextCsltId, 40))
           .input('batchId', sql.Int, nextBatchId)
           .input('firstSentAt', sql.DateTime2, nextFirstSentAt)
           .input('updatedBy', sql.NVarChar(64), nextUpdatedBy)
@@ -2440,13 +2450,13 @@ export class MssqlRepositories implements DbRepositories {
           .input('action', sql.VarChar(24), input.action)
           .input('operation', sql.VarChar(32), input.operation)
           .input('httpStatus', sql.Int, input.httpStatus ?? null)
-          .input('apiCode', sql.VarChar(32), input.apiCode ?? null)
+          .input('apiCode', sql.VarChar(32), truncateDbStr(input.apiCode ?? null, 32))
           .input('resultStatus', sql.VarChar(20), input.resultStatus)
-          .input('csltId', sql.NVarChar(40), input.csltId ?? null)
-          .input('csltUsername', sql.NVarChar(64), input.csltUsername ?? null)
-          .input('actorUsername', sql.NVarChar(64), input.actorUsername.trim())
-          .input('extendedTo', sql.VarChar(32), input.extendedTo ?? null)
-          .input('responseMessage', sql.NVarChar(500), input.responseMessage ?? null)
+          .input('csltId', sql.NVarChar(40), truncateDbStr(input.csltId ?? null, 40))
+          .input('csltUsername', sql.NVarChar(64), truncateDbStr(input.csltUsername ?? null, 64))
+          .input('actorUsername', sql.NVarChar(64), truncateDbStr(input.actorUsername.trim(), 64)!)
+          .input('extendedTo', sql.VarChar(32), truncateDbStr(input.extendedTo ?? null, 32))
+          .input('responseMessage', sql.NVarChar(500), truncateDbStr(input.responseMessage ?? null, 500))
           .input('createdAt', sql.DateTime2, createdAt)
           .query<RawCsltSubmissionRecord>(
             `

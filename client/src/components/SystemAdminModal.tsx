@@ -57,6 +57,8 @@ export interface SystemAdminModalProps {
   isSuperAdmin?: boolean;
   initialTab?: SystemAdminTab;
   onSessionRefresh?: () => Promise<void> | void;
+  onGkskConfigChanged?: () => Promise<void> | void;
+  onCsltConfigChanged?: () => Promise<void> | void;
 }
 
 export function SystemAdminModal({
@@ -68,6 +70,8 @@ export function SystemAdminModal({
   isSuperAdmin = false,
   initialTab = 'connection',
   onSessionRefresh,
+  onGkskConfigChanged,
+  onCsltConfigChanged,
 }: SystemAdminModalProps) {
   const actorPermSet = useMemo(
     () => new Set<PermissionCode>(permissions),
@@ -295,6 +299,7 @@ export function SystemAdminModal({
       setGkskConfig(res.config);
       setCsytPassword('');
       setConnNotice(res.message);
+      void onGkskConfigChanged?.();
       if (canCheckConnection) {
         await handleCheckConnection();
       }
@@ -322,6 +327,7 @@ export function SystemAdminModal({
       setCsytSenderId(res.config.senderId);
       setCsytPassword('');
       setConnNotice(res.message);
+      void onGkskConfigChanged?.();
       if (canCheckConnection) {
         await handleCheckConnection();
       }
@@ -372,6 +378,7 @@ export function SystemAdminModal({
       setCsltBatchSizeInput(res.config.csltBatchSize);
       setClearHisApiKey(false);
       setCsltConfigNotice(res.message);
+      void onCsltConfigChanged?.();
     } catch (err) {
       setCsltConfigError(
         formatRbacErrorMessage(
@@ -400,6 +407,7 @@ export function SystemAdminModal({
       setCsltBasicAuthRefresh('');
       setClearHisApiKey(false);
       setCsltConfigNotice(res.message);
+      void onCsltConfigChanged?.();
     } catch (err) {
       setCsltConfigError(
         formatRbacErrorMessage(

@@ -173,6 +173,32 @@ export function isLoopbackHost(hostname: string): boolean {
 }
 
 /**
+ * Kiểm tra tính hợp lệ của `GKSK_BASE_URL` theo `APP_ENV`.
+ * Trả `null` nếu hợp lệ, hoặc chuỗi thông báo lỗi tiếng Việt nếu vi phạm.
+ */
+export function validateGkskBaseUrl(
+  rawUrl: string,
+  appEnv: AppEnv,
+): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return 'GKSK_BASE_URL phải là URL hợp lệ (bắt đầu bằng http:// hoặc https://)';
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return 'GKSK_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://';
+  }
+
+  if (appEnv === 'production' && parsed.protocol !== 'https:') {
+    return 'Khi APP_ENV=production, GKSK_BASE_URL bắt buộc phải dùng https://';
+  }
+
+  return null;
+}
+
+/**
  * Kiểm tra tính hợp lệ của `CSLT_BASE_URL` theo `CSLT_ENV` và `APP_ENV` (Q26).
  * Trả `null` nếu hợp lệ, hoặc chuỗi thông báo lỗi tiếng Việt nếu vi phạm.
  */
@@ -337,31 +363,13 @@ const envSchema = z
     }
 
     // Kiểm tra GKSK_BASE_URL
-    let parsedGkskUrl: URL | null = null;
-    try {
-      parsedGkskUrl = new URL(data.GKSK_BASE_URL);
-    } catch {
+    const gkskUrlError = validateGkskBaseUrl(data.GKSK_BASE_URL, data.APP_ENV);
+    if (gkskUrlError) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['GKSK_BASE_URL'],
-        message: 'GKSK_BASE_URL phải là URL hợp lệ (bắt đầu bằng http:// hoặc https://)',
+        message: gkskUrlError,
       });
-    }
-
-    if (parsedGkskUrl) {
-      if (parsedGkskUrl.protocol !== 'http:' && parsedGkskUrl.protocol !== 'https:') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['GKSK_BASE_URL'],
-          message: 'GKSK_BASE_URL chỉ hỗ trợ giao thức http:// hoặc https://',
-        });
-      } else if (data.APP_ENV === 'production' && parsedGkskUrl.protocol !== 'https:') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['GKSK_BASE_URL'],
-          message: 'Khi APP_ENV=production, GKSK_BASE_URL bắt buộc phải dùng https://',
-        });
-      }
     }
 
     // Kiểm tra HIS_API_SERVER_URL / API_SERVER_URL (tùy chọn)

@@ -111,12 +111,22 @@ async function main() {
   runCmd('ESLint (npm run lint)', `${npmBin} run lint`);
   runCmd('TypeScript Typecheck (npm run typecheck)', `${npmBin} run typecheck`);
   const testOut = runCmd('Vitest Suite (npm test)', `${npmBin} test`);
+  const cleanTestOut = testOut.replace(
+    new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'),
+    '',
+  );
+  const testMatches = Array.from(
+    cleanTestOut.matchAll(/Tests\s+(\d+)\s+passed\s+\((\d+)\)/g),
+  );
+  const totalPassedTests = testMatches.reduce(
+    (sum, m) => sum + Number.parseInt(m[1] ?? '0', 10),
+    0,
+  );
   assert(
-    testOut.includes('145 passed') &&
-      testOut.includes('93 passed') &&
-      testOut.includes('21 passed') &&
-      testOut.includes('10 passed'),
-    'Toàn bộ 4 workspaces (145 + 93 + 21 + 10 = 269 tests) đều PASS 100%',
+    testMatches.length >= 4 &&
+      totalPassedTests >= 484 &&
+      !cleanTestOut.includes('failed'),
+    `Toàn bộ 4 workspaces (${totalPassedTests} tests) đều PASS 100%`,
   );
 
   // 2. Build với VITE_BASE_PATH=/KSKLaiXe

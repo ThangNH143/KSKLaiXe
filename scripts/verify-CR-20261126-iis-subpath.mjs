@@ -160,6 +160,23 @@ async function main() {
     const rootHealthRes = await fetch(`${baseUrl}/api/health`);
     assert(rootHealthRes.status === 200, 'GET /api/health (khi IIS strip subpath) cũng trả HTTP 200');
 
+    const subpathConfigRes = await fetch(`${baseUrl}/KSKLaiXe/api/config`);
+    const subpathConfigJson = await subpathConfigRes.json();
+    assert(
+      subpathConfigRes.status === 200 &&
+        Object.keys(subpathConfigJson).sort().join(',') ===
+          'appEnv,baseUrlHost,facilityId,facilityName' &&
+        subpathConfigJson.appEnv === 'production',
+      'GET /KSKLaiXe/api/config trả đúng 4 khóa công khai ở chế độ production',
+    );
+
+    const subpathFaviconRes = await fetch(`${baseUrl}/KSKLaiXe/favicon.svg`);
+    const subpathFaviconText = await subpathFaviconRes.text();
+    assert(
+      subpathFaviconRes.status === 200 && subpathFaviconText.includes('<svg'),
+      'GET /KSKLaiXe/favicon.svg trả HTTP 200 SVG hợp lệ dưới Subpath IIS',
+    );
+
     // 3. Kiểm tra Set-Cookie khi đăng nhập HTTP LAN với APP_ENV=production + ALLOW_INSECURE_COOKIE=true
     log('Bước 3: Kiểm tra POST /KSKLaiXe/api/auth/login qua HTTP LAN không gắn cờ Secure khi ALLOW_INSECURE_COOKIE=true ...');
     const loginRes = await fetch(`${baseUrl}/KSKLaiXe/api/auth/login`, {
@@ -174,10 +191,11 @@ async function main() {
     const setCookieHeader = loginRes.headers.get('set-cookie') ?? '';
     assert(setCookieHeader.includes('gksk_session='), 'Header Set-Cookie có chứa gksk_session');
     assert(setCookieHeader.includes('HttpOnly'), 'Header Set-Cookie có cờ HttpOnly');
+    assert(setCookieHeader.includes('SameSite=Lax'), 'Header Set-Cookie có cờ SameSite=Lax');
     assert(!setCookieHeader.includes('Secure'), 'Header Set-Cookie KHÔNG gắn cờ Secure khi ALLOW_INSECURE_COOKIE=true trên HTTP');
 
     // 4. Mở trình duyệt Playwright thật kiểm tra giao diện dưới /KSKLaiXe
-    log('Bước 4: Mở trình duyệt Playwright kiểm tra giao diện tại /KSKLaiXe/login, đăng nhập và chuyển trang ...');
+    log('Bước 4: Mở trình duyệt Playwright kiểm tra giao diện tại /KSKLaiXe/login, đăng nhập, modal Import và phân hệ /KSKLaiXe/cslt ...');
     const executablePath = resolveBrowserExecutablePath();
     const browser = await chromium.launch({
       headless: true,
@@ -212,6 +230,9 @@ async function main() {
       await page.waitForURL((url) => url.pathname === '/KSKLaiXe/' || url.pathname === '/KSKLaiXe', {
         timeout: 10000,
       });
+      await page.waitForSelector('[data-testid="prod-env-banner"]', {
+        timeout: 10000,
+      });
       await page.waitForLoadState('networkidle');
       assert(
         page.url().includes('/KSKLaiXe'),
@@ -229,13 +250,39 @@ async function main() {
       await page.screenshot({ path: reconcileShotPath, fullPage: true });
       log(`Đã chụp ảnh màn hình Danh sách đối soát dưới Subpath /KSKLaiXe: ${reconcileShotPath}`);
 
-      // Điều hướng sang /KSKLaiXe/import
+      // Điều hướng tới đường dẫn tương thích /KSKLaiXe/import -> tự chuyển về /KSKLaiXe (kèm mở modal GkskImportModal)
       await page.goto(`${baseUrl}/KSKLaiXe/import`, { waitUntil: 'networkidle' });
-      assert(page.url().endsWith('/KSKLaiXe/import'), 'Điều hướng trực tiếp tới SPA route /KSKLaiXe/import thành công');
+      await page.waitForSelector('[data-testid="gksk-import-modal"]', { timeout: 10000 });
+      const currentUrl = new URL(page.url());
+      assert(
+        currentUrl.pathname === '/KSKLaiXe/' || currentUrl.pathname === '/KSKLaiXe',
+        `Đường dẫn /KSKLaiXe/import tự chuyển hướng sạch sang ${page.url()} và mở modal GkskImportModal`,
+      );
 
       const importShotPath = path.join(EVIDENCE_DIR, '03-subpath-import-page.png');
       await page.screenshot({ path: importShotPath, fullPage: true });
-      log(`Đã chụp ảnh màn hình Import Excel dưới Subpath /KSKLaiXe/import: ${importShotPath}`);
+      log(`Đã chụp ảnh màn hình Import Excel Modal dưới Subpath /KSKLaiXe/?import=1: ${importShotPath}`);
+
+      // Đóng modal Import rồi chuyển sang phân hệ 2 Lưu trú CSLT dưới Subpath /KSKLaiXe/cslt
+      await page.click('[data-testid="gksk-import-close-btn"]');
+      await page.waitForSelector('[data-testid="gksk-import-modal"]', {
+        state: 'hidden',
+        timeout: 5000,
+      });
+      await page.click('[data-testid="nav-link-cslt"]');
+      await page.waitForURL((url) => url.pathname === '/KSKLaiXe/cslt', {
+        timeout: 10000,
+      });
+      await page.waitForSelector('[data-testid="cslt-page"]', { timeout: 10000 });
+      await page.waitForLoadState('networkidle');
+      assert(
+        page.url().endsWith('/KSKLaiXe/cslt'),
+        'Điều hướng sang phân hệ Lưu trú /KSKLaiXe/cslt thành công dưới Subpath IIS',
+      );
+
+      const csltShotPath = path.join(EVIDENCE_DIR, '04-subpath-cslt-module.png');
+      await page.screenshot({ path: csltShotPath, fullPage: true });
+      log(`Đã chụp ảnh màn hình Phân hệ Lưu trú CSLT dưới Subpath /KSKLaiXe/cslt: ${csltShotPath}`);
 
       assert(consoleErrors.length === 0, `Trình duyệt có 0 lỗi console/pageerror (ghi nhận: ${consoleErrors.length})`);
     } finally {

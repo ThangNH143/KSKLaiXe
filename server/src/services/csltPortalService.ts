@@ -56,6 +56,14 @@ const CHECKOUT_ELIGIBLE_STATUSES: ReadonlySet<CsltCaseStatus> = new Set([
   'extended',
 ]);
 
+function truncateText(val: string | null | undefined, maxLen: number): string | null {
+  if (val === null || val === undefined) {
+    return null;
+  }
+  const s = String(val);
+  return s.length > maxLen ? s.slice(0, maxLen) : s;
+}
+
 export type CsltPayloadPreview =
   | CsltApi4ForeignDeclareItem
   | CsltApi5VnDeclareItem
@@ -700,33 +708,33 @@ export class CsltPortalService {
               if (overallHalted) {
                 const skipNowIso = new Date(this.nowFn()).toISOString();
                 for (const entry of chunk) {
-                  const skipMsg =
-                    'Bỏ qua do lô trước bị lỗi kết nối / hệ thống / xác thực';
-                  await this.repos.csltCases.updateById(entry.row.id, {
-                    status: entry.row.status,
-                    previousStatus: null,
-                    lastMessage: skipMsg,
-                    updatedBy: actorUsername,
-                    now: skipNowIso,
-                  });
-                  await this.repos.csltSubmissions.create({
-                    caseId: entry.row.id,
-                    csltEnv,
-                    action,
-                    operation,
-                    httpStatus: null,
-                    apiCode: null,
-                    resultStatus: 'skipped',
-                    csltId: activeSession.csltId,
-                    csltUsername: activeSession.csltUsername,
-                    actorUsername,
-                    extendedTo:
-                      action === 'extend'
-                        ? (normalizedExtendOpts?.thoiGianStr ?? null)
-                        : null,
-                    responseMessage: skipMsg,
-                    createdAt: skipNowIso,
-                  });
+                const skipMsg =
+                  'Bỏ qua do lô trước bị lỗi kết nối / hệ thống / xác thực';
+                await this.repos.csltCases.updateById(entry.row.id, {
+                  status: entry.row.status,
+                  previousStatus: null,
+                  lastMessage: truncateText(skipMsg, 500),
+                  updatedBy: actorUsername,
+                  now: skipNowIso,
+                });
+                await this.repos.csltSubmissions.create({
+                  caseId: entry.row.id,
+                  csltEnv,
+                  action,
+                  operation,
+                  httpStatus: null,
+                  apiCode: null,
+                  resultStatus: 'skipped',
+                  csltId: truncateText(activeSession.csltId, 40),
+                  csltUsername: truncateText(activeSession.csltUsername, 64),
+                  actorUsername,
+                  extendedTo:
+                    action === 'extend'
+                      ? truncateText(normalizedExtendOpts?.thoiGianStr, 32)
+                      : null,
+                  responseMessage: truncateText(skipMsg, 500),
+                  createdAt: skipNowIso,
+                });
                   finalizedCaseIds.add(entry.row.id);
                   totalSkipped += 1;
                   resultsByIndex.set(entry.orderIndex, {
@@ -791,8 +799,8 @@ export class CsltPortalService {
                       status: 'sent',
                       previousStatus: null,
                       lastAction: 'declare',
-                      lastMessage: outcome.message,
-                      csltId: activeSession.csltId ?? originalRow.csltId,
+                      lastMessage: truncateText(outcome.message, 500),
+                      csltId: truncateText(activeSession.csltId ?? originalRow.csltId, 40),
                       firstSentAt: originalRow.firstSentAt ?? doneNowIso,
                       updatedBy: actorUsername,
                       now: doneNowIso,
@@ -803,8 +811,8 @@ export class CsltPortalService {
                       status: 'checked_out',
                       previousStatus: null,
                       lastAction: 'checkout',
-                      lastMessage: outcome.message,
-                      csltId: activeSession.csltId ?? originalRow.csltId,
+                      lastMessage: truncateText(outcome.message, 500),
+                      csltId: truncateText(activeSession.csltId ?? originalRow.csltId, 40),
                       firstSentAt: originalRow.firstSentAt ?? doneNowIso,
                       updatedBy: actorUsername,
                       now: doneNowIso,
@@ -835,9 +843,9 @@ export class CsltPortalService {
                       status: 'extended',
                       previousStatus: null,
                       lastAction: 'extend',
-                      lastExtendedTo: newExtendTime,
-                      lastMessage: outcome.message,
-                      csltId: activeSession.csltId ?? originalRow.csltId,
+                      lastExtendedTo: truncateText(newExtendTime, 32),
+                      lastMessage: truncateText(outcome.message, 500),
+                      csltId: truncateText(activeSession.csltId ?? originalRow.csltId, 40),
                       firstSentAt: originalRow.firstSentAt ?? doneNowIso,
                       updatedBy: actorUsername,
                       now: doneNowIso,
@@ -850,16 +858,16 @@ export class CsltPortalService {
                     action,
                     operation,
                     httpStatus: outcome.httpStatus,
-                    apiCode: outcome.apiCode,
+                    apiCode: truncateText(outcome.apiCode, 32),
                     resultStatus: 'sent',
-                    csltId: activeSession.csltId,
-                    csltUsername: activeSession.csltUsername,
+                    csltId: truncateText(activeSession.csltId, 40),
+                    csltUsername: truncateText(activeSession.csltUsername, 64),
                     actorUsername,
                     extendedTo:
                       action === 'extend'
-                        ? (normalizedExtendOpts?.thoiGianStr ?? null)
+                        ? truncateText(normalizedExtendOpts?.thoiGianStr, 32)
                         : null,
-                    responseMessage: outcome.message,
+                    responseMessage: truncateText(outcome.message, 500),
                     createdAt: doneNowIso,
                   });
 
@@ -893,7 +901,7 @@ export class CsltPortalService {
                   await this.repos.csltCases.updateById(originalRow.id, {
                     status: preservedStatus,
                     previousStatus: null,
-                    lastMessage: outcome.message,
+                    lastMessage: truncateText(outcome.message, 500),
                     firstSentAt: originalRow.firstSentAt,
                     updatedBy: actorUsername,
                     now: doneNowIso,
@@ -905,16 +913,16 @@ export class CsltPortalService {
                     action,
                     operation,
                     httpStatus: outcome.httpStatus,
-                    apiCode: outcome.apiCode,
+                    apiCode: truncateText(outcome.apiCode, 32),
                     resultStatus: 'failed',
-                    csltId: activeSession.csltId,
-                    csltUsername: activeSession.csltUsername,
+                    csltId: truncateText(activeSession.csltId, 40),
+                    csltUsername: truncateText(activeSession.csltUsername, 64),
                     actorUsername,
                     extendedTo:
                       action === 'extend'
-                        ? (normalizedExtendOpts?.thoiGianStr ?? null)
+                        ? truncateText(normalizedExtendOpts?.thoiGianStr, 32)
                         : null,
-                    responseMessage: outcome.message,
+                    responseMessage: truncateText(outcome.message, 500),
                     createdAt: doneNowIso,
                   });
 
@@ -943,7 +951,7 @@ export class CsltPortalService {
                   await this.repos.csltCases.updateById(originalRow.id, {
                     status: originalRow.status,
                     previousStatus: null,
-                    lastMessage: outcome.message,
+                    lastMessage: truncateText(outcome.message, 500),
                     updatedBy: actorUsername,
                     now: doneNowIso,
                   });
@@ -956,14 +964,14 @@ export class CsltPortalService {
                     httpStatus: null,
                     apiCode: null,
                     resultStatus: 'skipped',
-                    csltId: activeSession.csltId,
-                    csltUsername: activeSession.csltUsername,
+                    csltId: truncateText(activeSession.csltId, 40),
+                    csltUsername: truncateText(activeSession.csltUsername, 64),
                     actorUsername,
                     extendedTo:
                       action === 'extend'
-                        ? (normalizedExtendOpts?.thoiGianStr ?? null)
+                        ? truncateText(normalizedExtendOpts?.thoiGianStr, 32)
                         : null,
-                    responseMessage: outcome.message,
+                    responseMessage: truncateText(outcome.message, 500),
                     createdAt: doneNowIso,
                   });
 
@@ -1122,7 +1130,7 @@ export class CsltPortalService {
       status: 'sent',
       previousStatus: null,
       lastAction: 'manual_confirm',
-      lastMessage: cleanNote,
+      lastMessage: truncateText(cleanNote, 500),
       firstSentAt: existing.firstSentAt ?? nowIso,
       updatedBy: actorUsername,
       now: nowIso,
@@ -1144,11 +1152,11 @@ export class CsltPortalService {
       httpStatus: null,
       apiCode: null,
       resultStatus: 'sent',
-      csltId: existing.csltId,
+      csltId: truncateText(existing.csltId, 40),
       csltUsername: null,
       actorUsername,
       extendedTo: null,
-      responseMessage: cleanNote,
+      responseMessage: truncateText(cleanNote, 500),
       createdAt: nowIso,
     });
 

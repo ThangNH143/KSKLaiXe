@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyRecord, type GkskRecord } from '@gksk/shared';
 import type {
@@ -7,8 +6,8 @@ import type {
   ImportPreviewResponse,
   ImportPreviewRow,
 } from '../api';
-import { IssueList } from '../components/IssueList';
-import { ImportPage } from './ImportPage';
+import { GkskImportModal } from './GkskImportModal';
+import { IssueList } from './IssueList';
 
 function makeRecord(overrides: Partial<GkskRecord> = {}): GkskRecord {
   const base = createEmptyRecord();
@@ -62,17 +61,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function ReconcileTargetProbe() {
-  const location = useLocation();
-  return (
-    <div data-testid="reconcile-destination">
-      <h1>Danh sách &amp; Đối soát GKSK Lái xe</h1>
-      <span data-testid="reconcile-query">{location.search}</span>
-    </div>
-  );
-}
-
-describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', () => {
+describe('S14 / CR-20261230 — IssueList & GkskImportModal (Hộp thoại Import Excel ghi đè thông minh)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -133,9 +122,11 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
       );
 
     render(
-      <MemoryRouter initialEntries={['/import']}>
-        <ImportPage />
-      </MemoryRouter>,
+      <GkskImportModal
+        open={true}
+        onClose={vi.fn()}
+        onCommitted={vi.fn()}
+      />,
     );
 
     fireEvent.click(screen.getByTestId('download-template-btn'));
@@ -150,7 +141,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
 
   it('3. Hiển thị đúng số đếm ✅/⚠️/⛔, huy hiệu đối chiếu DB, dòng invalid có SO vẫn mặc định tick, dòng thiếu SO khóa checkbox và bộ lọc nhanh hoạt động đúng', async () => {
     const rows: ImportPreviewRow[] = [
-      // Dòng 2: Hợp lệ hoàn toàn (✅), Mới
       makePreviewRow(2, {
         so: 'TEST.75001.0001',
         status: 'ready',
@@ -159,7 +149,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
         defaultSelected: true,
         issues: [],
       }),
-      // Dòng 3: Hợp lệ nhưng có cảnh báo (⚠️), Mới
       makePreviewRow(3, {
         so: 'TEST.75001.0002',
         status: 'ready',
@@ -175,7 +164,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
           },
         ],
       }),
-      // Dòng 4: Lỗi dữ liệu chặn (⛔) NHƯNG có mã SO hợp lệ -> vẫn defaultSelected=true để lưu 100% quân số đối soát
       makePreviewRow(4, {
         so: 'TEST.75001.0003',
         status: 'invalid',
@@ -191,7 +179,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
           },
         ],
       }),
-      // Dòng 5: Thiếu mã SO -> canCommit=false, defaultSelected=false, khóa checkbox
       makePreviewRow(5, {
         so: '',
         fields: makeRecord({ SO: '', HOTEN: 'TEST KHONG CO SO' }),
@@ -241,9 +228,11 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     );
 
     render(
-      <MemoryRouter initialEntries={['/import']}>
-        <ImportPage />
-      </MemoryRouter>,
+      <GkskImportModal
+        open={true}
+        onClose={vi.fn()}
+        onCommitted={vi.fn()}
+      />,
     );
 
     const fileInput = screen.getByTestId('excel-file-input');
@@ -254,12 +243,10 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
 
     await screen.findByTestId('import-preview-section');
 
-    // Cảnh báo cột lạ bị bỏ qua
     expect(screen.getByTestId('ignored-columns-banner')).toHaveTextContent(
       'TRANG_THAI_DOI_SOAT, MSG_ID',
     );
 
-    // Thẻ tóm tắt
     expect(screen.getByTestId('summary-card-total')).toHaveTextContent('4');
     expect(screen.getByTestId('summary-card-ready')).toHaveTextContent('2');
     expect(screen.getByTestId('summary-card-ready')).toHaveTextContent(
@@ -267,13 +254,11 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     );
     expect(screen.getByTestId('summary-card-invalid')).toHaveTextContent('2');
 
-    // Huy hiệu trạng thái dữ liệu của 4 dòng
     expect(screen.getByTestId('row-data-badge-2')).toHaveTextContent('✅ Hợp lệ');
     expect(screen.getByTestId('row-data-badge-3')).toHaveTextContent('⚠️ Có cảnh báo');
     expect(screen.getByTestId('row-data-badge-4')).toHaveTextContent('⛔ Lỗi dữ liệu');
     expect(screen.getByTestId('row-data-badge-5')).toHaveTextContent('⛔ Lỗi dữ liệu');
 
-    // Kiểm tra checkbox: dòng 2, 3, 4 (kể cả dòng 4 invalid có SO) đều được tick; dòng 5 thiếu SO bị khóa
     const cb2 = screen.getByTestId('row-checkbox-2') as HTMLInputElement;
     const cb3 = screen.getByTestId('row-checkbox-3') as HTMLInputElement;
     const cb4 = screen.getByTestId('row-checkbox-4') as HTMLInputElement;
@@ -286,14 +271,12 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     expect(cb5.checked).toBe(false);
     expect(cb5.disabled).toBe(true);
 
-    // Kiểm tra bộ lọc nhanh: bấm "Có lỗi dữ liệu" chỉ hiện dòng 4 và 5
     fireEvent.click(screen.getByTestId('preview-filter-invalid'));
     expect(screen.queryByTestId('preview-row-2')).not.toBeInTheDocument();
     expect(screen.queryByTestId('preview-row-3')).not.toBeInTheDocument();
     expect(screen.getByTestId('preview-row-4')).toBeInTheDocument();
     expect(screen.getByTestId('preview-row-5')).toBeInTheDocument();
 
-    // Bấm "Được chọn lưu" -> hiện dòng 2, 3, 4
     fireEvent.click(screen.getByTestId('preview-filter-selected'));
     expect(screen.getByTestId('preview-row-2')).toBeInTheDocument();
     expect(screen.getByTestId('preview-row-3')).toBeInTheDocument();
@@ -301,9 +284,8 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     expect(screen.queryByTestId('preview-row-5')).not.toBeInTheDocument();
   });
 
-  it('4. Ghi đè thông minh: overwrite_pending mặc định tick, accepted_unchanged và accepted_modified mặc định bỏ chọn, tick tay accepted_modified bật hộp xác nhận rồi Lưu chuyển về trang Danh sách & Đối soát', async () => {
+  it('4. Ghi đè thông minh: overwrite_pending mặc định tick, accepted_unchanged và accepted_modified mặc định bỏ chọn, tick tay accepted_modified bật hộp xác nhận rồi Lưu gọi onCommitted', async () => {
     const rows: ImportPreviewRow[] = [
-      // Dòng 2: Ghi đè bản chưa đẩy (overwrite_pending) -> mặc định chọn
       makePreviewRow(2, {
         so: 'TEST.75001.0101',
         status: 'ready',
@@ -321,7 +303,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
           },
         ],
       }),
-      // Dòng 3: Đã đẩy thành công - Không đổi (accepted_unchanged) -> mặc định BỎ CHỌN
       makePreviewRow(3, {
         so: 'TEST.75001.0102',
         status: 'ready',
@@ -339,7 +320,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
           },
         ],
       }),
-      // Dòng 4: Đã đẩy thành công - Có sửa (accepted_modified) -> mặc định BỎ CHỌN, tick tay bật xác nhận
       makePreviewRow(4, {
         so: 'TEST.75001.0103',
         status: 'ready',
@@ -413,13 +393,14 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
         return jsonResponse({ ok: true }, 200);
       });
 
+    const onCommitted = vi.fn();
+
     render(
-      <MemoryRouter initialEntries={['/import']}>
-        <Routes>
-          <Route path="/import" element={<ImportPage />} />
-          <Route path="/" element={<ReconcileTargetProbe />} />
-        </Routes>
-      </MemoryRouter>,
+      <GkskImportModal
+        open={true}
+        onClose={vi.fn()}
+        onCommitted={onCommitted}
+      />,
     );
 
     const fileInput = screen.getByTestId('excel-file-input');
@@ -430,7 +411,6 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
 
     await screen.findByTestId('import-preview-section');
 
-    // Kiểm tra huy hiệu đối chiếu DB
     expect(screen.getByTestId('row-conflict-badge-2')).toHaveTextContent(
       'Ghi đè bản cũ',
     );
@@ -449,18 +429,15 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     expect(cb3.checked).toBe(false);
     expect(cb4.checked).toBe(false);
 
-    // Chủ động tick dòng 4 (accepted_modified) -> chưa tick ngay mà bật hộp thoại xác nhận
     fireEvent.click(cb4);
     expect(cb4.checked).toBe(false);
     const dialog = screen.getByTestId('confirm-overwrite-accepted-dialog');
     expect(dialog).toHaveAttribute('open');
     expect(dialog).toHaveTextContent('TEST.75001.0103');
 
-    // Bấm Hủy trước -> vẫn chưa được chọn
     fireEvent.click(screen.getByTestId('cancel-overwrite-accepted-btn'));
     expect(cb4.checked).toBe(false);
 
-    // Tick lại dòng 4 rồi bấm Xác nhận chọn ghi đè -> dòng 4 được chọn
     fireEvent.click(cb4);
     fireEvent.click(screen.getByTestId('confirm-overwrite-accepted-btn'));
     expect(cb4.checked).toBe(true);
@@ -468,13 +445,11 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
       'Lưu vào Danh sách đối soát (2 dòng)',
     );
 
-    // Bấm Lưu vào Danh sách đối soát -> gọi POST /api/import/commit và chuyển về /?batchId=42
     fireEvent.click(screen.getByTestId('commit-import-btn'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('reconcile-destination')).toBeInTheDocument();
+      expect(onCommitted).toHaveBeenCalledWith(commitResponse);
     });
-    expect(screen.getByTestId('reconcile-query')).toHaveTextContent('?batchId=42');
 
     const commitCall = fetchSpy.mock.calls.find(
       ([url]) => url === '/api/import/commit',
@@ -508,9 +483,11 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     );
 
     render(
-      <MemoryRouter initialEntries={['/import']}>
-        <ImportPage />
-      </MemoryRouter>,
+      <GkskImportModal
+        open={true}
+        onClose={vi.fn()}
+        onCommitted={vi.fn()}
+      />,
     );
 
     const fileInput = screen.getByTestId('excel-file-input');
@@ -528,5 +505,80 @@ describe('S14 — IssueList & ImportPage (Import Excel ghi đè thông minh)', (
     expect(
       screen.queryByTestId('import-preview-section'),
     ).not.toBeInTheDocument();
+  });
+
+  it('6. Vòng đời modal: open=false không render; nút Đóng gọi onClose; Escape khi đang mở hộp xác nhận accepted_modified chỉ đóng hộp con trước', async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <GkskImportModal open={false} onClose={onClose} onCommitted={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('gksk-import-modal')).not.toBeInTheDocument();
+
+    const previewPayload: ImportPreviewResponse = {
+      filename: 'escape_check.xlsx',
+      sheetName: 'GKSK',
+      matchedColumns: [
+        'SO',
+        'HOTEN',
+        'NGAYSINH',
+        'SOCMND_PASSPORT',
+        'KETLUAN',
+        'NGAYKETLUAN',
+      ],
+      ignoredColumns: [],
+      summary: {
+        totalRows: 1,
+        readyCount: 1,
+        invalidCount: 0,
+        newCount: 0,
+        overwritePendingCount: 0,
+        acceptedUnchangedCount: 0,
+        acceptedModifiedCount: 1,
+        missingSoCount: 0,
+        defaultSelectedCount: 0,
+      },
+      rows: [
+        makePreviewRow(2, {
+          so: 'TEST.75001.ESC.01',
+          conflictMode: 'accepted_modified',
+          defaultSelected: false,
+        }),
+      ],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse(previewPayload, 200),
+    );
+
+    rerender(
+      <GkskImportModal open={true} onClose={onClose} onCommitted={vi.fn()} />,
+    );
+    expect(screen.getByTestId('gksk-import-modal')).toBeInTheDocument();
+
+    const fileInput = screen.getByTestId('excel-file-input');
+    const mockFile = new File(['dummy'], 'escape_check.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+    await screen.findByTestId('import-preview-section');
+
+    // Mở hộp thoại xác nhận accepted_modified
+    fireEvent.click(screen.getByTestId('row-checkbox-2'));
+    const innerDialog = screen.getByTestId('confirm-overwrite-accepted-dialog');
+    expect(innerDialog).toHaveAttribute('open');
+
+    // Nhấn Escape lần 1 -> chỉ đóng hộp xác nhận con, KHÔNG đóng modal Import cha
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(innerDialog).not.toHaveAttribute('open');
+    expect(screen.getByTestId('import-preview-section')).toBeInTheDocument();
+
+    // Nhấn Escape lần 2 -> mới đóng modal Import cha
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Nút Đóng gọi onClose
+    fireEvent.click(screen.getByTestId('gksk-import-close-btn'));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

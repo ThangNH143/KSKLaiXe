@@ -9,6 +9,7 @@ import {
   setUnauthorizedHandler,
   type PublicConfig,
 } from './api';
+import { APP_BRAND } from './branding';
 import { App } from './App';
 import { EnvBanner } from './components/EnvBanner';
 
@@ -108,11 +109,15 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
       </MemoryRouter>,
     );
 
-    // Chưa đăng nhập -> tự chuyển về trang Đăng nhập và hiển thị mã CSYT
+    // Chưa đăng nhập -> tự chuyển về trang Đăng nhập với logo/tên chung và hiển thị mã CSYT
     const loginHeading = await screen.findByRole('heading', {
-      name: /Đăng nhập GKSKLaiXe/i,
+      name: /Đăng nhập hệ thống/i,
     });
     expect(loginHeading).toBeInTheDocument();
+    expect(screen.getByTestId('login-brand-banner')).toHaveTextContent(
+      APP_BRAND.name,
+    );
+    expect(screen.getByTestId('app-brand-logo')).toBeInTheDocument();
     expect(screen.getByTestId('login-facility-info')).toHaveTextContent('75001');
     expect(screen.queryByTestId('prod-env-banner')).not.toBeInTheDocument();
 
@@ -138,26 +143,27 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
       name: /Danh sách & Đối soát GKSK Lái xe/i,
     });
     expect(mainHeading).toBeInTheDocument();
+    expect(screen.getByTestId('brand-title')).toHaveTextContent(APP_BRAND.name);
+    expect(screen.getByTestId('app-brand-logo')).toBeInTheDocument();
     expect(screen.getByTestId('header-facility-info')).toHaveTextContent('75001');
     expect(screen.getByTestId('current-username')).toHaveTextContent('admin');
     expect(screen.queryByTestId('prod-env-banner')).not.toBeInTheDocument();
 
-    // Kiểm tra thanh điều hướng có đúng 3 mục: Danh sách & Đối soát (/), Import Excel (/import), Lưu trú (CSLT) (/cslt) — không có Nhập liệu
+    // Kiểm tra thanh điều hướng có đúng 2 mục theo phân hệ: KSK Lái xe (/) và Lưu trú (CSLT) (/cslt) — không có Nhập liệu hay Import Excel rời
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     const navLinks = Array.from(nav.querySelectorAll('a'));
-    expect(navLinks).toHaveLength(3);
-    expect(navLinks[0]).toHaveTextContent('Danh sách & Đối soát');
+    expect(navLinks).toHaveLength(2);
+    expect(navLinks[0]).toHaveTextContent('KSK Lái xe');
     expect(navLinks[0]).toHaveAttribute('aria-current', 'page');
-    expect(navLinks[1]).toHaveTextContent('Import Excel');
-    expect(navLinks[2]).toHaveTextContent('Lưu trú (CSLT)');
+    expect(navLinks[1]).toHaveTextContent('Lưu trú (CSLT)');
     expect(nav.textContent).not.toMatch(/Nhập liệu/i);
+    expect(screen.queryByTestId('nav-link-import')).not.toBeInTheDocument();
 
-    // Chuyển sang trang Import Excel
-    fireEvent.click(navLinks[1]!);
-    expect(
-      await screen.findByRole('heading', { name: /Import Excel GKSK Lái xe/i }),
-    ).toBeInTheDocument();
-    expect(navLinks[1]).toHaveAttribute('aria-current', 'page');
+    // Mở hộp thoại Import Excel ngay trên màn hình KSK Lái xe
+    fireEvent.click(screen.getByTestId('gksk-open-import-btn'));
+    expect(await screen.findByTestId('gksk-import-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('gksk-import-close-btn'));
+    expect(screen.queryByTestId('gksk-import-modal')).not.toBeInTheDocument();
 
     expect(fetchSpy).toHaveBeenCalled();
   });
@@ -243,7 +249,7 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Đăng nhập GKSKLaiXe/i }),
+        screen.getByRole('heading', { name: /Đăng nhập hệ thống/i }),
       ).toBeInTheDocument();
     });
     expect(screen.getByTestId('session-notice')).toHaveTextContent(
@@ -720,7 +726,7 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
     fireEvent.click(screen.getByTestId('no-perm-logout-btn'));
     await waitFor(() => expect(loggedOut).toBe(true));
     expect(
-      await screen.findByRole('heading', { name: /Đăng nhập GKSKLaiXe/i }),
+      await screen.findByRole('heading', { name: /Đăng nhập hệ thống/i }),
     ).toBeInTheDocument();
   });
 
@@ -783,8 +789,11 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
         name: /Danh sách & Đối soát GKSK Lái xe/i,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('nav-link-gksk-list')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-link-gksk-list')).toHaveTextContent(
+      'KSK Lái xe',
+    );
     expect(screen.queryByTestId('nav-link-import')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('gksk-open-import-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nav-link-cslt')).not.toBeInTheDocument();
   });
 
@@ -833,5 +842,79 @@ describe('S13 — EnvBanner, LoginPage và khung ứng dụng (App Shell)', () =
     expect(screen.queryByTestId('sys-tab-roles')).not.toBeInTheDocument();
     expect(screen.getByTestId('sys-tab-users')).toBeInTheDocument();
     expect(screen.getByTestId('sys-tab-password')).toBeInTheDocument();
+  });
+
+  it('9. Tương thích ngược đường dẫn cũ /import: chuyển hướng về / và mở GkskImportModal nếu có gksk.import (không mở nếu thiếu)', async () => {
+    let activePerms: string[] = ['gksk.view', 'gksk.import'];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/config') {
+        return jsonResponse(TEST_CONFIG, 200);
+      }
+      if (url === '/api/auth/me') {
+        return jsonResponse(
+          {
+            authenticated: true,
+            user: { username: 'gksk_staff_user' },
+            isSystemAdmin: false,
+            isSuperAdmin: false,
+            roles: [],
+            permissions: activePerms,
+            expiresAt: '2026-12-30T17:00:00.000Z',
+          },
+          200,
+        );
+      }
+      if (url === '/api/batches') {
+        return jsonResponse({ items: [] }, 200);
+      }
+      if (url.startsWith('/api/certificates')) {
+        return jsonResponse(
+          {
+            items: [],
+            total: 0,
+            page: 1,
+            pageSize: 20,
+            counts: {
+              all: 0,
+              unsent: 0,
+              accepted: 0,
+              attention: 0,
+              ready: 0,
+              invalid: 0,
+              rejected: 0,
+              error: 0,
+              sending: 0,
+            },
+          },
+          200,
+        );
+      }
+      return jsonResponse({ ok: true }, 200);
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/import']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('gksk-import-modal')).toBeInTheDocument();
+    unmount();
+
+    // User chỉ có gksk.view -> /import redirect về / và KHÔNG mở modal
+    activePerms = ['gksk.view'];
+    render(
+      <MemoryRouter initialEntries={['/import']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Danh sách & Đối soát GKSK Lái xe/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('gksk-import-modal')).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 ================================================================================
 GKSKLaiXe — KIỂM CHỨNG BƯỚC S4: DỰNG XML GKSK LÁI XE (25 THẺ BHXH)
 ================================================================================
-Thời điểm chạy : 2026-11-23T10:35:52.977Z
+Thời điểm chạy : 2026-12-30T06:29:26.036Z
 File mẫu 1     : docs/evidence/S4/sample-gksk.xml (947 byte UTF-8, Base64 1264 ký tự)
 File mẫu 2     : docs/evidence/S4/special-chars-gksk.xml (1328 byte UTF-8, Base64 1772 ký tự)
 File đối chiếu : docs/reference/gksk_mau_ky_so_root.xml

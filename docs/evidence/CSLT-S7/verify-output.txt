@@ -1,7 +1,7 @@
 ========================================================================
 BIEN BAN KIEM CHUNG TOAN TRINH CSLT-S7 (TREN dev:mock CO LAP)
-Thoi diem: 2026-12-28T08:07:03.001Z
-Ngay Viet Nam (UTC+7): 2026-12-28
+Thoi diem: 2026-12-30T06:30:36.335Z
+Ngay Viet Nam (UTC+7): 2026-12-30
 Moi truong: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1, mock=http://127.0.0.1:4010
 ========================================================================
 
@@ -20,14 +20,14 @@ Moi truong: APP_ENV=test, CSLT_ENV=demo, GKSK_USE_IN_MEMORY_DB=1, mock=http://12
   PASS  S7-11  Quét bảo mật log e2e-server.log (PII / token / query URL / secret) — 80 dòng log, 50 mẫu cấm -> 0 rò rỉ
 
 [ANH CHUP MAN HINH PLAYWRIGHT]
-  PASS  docs/evidence/CSLT-S7/01-staff-login-cslt.png (101679 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png (161643 bytes, 1366x1122)
-  PASS  docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png (197244 bytes, 1366x1122)
-  PASS  docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png (244814 bytes, 1366x1309)
-  PASS  docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png (185990 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/06-submit-2step-fallback400.png (143884 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/07-manual-confirm-and-history.png (148467 bytes, 1366x920)
-  PASS  docs/evidence/CSLT-S7/08-final-reconcile-tabs.png (179223 bytes, 1366x1096)
+  PASS  docs/evidence/CSLT-S7/01-staff-login-cslt.png (105373 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png (163945 bytes, 1366x1120)
+  PASS  docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png (200084 bytes, 1366x1120)
+  PASS  docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png (247253 bytes, 1366x1308)
+  PASS  docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png (188799 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/06-submit-2step-fallback400.png (146354 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/07-manual-confirm-and-history.png (150733 bytes, 1366x920)
+  PASS  docs/evidence/CSLT-S7/08-final-reconcile-tabs.png (181521 bytes, 1366x1094)
 
 [FILE EXCEL MAU XUAT RA]
   PASS  docs/evidence/CSLT-S7/tblt_vn_import_S7.xlsx

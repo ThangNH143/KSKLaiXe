@@ -28,13 +28,24 @@ export interface LoginRateLimiter {
 }
 
 /**
- * Chuẩn hóa địa chỉ IP client (bỏ tiền tố ::ffff: của IPv4-mapped IPv6).
+ * Chuẩn hóa địa chỉ IP client:
+ * - Bỏ tiền tố `::ffff:` của IPv4-mapped IPv6.
+ * - Bỏ `:port` cuối chuỗi theo định dạng `X-Forwarded-For` của IIS ARR (vd `192.168.1.55:54321` -> `192.168.1.55`).
  */
 export function extractClientIp(req: Request): string {
   const raw = req.ip || req.socket?.remoteAddress || 'unknown';
-  const trimmed = raw.trim();
+  let trimmed = raw.split(',')[0]?.trim() ?? '';
   if (trimmed.startsWith('::ffff:')) {
-    return trimmed.slice('::ffff:'.length);
+    trimmed = trimmed.slice('::ffff:'.length);
+  }
+  const ipv4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(trimmed);
+  if (ipv4WithPort?.[1]) {
+    return ipv4WithPort[1];
+  }
+  const ipv6WithPort = /^\[([^\]]+)\]:\d+$/.exec(trimmed);
+  if (ipv6WithPort?.[1]) {
+    const inner = ipv6WithPort[1];
+    return inner.startsWith('::ffff:') ? inner.slice('::ffff:'.length) : inner;
   }
   return trimmed || 'unknown';
 }

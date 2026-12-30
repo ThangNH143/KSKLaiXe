@@ -9,8 +9,13 @@ import {
   SENSITIVE_TAGS,
   type GkskRecord,
 } from '../packages/shared/src/index.js';
-import { createApp } from '../server/src/app.js';
+import {
+  createApp,
+  DEFAULT_TEST_LOGIN_PASSWORD,
+  DEFAULT_TEST_LOGIN_USER,
+} from '../server/src/app.js';
 import { createInMemoryRepositories } from '../server/src/db/inMemoryRepo.js';
+import { CSRF_HEADER_VALUE } from '../server/src/middleware/requireAuth.js';
 import {
   extractZipArchiveBuffer,
   RECONCILE_ALL_COLUMNS,
@@ -79,6 +84,16 @@ async function runVerification(): Promise<void> {
     today: '2026-11-23',
     now: () => fixedNowMs,
   });
+
+  const agent = request.agent(app);
+  const loginRes = await agent
+    .post('/api/auth/login')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
+    .send({
+      username: DEFAULT_TEST_LOGIN_USER,
+      password: DEFAULT_TEST_LOGIN_PASSWORD,
+    });
+  assert(loginRes.status === 200, 'Đăng nhập vào app phải trả HTTP 200');
 
   // 1. Khởi tạo 2 đợt import mẫu và 6 hồ sơ đại diện đủ các trạng thái đối soát
   const batch1 = await repos.batches.create({
@@ -254,7 +269,7 @@ async function runVerification(): Promise<void> {
   });
 
   // 2. Gọi GET /api/certificates/:id/xml để sinh file thật docs/evidence/S10/TEST_75001_0001.xml
-  const xmlRes = await request(app).get(`/api/certificates/${up1.row.id}/xml`);
+  const xmlRes = await agent.get(`/api/certificates/${up1.row.id}/xml`);
   assert(xmlRes.status === 200, 'GET /api/certificates/:id/xml phải trả HTTP 200');
   const xmlDisp = String(xmlRes.headers['content-disposition'] ?? '');
   assert(
@@ -265,8 +280,9 @@ async function runVerification(): Promise<void> {
   fs.writeFileSync(XML_OUT, xmlText, 'utf8');
 
   // 3. Gọi POST /api/certificates/xml-zip để sinh file thật docs/evidence/S10/GKSK_XML_batch.zip
-  const zipRes = await request(app)
+  const zipRes = await agent
     .post('/api/certificates/xml-zip')
+    .set('X-Requested-With', CSRF_HEADER_VALUE)
     .send({
       ids: [up1.row.id, up2.row.id, up3.row.id, up4.row.id], // up4 (invalid) sẽ tự động bị lọc bỏ
     })
@@ -287,7 +303,7 @@ async function runVerification(): Promise<void> {
   );
 
   // 4. Gọi GET /api/certificates/export-excel để sinh file thật docs/evidence/S10/GKSK_doi_soat_sample.xlsx
-  const excelRes = await request(app)
+  const excelRes = await agent
     .get('/api/certificates/export-excel')
     .buffer(true)
     .parse((res, callback) => {
@@ -317,7 +333,7 @@ async function runVerification(): Promise<void> {
   );
 
   // 5. Gọi GET /api/certificates và GET /api/certificates/:id để kiểm chứng JSON đối soát
-  const listRes = await request(app).get('/api/certificates');
+  const listRes = await agent.get('/api/certificates');
   assert(listRes.status === 200, 'GET /api/certificates phải trả HTTP 200');
   const listBody = listRes.body as {
     items: Array<{
@@ -340,7 +356,7 @@ async function runVerification(): Promise<void> {
     }
   }
 
-  const detailRes = await request(app).get(`/api/certificates/${up1.row.id}`);
+  const detailRes = await agent.get(`/api/certificates/${up1.row.id}`);
   assert(detailRes.status === 200, 'GET /api/certificates/:id phải trả HTTP 200');
   const detailBody = detailRes.body as {
     id: number;

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import {
   CSLT_DEFAULT_BASE_URLS,
   validateCsltBaseUrl,
+  validateGkskBaseUrl,
   type AppEnv,
   type CsltEnv,
 } from '../config.js';
@@ -334,7 +335,16 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
           const rawEnv = fs.readFileSync(envFile, 'utf8');
           const parsedEnv = dotenv.parse(rawEnv);
 
-          const nextBaseUrl = parsedEnv.GKSK_BASE_URL?.trim();
+          const rawNextBaseUrl = parsedEnv.GKSK_BASE_URL?.trim();
+          const nextBaseUrl = rawNextBaseUrl
+            ? rawNextBaseUrl.replace(/\/+$/, '')
+            : undefined;
+          if (nextBaseUrl) {
+            const gkskUrlErr = validateGkskBaseUrl(nextBaseUrl, appEnv);
+            if (gkskUrlErr) {
+              throw new AppError('INVALID_GKSK_BASE_URL', gkskUrlErr, 400);
+            }
+          }
           const nextUsername = parsedEnv.GKSK_USERNAME?.trim();
           const nextPassword = parsedEnv.GKSK_PASSWORD;
           const nextFacilityId =
@@ -377,23 +387,14 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         }
 
         // action === 'update'
-        if (data.baseUrl !== undefined && data.baseUrl.length > 0) {
-          let parsedUrl: URL;
-          try {
-            parsedUrl = new URL(data.baseUrl);
-          } catch {
-            throw new AppError(
-              'INVALID_GKSK_BASE_URL',
-              'GKSK_BASE_URL phải là URL hợp lệ bắt đầu bằng http:// hoặc https://',
-              400,
-            );
-          }
-          if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-            throw new AppError(
-              'INVALID_GKSK_BASE_URL',
-              'GKSK_BASE_URL chỉ hỗ trợ http:// hoặc https://',
-              400,
-            );
+        const normalizedBaseUrl =
+          data.baseUrl !== undefined && data.baseUrl.length > 0
+            ? data.baseUrl.trim().replace(/\/+$/, '')
+            : undefined;
+        if (normalizedBaseUrl !== undefined) {
+          const gkskUrlErr = validateGkskBaseUrl(normalizedBaseUrl, appEnv);
+          if (gkskUrlErr) {
+            throw new AppError('INVALID_GKSK_BASE_URL', gkskUrlErr, 400);
           }
         }
 
@@ -406,8 +407,8 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         }
 
         gkskClient.updateCredentials({
-          ...(data.baseUrl && data.baseUrl.length > 0
-            ? { baseUrl: data.baseUrl }
+          ...(normalizedBaseUrl !== undefined
+            ? { baseUrl: normalizedBaseUrl }
             : {}),
           ...(data.username && data.username.length > 0
             ? { username: data.username }
@@ -491,7 +492,7 @@ export function createSystemRouter(deps: SystemRouterDeps): Router {
         const checkedAt = new Date().toISOString();
         const summary = buildConfigSummary();
 
-        // 1. Kiểm tra kết nối Database (8 bảng gksk_*)
+        // 1. Kiểm tra kết nối Database (12 bảng gksk_*)
         let dbInfo: SystemConnectionCheckResponse['database'];
         try {
           const [users, batches, counts] = await Promise.all([

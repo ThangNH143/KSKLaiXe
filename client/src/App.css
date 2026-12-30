@@ -143,19 +143,17 @@ code {
 /* ==========================================================================
    Badges & Buttons
    ========================================================================== */
-.brand-mark {
+.brand-logo-frame {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: 0.625rem;
-  background: var(--color-primary);
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.03em;
   flex-shrink: 0;
+  border-radius: 0.75rem;
+  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.22);
+}
+
+.brand-logo-svg {
+  display: block;
 }
 
 .env-badge {
@@ -173,6 +171,12 @@ code {
   background: #e0f2fe;
   color: #0369a1;
   border: 1px solid #bae6fd;
+}
+
+.env-badge-demo {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
 }
 
 .env-badge-prod {
@@ -261,32 +265,90 @@ code {
 
 .login-card {
   inline-size: 100%;
-  max-inline-size: 28rem;
+  max-inline-size: 30rem;
   background: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
   border-radius: 1rem;
-  padding: 2rem;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.1);
 }
 
-.login-brand-row {
+.login-hero-banner {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 48%, #0d9488 100%);
+  color: #ffffff;
+  padding: 1.35rem 1.75rem 1.15rem;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.login-hero-top {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-block-end: 1rem;
+}
+
+.login-hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-inline-size: 0;
+}
+
+.login-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+.login-hero-name {
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.login-hero-tagline {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.login-hero-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.login-hero-module-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.login-card-body {
+  padding: 1.5rem 1.75rem 1.75rem;
 }
 
 .login-header h1 {
-  margin: 0 0 0.35rem;
-  font-size: 1.5rem;
+  margin: 0 0 0.3rem;
+  font-size: 1.32rem;
   line-height: 1.25;
   color: var(--color-text);
 }
 
 .login-subtitle {
-  margin: 0 0 1.1rem;
-  font-size: 0.92rem;
+  margin: 0 0 1.05rem;
+  font-size: 0.88rem;
   color: var(--color-text-muted);
 }
 
@@ -439,44 +501,51 @@ code {
 .topbar-inner {
   max-inline-size: 1360px;
   margin-inline: auto;
-  padding: 0.75rem 1.25rem;
+  padding: 0.7rem 1.15rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem 1.25rem;
+  gap: 0.65rem 0.9rem;
 }
 
 .brand-block {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   min-inline-size: 0;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
   text-decoration: none;
   color: var(--color-text);
+  min-inline-size: 0;
 }
 
 .brand-text {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
+  min-inline-size: 0;
 }
 
 .brand-title {
-  font-size: 1.05rem;
+  font-size: 1.04rem;
   font-weight: 700;
   color: var(--color-text);
+  white-space: nowrap;
 }
 
 .brand-facility {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--color-text-muted);
+  max-inline-size: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .primary-nav {
@@ -488,7 +557,7 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -498,13 +567,14 @@ code {
   display: inline-flex;
   align-items: center;
   min-block-size: 2.5rem;
-  padding: 0.45rem 0.95rem;
+  padding: 0.45rem 0.78rem;
   border-radius: 0.5rem;
   border-block-end: 3px solid transparent;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
   color: var(--color-text-muted);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .nav-link:hover {
@@ -1269,6 +1339,8 @@ dialog::backdrop {
 }
 
 .confirm-dialog[open] {
+  position: relative;
+  z-index: 95;
   border: 1px solid var(--color-border);
   border-radius: 0.875rem;
   padding: 0;
@@ -2483,17 +2555,6 @@ dialog::backdrop {
   gap: 0.75rem;
 }
 
-.cslt-prod-banner {
-  border-radius: 0.75rem;
-  overflow: hidden;
-  box-shadow: 0 4px 16px rgba(153, 27, 27, 0.18);
-}
-
-.cslt-prod-banner-inner {
-  max-inline-size: none;
-  padding: 0.75rem 1.15rem;
-}
-
 .cslt-conn-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
@@ -2786,9 +2847,38 @@ dialog::backdrop {
   padding: 1.25rem 1.45rem;
 }
 
+.gksk-import-modal {
+  inline-size: min(96vw, 1220px);
+  max-block-size: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 1.45rem;
+}
+
+.inline-action-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.inline-action-link:hover {
+  color: var(--color-primary-hover);
+}
+
+.gksk-import-modal .system-admin-header,
 .cslt-wide-modal .reconcile-tablist,
 .system-admin-modal .drawer-tabs {
   flex-shrink: 0;
+}
+
+.gksk-import-modal .system-admin-body {
+  padding-block-start: 0.25rem;
 }
 
 .cslt-wide-modal .system-admin-header,

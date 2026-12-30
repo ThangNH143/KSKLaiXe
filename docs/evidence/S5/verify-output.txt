@@ -1,7 +1,7 @@
 ================================================================================
 GKSKLaiXe — KIỂM CHỨNG BƯỚC S5: MSG_ID (UTC+7), ENVELOPE & CHỮ KÝ GÓI TIN
 ================================================================================
-Thời điểm chạy : 2026-11-23T10:44:53.635Z
+Thời điểm chạy : 2026-12-30T06:29:26.619Z
 File gói tin   : docs/evidence/S5/sample-envelope.json
 Báo cáo        : docs/evidence/S5/verify-output.txt
 
@@ -45,7 +45,7 @@ Báo cáo        : docs/evidence/S5/verify-output.txt
 2. KIỂM CHỨNG KÝ & XÁC THỰC RSA-PKCS1v1.5-SHA256 (2048-BIT)
 --------------------------------------------------------------------------------
    - Độ dài chữ ký Base64 (RSA 2048-bit) : 344 ký tự
-   - Mẫu chữ ký RSA (64 ký tự đầu)       : WooSX0ux/S1zVV4FpWoh+b50uOUI2bOp9Z4+LygDUl6DUEyGaKtxMpzPpNMwhqVU...
+   - Mẫu chữ ký RSA (64 ký tự đầu)       : W9SpLCA0sYPk6DN4MK3jo6K/yh3D9NQwRWevx26Dbq0MS2yo/huyWh7XmodzEhi9...
    - crypto.verify('sha256', signed, ...) : true [PASS]
    - verifyEnvelopeSignature(...)         : true [PASS]
 

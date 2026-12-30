@@ -173,6 +173,8 @@ function resolveHostSafely(rawUrl: string): string {
 export function createApp(options?: CreateAppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Tin cậy proxy loopback (IIS ARR / Caddy trên cùng máy chủ) để req.ip phản ánh đúng IP máy trạm LAN
+  app.set('trust proxy', 'loopback');
 
   const cfg = options?.config;
   const log = options?.logger ?? defaultLogger;
@@ -504,7 +506,16 @@ export function createApp(options?: CreateAppOptions): Express {
     );
 
   // Các route công khai / xác thực (miễn requireAuth)
-  const configRouter = createConfigRouter(publicConfig);
+  const configRouter = createConfigRouter(() => {
+    const cred = gkskClient.getCredentialsSummary();
+    const senderCfg = sendService.getSenderConfig();
+    return {
+      appEnv: publicConfig.appEnv,
+      facilityId: senderCfg.facilityId || publicConfig.facilityId,
+      facilityName: publicConfig.facilityName,
+      baseUrlHost: resolveHostSafely(cred.baseUrl) || publicConfig.baseUrlHost,
+    };
+  });
   const authRouter = createAuthRouter({
     appEnv,
     loginUser,

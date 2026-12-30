@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import ExcelJS from 'exceljs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -14,11 +15,19 @@ const EVIDENCE_DIR = path.join(
   ROOT_DIR,
   'docs',
   'evidence',
-  'CR-20261228-full-system-audit',
+  'CR-20261230-preprod-full-system-verification',
 );
 const VERIFY_OUTPUT_PATH = path.join(EVIDENCE_DIR, 'verify-output.txt');
 const SUMMARY_JSON_PATH = path.join(EVIDENCE_DIR, 'system-audit-summary.json');
+const REPORT_MD_PATH = path.join(EVIDENCE_DIR, 'preprod-audit-report.md');
+
 const TSX_CLI = path.join(ROOT_DIR, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+const VITEST_CLI = path.join(
+  ROOT_DIR,
+  'node_modules',
+  'vitest',
+  'vitest.mjs',
+);
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
@@ -33,7 +42,7 @@ function log(message) {
 
 function assert(condition, message) {
   if (!condition) {
-    throw new Error(`FULL SYSTEM AUDIT FAILED: ${message}`);
+    throw new Error(`PRE-PROD FULL SYSTEM AUDIT FAILED: ${message}`);
   }
 }
 
@@ -99,7 +108,7 @@ function runShellCommand(commandString, env = process.env) {
     env,
     encoding: 'utf8',
     shell: true,
-    maxBuffer: 20 * 1024 * 1024,
+    maxBuffer: 25 * 1024 * 1024,
   });
   return {
     status: res.status ?? 1,
@@ -116,7 +125,7 @@ function runNodeScript(args, env = process.env) {
     cwd: ROOT_DIR,
     env,
     encoding: 'utf8',
-    maxBuffer: 20 * 1024 * 1024,
+    maxBuffer: 25 * 1024 * 1024,
   });
   return {
     status: res.status ?? 1,
@@ -191,6 +200,287 @@ function parseWorkspaceTestSummary(output) {
   return { workspaces: parsed, totalFiles, totalTests };
 }
 
+function safeHost(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    return new URL(rawUrl).host;
+  } catch {
+    return '(invalid-url)';
+  }
+}
+
+function safeProtocol(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    return new URL(rawUrl).protocol;
+  } catch {
+    return '(invalid-url)';
+  }
+}
+
+/**
+ * Kiểm tra cấu hình `.env` hiện có ở chế độ CHỈ-ĐỌC trong RAM (TUYỆT ĐỐI không in hay lưu bất kỳ giá trị bí mật nào).
+ */
+async function inspectEnvPreFlightReadOnly() {
+  const envPath = path.join(ROOT_DIR, '.env');
+  if (!fs.existsSync(envPath)) {
+    return {
+      envFilePresent: false,
+      warnings: ['Chưa có file .env ở thư mục gốc.'],
+    };
+  }
+
+  const rawText = await fsp.readFile(envPath, 'utf8');
+  const parsed = dotenv.parse(rawText);
+
+  const appEnv = (parsed.APP_ENV ?? 'test').trim() || 'test';
+  const csltEnv = (parsed.CSLT_ENV ?? 'demo').trim() || 'demo';
+  const port = (parsed.PORT ?? '3001').trim() || '3001';
+  const allowInsecureCookie =
+    parsed.ALLOW_INSECURE_COOKIE === 'true' ||
+    parsed.ALLOW_INSECURE_COOKIE === '1';
+  const viteBasePath = (parsed.VITE_BASE_PATH ?? '').trim();
+  const hasNodeEnvInDotenv =
+    typeof parsed.NODE_ENV === 'string' &&
+    parsed.NODE_ENV.trim().toLowerCase() === 'production';
+
+  const dbHostConfigured = Boolean((parsed.DB_HOST ?? '').trim());
+  const dbName = (parsed.DB_NAME ?? '').trim();
+  const dbUser = (parsed.DB_USER ?? '').trim();
+  const dbPasswordLen = (parsed.DB_PASSWORD ?? '').length;
+  const dbPasswordPlaceholder =
+    !parsed.DB_PASSWORD || parsed.DB_PASSWORD === 'CHANGE_ME_DB_PASSWORD';
+
+  const gkskBaseUrl = (parsed.GKSK_BASE_URL ?? '').trim();
+  const gkskBaseProtocol = safeProtocol(gkskBaseUrl);
+  const gkskBaseHost = safeHost(gkskBaseUrl);
+  const gkskUsernameSet = Boolean((parsed.GKSK_USERNAME ?? '').trim());
+  const gkskPasswordPlaceholder =
+    !parsed.GKSK_PASSWORD ||
+    parsed.GKSK_PASSWORD === 'CHANGE_ME_CSYT_PASSWORD';
+  const gkskFacilityId = (parsed.GKSK_FACILITY_ID ?? '').trim();
+  const gkskSenderId = (parsed.GKSK_SENDER_ID ?? '').trim() || gkskFacilityId;
+  const gkskPrivateKeyConfigured = Boolean(
+    (parsed.GKSK_PRIVATE_KEY_PATH ?? '').trim(),
+  );
+
+  const appLoginUserSet = Boolean((parsed.APP_LOGIN_USER ?? '').trim());
+  const hasPasswordHash = Boolean(
+    (parsed.APP_LOGIN_PASSWORD_HASH ?? '').trim(),
+  );
+  const hasPlainPassword = Boolean((parsed.APP_LOGIN_PASSWORD ?? '').trim());
+  const sessionSecretLen = (parsed.SESSION_SECRET ?? '').trim().length;
+  const sessionSecretPlaceholder =
+    !parsed.SESSION_SECRET ||
+    parsed.SESSION_SECRET.startsWith('REPLACE_WITH_');
+
+  const hisUrl = (
+    parsed.HIS_API_SERVER_URL ??
+    parsed.API_SERVER_URL ??
+    ''
+  ).trim();
+  const hisConfigured = Boolean(hisUrl);
+  const hasHisApiKey = Boolean(
+    (parsed.HIS_API_KEY ?? parsed.CSHARP_API_KEY ?? '').trim(),
+  );
+
+  const csltBaseUrl = (parsed.CSLT_BASE_URL ?? '').trim();
+  const csltBasicToken = (parsed.CSLT_BASIC_AUTH_TOKEN ?? '').trim();
+  const csltBasicRefresh = (parsed.CSLT_BASIC_AUTH_REFRESH ?? '').trim();
+  const hasBasicAuthToken = Boolean(csltBasicToken);
+  const hasBasicAuthRefresh = Boolean(csltBasicRefresh);
+  const csltBasicAuthSeparated =
+    hasBasicAuthToken &&
+    hasBasicAuthRefresh &&
+    csltBasicToken !== csltBasicRefresh;
+
+  const warnings = [];
+  if (hasNodeEnvInDotenv) {
+    warnings.push(
+      'File .env có NODE_ENV=production (nên bỏ khỏi .env và truyền qua NSSM/PM2 để tránh cảnh báo Vite khi build).',
+    );
+  }
+  if (appEnv !== 'production') {
+    warnings.push(
+      `APP_ENV hiện đang là "${appEnv}" (cần chuyển sang "production" khi chạy chính thức).`,
+    );
+  }
+  if (csltEnv !== 'production' && (hisConfigured || hasBasicAuthToken)) {
+    warnings.push(
+      `CSLT_ENV hiện đang là "${csltEnv}" (hãy giữ "demo" nếu chưa sẵn sàng đẩy thật, hoặc chuyển "production" khi lên cổng chính thức BCA).`,
+    );
+  }
+  if (dbPasswordPlaceholder || gkskPasswordPlaceholder || sessionSecretPlaceholder) {
+    warnings.push(
+      'Phát hiện biến bí mật trong .env còn dùng giá trị mẫu placeholder.',
+    );
+  }
+  if (sessionSecretLen < 32) {
+    warnings.push(
+      `SESSION_SECRET có độ dài ${sessionSecretLen} ký tự (khuyến nghị >= 32 ký tự ngẫu nhiên cho production).`,
+    );
+  }
+  if (appEnv === 'production' && gkskBaseProtocol !== 'https:') {
+    warnings.push(
+      `APP_ENV=production nhưng GKSK_BASE_URL dùng giao thức "${gkskBaseProtocol}" (bắt buộc https://).`,
+    );
+  }
+  if (hasBasicAuthToken && hasBasicAuthRefresh && !csltBasicAuthSeparated) {
+    warnings.push(
+      'CSLT_BASIC_AUTH_TOKEN và CSLT_BASIC_AUTH_REFRESH đang trùng nhau (API 1 và API 2/3 CSLT yêu cầu 2 khóa riêng).',
+    );
+  }
+  if (viteBasePath) {
+    warnings.push(
+      `Phát hiện VITE_BASE_PATH="${viteBasePath}" — nhớ chạy "npm run build" với VITE_BASE_PATH=${viteBasePath} trước khi khởi động dịch vụ IIS Subpath.`,
+    );
+  }
+
+  return {
+    envFilePresent: true,
+    appEnv,
+    csltEnv,
+    port,
+    allowInsecureCookie,
+    viteBasePath: viteBasePath || '(root /)',
+    hasNodeEnvInDotenv,
+    db: {
+      configured: dbHostConfigured && Boolean(dbUser) && Boolean(dbName),
+      isUsingSa: dbUser.toLowerCase() === 'sa',
+      databaseName: dbName || '(unset)',
+      hasNonPlaceholderPassword: !dbPasswordPlaceholder && dbPasswordLen > 0,
+    },
+    gksk: {
+      baseUrlHost: gkskBaseHost || '(unset)',
+      baseUrlProtocol: gkskBaseProtocol || '(unset)',
+      usernameConfigured: gkskUsernameSet,
+      hasNonPlaceholderPassword: !gkskPasswordPlaceholder,
+      facilityId: gkskFacilityId || '(unset)',
+      senderId: gkskSenderId || '(unset)',
+      privateKeyConfigured: gkskPrivateKeyConfigured,
+    },
+    auth: {
+      loginUserConfigured: appLoginUserSet,
+      hasPasswordHash,
+      hasPlainPassword,
+      sessionSecretLengthOk: sessionSecretLen >= 32 && !sessionSecretPlaceholder,
+    },
+    cslt: {
+      hisConfigured,
+      hisHost: safeHost(hisUrl) || '(unset)',
+      hasHisApiKey,
+      csltBaseUrlHost: safeHost(csltBaseUrl) || '(auto-by-env)',
+      csltBaseUrlProtocol: safeProtocol(csltBaseUrl) || '(auto-https)',
+      hasBasicAuthToken,
+      hasBasicAuthRefresh,
+      csltBasicAuthSeparated,
+    },
+    warnings,
+  };
+}
+
+function buildMarkdownReport(summary) {
+  const lines = [
+    '# Biên bản Kiểm toán & Kiểm chứng Toàn Hệ thống Trước Triển khai Chính thức (`GKSKLaiXe v1.3`)',
+    '',
+    `- **Thời điểm hoàn tất**: \`${summary.executedAt}\``,
+    `- **Phiên bản Node.js**: \`${summary.nodeVersion}\``,
+    `- **Tổng thời gian chạy 8 cổng**: **${(summary.totalDurationMs / 1000).toFixed(1)} giây**`,
+    `- **Trạng thái tổng thể**: **${summary.status} (${summary.gates.length}/8 cổng ĐẠT 100%)**`,
+    '',
+    '---',
+    '',
+    '## 1. Bảng Tổng hợp 8 Cổng Kiểm chứng',
+    '',
+    '| Cổng | Hạng mục kiểm chứng | Trạng thái | Thời gian | Chi tiết kết quả |',
+    '|---|---|---|---:|---|',
+    ...summary.gates.map(
+      (g) =>
+        `| \`${g.id}\` | ${g.title} | **${g.status}** | ${(g.durationMs / 1000).toFixed(1)}s | ${g.detail} |`,
+    ),
+    '',
+    '---',
+    '',
+    '## 2. Kết quả Unit / Integration / Component Tests & Độ phủ V8 Coverage',
+    '',
+    '| Workspace | Test Files | Tests Passed | Ghi chú |',
+    '|---|---:|---:|---|',
+  ];
+
+  for (const [ws, stat] of Object.entries(summary.testSummary.workspaces ?? {})) {
+    lines.push(`| \`${ws}\` | ${stat.files} | ${stat.tests} | 0 skip, 0 only |`);
+  }
+  lines.push(
+    `| **Tổng toàn Monorepo** | **${summary.testSummary.totalFiles}** | **${summary.testSummary.totalTests}** | **100% PASS** |`,
+  );
+
+  if (summary.coverage) {
+    lines.push('');
+    lines.push(
+      `- **Độ phủ dòng \`@gksk/shared\`**: **${summary.coverage.sharedLinesPct}%** (ngưỡng yêu cầu \`TEST-PLAN §7\`: \`>= 95%\`)`,
+    );
+    lines.push(
+      `- **Độ phủ dòng \`server/src/gksk\`**: **${summary.coverage.serverGkskLinesPct}%** (ngưỡng yêu cầu \`TEST-PLAN §7\`: \`>= 90%\`)`,
+    );
+    lines.push(
+      `- **Độ phủ dòng toàn \`@gksk/server\`**: **${summary.coverage.serverTotalLinesPct}%** (ngưỡng yêu cầu \`TEST-PLAN §7\`: \`>= 80%\`)`,
+    );
+  }
+
+  lines.push('');
+  lines.push('---');
+  lines.push('');
+  lines.push('## 3. Kiểm toán Phụ thuộc (`npm audit --omit=dev`)');
+  lines.push('');
+  const c = summary.auditOmitDev.counts ?? {};
+  lines.push(
+    `- Tổng hợp lỗ hổng runtime: \`critical=${c.critical ?? 0}\`, \`high=${c.high ?? 0}\`, \`moderate=${c.moderate ?? 0}\`, \`low=${c.low ?? 0}\`.`,
+  );
+  if (Array.isArray(summary.auditOmitDev.details) && summary.auditOmitDev.details.length > 0) {
+    for (const d of summary.auditOmitDev.details) {
+      lines.push(
+        `  - \`${d.package}\` (\`${d.severity}\`, \`${d.range}\`): ${d.advisories.join('; ') || 'phụ thuộc bắc cầu'}`,
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push('---');
+  lines.push('');
+  lines.push('## 4. Kiểm tra Pre-Flight `.env` (Chỉ-đọc, 0 rò rỉ bí mật)');
+  lines.push('');
+  const envCheck = summary.envPreFlight;
+  if (!envCheck?.envFilePresent) {
+    lines.push('- Chưa có file `.env` trên máy hiện tại.');
+  } else {
+    lines.push(`- \`APP_ENV\`: \`${envCheck.appEnv}\` · \`CSLT_ENV\`: \`${envCheck.csltEnv}\` · \`PORT\`: \`${envCheck.port}\``);
+    lines.push(`- \`ALLOW_INSECURE_COOKIE\`: \`${envCheck.allowInsecureCookie}\` · \`VITE_BASE_PATH\`: \`${envCheck.viteBasePath}\``);
+    lines.push(
+      `- **MSSQL**: configured=\`${envCheck.db.configured}\`, dbName=\`${envCheck.db.databaseName}\`, dùng user riêng (không phải \`sa\`)=\`${!envCheck.db.isUsingSa}\`, mật khẩu hợp lệ=\`${envCheck.db.hasNonPlaceholderPassword}\``,
+    );
+    lines.push(
+      `- **GKSK SYT**: host=\`${envCheck.gksk.baseUrlHost}\` (\`${envCheck.gksk.baseUrlProtocol}\`), CSYT=\`${envCheck.gksk.facilityId}\`, senderId=\`${envCheck.gksk.senderId}\`, usernameSet=\`${envCheck.gksk.usernameConfigured}\`, mật khẩu hợp lệ=\`${envCheck.gksk.hasNonPlaceholderPassword}\`, RSA=\`${envCheck.gksk.privateKeyConfigured}\``,
+    );
+    lines.push(
+      `- **Xác thực App**: loginUserSet=\`${envCheck.auth.loginUserConfigured}\`, passwordConfigured=\`${envCheck.auth.hasPasswordHash || envCheck.auth.hasPlainPassword}\`, sessionSecret>=32=\`${envCheck.auth.sessionSecretLengthOk}\``,
+    );
+    lines.push(
+      `- **CSLT & HIS**: hisConfigured=\`${envCheck.cslt.hisConfigured}\` (\`${envCheck.cslt.hisHost}\`), hisApiKey=\`${envCheck.cslt.hasHisApiKey}\`, csltHost=\`${envCheck.cslt.csltBaseUrlHost}\`, BasicAuth1=\`${envCheck.cslt.hasBasicAuthToken}\`, BasicAuth23=\`${envCheck.cslt.hasBasicAuthRefresh}\`, tách 2 khóa=\`${envCheck.cslt.csltBasicAuthSeparated}\``,
+    );
+    if (envCheck.warnings.length > 0) {
+      lines.push('- **Lưu ý trước khi đưa lên Production chính thức**:');
+      for (const w of envCheck.warnings) {
+        lines.push(`  - ⚠️ ${w}`);
+      }
+    } else {
+      lines.push('- ✅ Toàn bộ cấu hình `.env` sẵn sàng cho Production.');
+    }
+  }
+
+  lines.push('');
+  return `${lines.join('\n')}\n`;
+}
+
 async function main() {
   const overallStartMs = Date.now();
   await fsp.mkdir(EVIDENCE_DIR, { recursive: true });
@@ -201,7 +491,9 @@ async function main() {
     port3019: await isPortBusy(3019),
   };
 
-  log('=== BẮT ĐẦU KIỂM TOÁN & KIỂM CHỨNG TOÀN HỆ THỐNG GKSKLaiXe v1.3 ===');
+  log(
+    '=== BẮT ĐẦU KIỂM TOÁN & KIỂM CHỨNG TOÀN HỆ THỐNG GKSKLaiXe v1.3 (8 CỔNG) ===',
+  );
   log(
     `Trạng thái cổng trước kiểm tra: 3001=${devPortsBefore.port3001 ? 'BUSY' : 'FREE'}, 5173=${devPortsBefore.port5173 ? 'BUSY' : 'FREE'}, 3019=${devPortsBefore.port3019 ? 'BUSY' : 'FREE'}`,
   );
@@ -216,13 +508,15 @@ async function main() {
     devPortsBefore,
     staticAudit: {},
     testSummary: {},
+    coverage: {},
     auditOmitDev: {},
+    envPreFlight: {},
     screenshots: {},
     gates: gateResults,
   };
 
   // ---------------------------------------------------------------------------
-  // CỔNG 1: Kiểm toán tĩnh mã nguồn, Git & Phụ thuộc
+  // CỔNG 1: Kiểm toán tĩnh mã nguồn, Git, SQL, Console & Phụ thuộc
   // ---------------------------------------------------------------------------
   const gate1Start = Date.now();
   const gitTracked = runShellCommand('git ls-files');
@@ -264,7 +558,11 @@ async function main() {
     const advisories = viaItems
       .filter((v) => v && typeof v === 'object' && v.url)
       .map((v) => `${v.title} (${v.url})`);
-    if (info.severity === 'high' || info.severity === 'critical' || advisories.length > 0) {
+    if (
+      info.severity === 'high' ||
+      info.severity === 'critical' ||
+      advisories.length > 0
+    ) {
       auditDetails.push({
         package: pkgName,
         severity: info.severity,
@@ -284,15 +582,8 @@ async function main() {
       .map((d) => d.package)
       .join(', ');
     log(
-      `WARN [NPM-AUDIT] Phát hiện ${vuln.high} mục high (0 critical, ${vuln.moderate} moderate) do phụ thuộc bắc cầu cần breaking upgrade/downgrade (${highPkgs}). KHÔNG tự chạy npm audit fix --force.`,
+      `WARN [NPM-AUDIT] Phát hiện ${vuln.high} mục high (0 critical, ${vuln.moderate} moderate) do phụ thuộc bắc cầu (${highPkgs}). KHÔNG tự chạy npm audit fix --force.`,
     );
-    for (const item of auditDetails) {
-      if (item.advisories.length > 0) {
-        log(
-          `WARN [NPM-AUDIT]   - ${item.package} [${item.severity}]: ${item.advisories.join('; ')}`,
-        );
-      }
-    }
   }
 
   const srcDirs = [
@@ -340,6 +631,12 @@ async function main() {
             `Phát hiện hardcode quản trị "${token}" tại ${rel}`,
           );
         }
+      }
+      if (!isTestFile && rel.startsWith('server/src/')) {
+        assert(
+          !content.includes('console.log('),
+          `Phát hiện console.log() tại ${rel} (phải dùng pino logger)`,
+        );
       }
       if (!isTestFile && rel.startsWith('client/src/')) {
         assert(
@@ -402,19 +699,20 @@ async function main() {
     todoFixme: 0,
     skipOrOnlyTests: 0,
     hardcodedAdminTokens: 0,
+    serverConsoleLogs: 0,
     browserAlertOrConfirm: 0,
     migrationsVerified: expectedMigrations,
     dropOrTruncateSql: 0,
   };
   recordGate(
     'GATE-1',
-    'Kiểm toán tĩnh mã nguồn, Git & Phụ thuộc',
+    'Kiểm toán tĩnh mã nguồn, Git, SQL & Phụ thuộc',
     Date.now() - gate1Start,
-    `${scannedCodeFiles} file, 0 vi phạm bảo mật/hardcode/skip/only, 4 migration sạch, npm audit: critical=${vuln.critical}, high=${vuln.high} (WARN phụ thuộc bắc cầu), moderate=${vuln.moderate}`,
+    `${scannedCodeFiles} file sạch, 4 migration sạch, npm audit: critical=${vuln.critical}, high=${vuln.high} (bắc cầu), moderate=${vuln.moderate}`,
   );
 
   // ---------------------------------------------------------------------------
-  // CỔNG 2: Monorepo lint, typecheck, test, build
+  // CỔNG 2: Monorepo lint, typecheck, test, V8 coverage, build & quét lộ bí mật dist
   // ---------------------------------------------------------------------------
   const gate2Start = Date.now();
   const lintRes = runShellCommand(`${npmBin} run lint`);
@@ -430,10 +728,86 @@ async function main() {
   assert(testRes.status === 0, `npm test thất bại:\n${testRes.combined}`);
   const testSummary = parseWorkspaceTestSummary(testRes.combined);
   assert(
-    testSummary.totalFiles >= 33 && testSummary.totalTests >= 473,
+    testSummary.totalFiles >= 35 && testSummary.totalTests >= 490,
     `Số lượng test thấp hơn kỳ vọng: ${JSON.stringify(testSummary)}`,
   );
   summary.testSummary = testSummary;
+
+  // Đo V8 Coverage cho @gksk/shared và @gksk/server bằng vitest.mjs (tránh npx bị chặn ExecutionPolicy)
+  const sharedCovRes = runNodeScript([
+    VITEST_CLI,
+    'run',
+    '--root',
+    path.join(ROOT_DIR, 'packages', 'shared'),
+    '--coverage',
+  ]);
+  assert(
+    sharedCovRes.status === 0,
+    `Coverage @gksk/shared thất bại:\n${sharedCovRes.combined}`,
+  );
+  const sharedCovJson = JSON.parse(
+    await fsp.readFile(
+      path.join(ROOT_DIR, 'packages', 'shared', 'coverage', 'coverage-summary.json'),
+      'utf8',
+    ),
+  );
+  const sharedLinesPct = Number(sharedCovJson.total?.lines?.pct ?? 0);
+  assert(
+    sharedLinesPct >= 95,
+    `Độ phủ dòng @gksk/shared (${sharedLinesPct}%) < 95%`,
+  );
+
+  const serverCovRes = runNodeScript([
+    VITEST_CLI,
+    'run',
+    '--root',
+    path.join(ROOT_DIR, 'server'),
+    '--coverage.enabled=true',
+    '--coverage.provider=v8',
+    '--coverage.reporter=json-summary',
+    '--coverage.include=src/**/*.ts',
+    '--coverage.exclude=src/**/*.test.ts',
+  ]);
+  assert(
+    serverCovRes.status === 0,
+    `Coverage @gksk/server thất bại:\n${serverCovRes.combined}`,
+  );
+  const serverCovJson = JSON.parse(
+    await fsp.readFile(
+      path.join(ROOT_DIR, 'server', 'coverage', 'coverage-summary.json'),
+      'utf8',
+    ),
+  );
+  const serverTotalLinesPct = Number(serverCovJson.total?.lines?.pct ?? 0);
+  assert(
+    serverTotalLinesPct >= 80,
+    `Độ phủ dòng @gksk/server (${serverTotalLinesPct}%) < 80%`,
+  );
+
+  let gkskTotalLines = 0;
+  let gkskCoveredLines = 0;
+  for (const [fileKey, metrics] of Object.entries(serverCovJson)) {
+    if (fileKey === 'total') continue;
+    const normalizedKey = fileKey.replace(/\\/g, '/');
+    if (normalizedKey.includes('/server/src/gksk/')) {
+      gkskTotalLines += Number(metrics?.lines?.total ?? 0);
+      gkskCoveredLines += Number(metrics?.lines?.covered ?? 0);
+    }
+  }
+  const serverGkskLinesPct =
+    gkskTotalLines > 0
+      ? Number(((gkskCoveredLines / gkskTotalLines) * 100).toFixed(2))
+      : 0;
+  assert(
+    serverGkskLinesPct >= 90,
+    `Độ phủ dòng server/src/gksk (${serverGkskLinesPct}%) < 90%`,
+  );
+
+  summary.coverage = {
+    sharedLinesPct,
+    serverGkskLinesPct,
+    serverTotalLinesPct,
+  };
 
   const buildRes = runShellCommand(`${npmBin} run build`);
   assert(
@@ -452,16 +826,72 @@ async function main() {
     fs.existsSync(path.join(ROOT_DIR, 'client', 'dist', 'index.html')),
     'Thiếu client/dist/index.html sau npm run build',
   );
+
+  // Quét toàn bộ bundle client/dist/** đảm bảo 0 chứa chuỗi bí mật hay giá trị thật từ .env
+  const distFiles = await walkFiles(path.join(ROOT_DIR, 'client', 'dist'), [
+    '.html',
+    '.js',
+    '.css',
+  ]);
+  const secretMarkers = [
+    'DB_PASSWORD',
+    'SESSION_SECRET',
+    'APP_LOGIN_PASSWORD_HASH',
+    'GKSK_PASSWORD=',
+    'HIS_API_KEY=',
+    'CSLT_BASIC_AUTH_TOKEN=',
+    'CSLT_BASIC_AUTH_REFRESH=',
+    'BEGIN RSA PRIVATE KEY',
+  ];
+  const envPathForDistScan = path.join(ROOT_DIR, '.env');
+  const actualEnvSecrets = [];
+  if (fs.existsSync(envPathForDistScan)) {
+    const parsedEnv = dotenv.parse(await fsp.readFile(envPathForDistScan, 'utf8'));
+    for (const key of [
+      'DB_PASSWORD',
+      'GKSK_PASSWORD',
+      'SESSION_SECRET',
+      'APP_LOGIN_PASSWORD',
+      'APP_LOGIN_PASSWORD_HASH',
+      'HIS_API_KEY',
+      'CSHARP_API_KEY',
+      'CSLT_BASIC_AUTH_TOKEN',
+      'CSLT_BASIC_AUTH_REFRESH',
+    ]) {
+      const val = (parsedEnv[key] ?? '').trim();
+      if (val.length >= 6 && !val.startsWith('CHANGE_ME') && !val.startsWith('REPLACE_WITH')) {
+        actualEnvSecrets.push({ key, val });
+      }
+    }
+  }
+  for (const distFile of distFiles) {
+    const content = await fsp.readFile(distFile, 'utf8');
+    const relDist = path.relative(ROOT_DIR, distFile);
+    for (const marker of secretMarkers) {
+      assert(
+        !content.includes(marker),
+        `Phát hiện chuỗi nhạy cảm "${marker}" trong bundle ${relDist}`,
+      );
+    }
+    for (const item of actualEnvSecrets) {
+      assert(
+        !content.includes(item.val),
+        `Phát hiện giá trị bí mật của biến ${item.key} bị nhúng vào bundle ${relDist}`,
+      );
+    }
+  }
+
   recordGate(
     'GATE-2',
-    'Monorepo lint / typecheck / test / build',
+    'Monorepo lint / typecheck / test / V8 coverage / build',
     Date.now() - gate2Start,
-    `lint PASS, typecheck 4/4 PASS, test ${testSummary.totalFiles} files / ${testSummary.totalTests} tests PASS, build PASS (server/dist/index.js đúng gốc)`,
+    `lint/typecheck PASS, ${testSummary.totalFiles} files / ${testSummary.totalTests} tests PASS, Coverage shared=${sharedLinesPct}% (>=95%), server/gksk=${serverGkskLinesPct}% (>=90%), server=${serverTotalLinesPct}% (>=80%), build + dist scan 0 bí mật`,
   );
 
   // ---------------------------------------------------------------------------
-  // CỔNG 3: MssqlRepositories & 12 bảng gksk_* trên Stateful T-SQL Emulator
+  // CỔNG 3: MssqlRepositories 12 bảng gksk_* (Emulator) + Pre-Flight .env chỉ-đọc
   // ---------------------------------------------------------------------------
+  const gate3Start = Date.now();
   const isolatedMssqlEnv = {
     ...process.env,
     TEST_MSSQL_HOST: '',
@@ -486,22 +916,29 @@ async function main() {
       mssqlRes.combined.includes('PASS 100%: 12/12'),
     `test-mssql.ts không chạy đúng trên emulator hoặc thiếu 12/12:\n${mssqlRes.combined}`,
   );
-  const mssqlPassLine =
-    mssqlRes.combined
-      .split(/\r?\n/)
-      .find((line) => line.includes('PASS 100%: 12/12'))
-      ?.trim() ?? 'PASS 100%: 12/12';
+  const envPreFlight = await inspectEnvPreFlightReadOnly();
+  summary.envPreFlight = envPreFlight;
   recordGate(
     'GATE-3',
-    'MssqlRepositories & 12 bảng gksk_* (Stateful T-SQL Emulator)',
-    mssqlRes.durationMs,
-    mssqlPassLine,
+    'MssqlRepositories 12 bảng gksk_* (Emulator) & Pre-Flight .env chỉ-đọc',
+    Date.now() - gate3Start,
+    `Emulator PASS 12/12 trên 12 bảng + 8 chỉ mục; .env present=${envPreFlight.envFilePresent} (APP_ENV=${envCheckStr(envPreFlight.appEnv)}, CSLT_ENV=${envCheckStr(envPreFlight.csltEnv)}, warnings=${envPreFlight.warnings?.length ?? 0})`,
   );
 
   // ---------------------------------------------------------------------------
-  // CỔNG 4: Phân hệ 1 (GKSK Lái xe) Playwright E2E + Đóng gói Production S19
+  // CỔNG 4: Phân hệ 1 GKSK (XML/Golden/Excel/Zip + E2E 3/3 + Production S19)
   // ---------------------------------------------------------------------------
   const gate4Start = Date.now();
+  for (const scriptName of [
+    'verify-S4.ts',
+    'verify-S5.ts',
+    'verify-S10.ts',
+    'verify-S11.ts',
+  ]) {
+    const res = runNodeScript([TSX_CLI, path.join(ROOT_DIR, 'scripts', scriptName)]);
+    assert(res.status === 0, `${scriptName} thất bại:\n${res.combined}`);
+  }
+
   const e2eEnv = { ...process.env };
   delete e2eEnv.E2E_MOCK_PORT;
   delete e2eEnv.E2E_SERVER_PORT;
@@ -569,14 +1006,24 @@ async function main() {
   summary.screenshots.productionS19 = s19PngStats;
   recordGate(
     'GATE-4',
-    'Phân hệ 1 GKSK E2E (3/3 luồng) & Đóng gói Production 1 cổng S19',
+    'Phân hệ 1 GKSK (S4/S5/S10/S11 + E2E 3/3 + Production 1 cổng S19)',
     Date.now() - gate4Start,
-    `test:e2e 3 passed (${e2eRes.durationMs} ms, 0 PII log leak, Excel 29 cột), verify-S19 PASS (${s19Res.durationMs} ms)`,
+    `S4/S5/S10/S11 PASS, test:e2e 3 passed (0 PII log leak, Excel 29 cột), verify-S19 PASS`,
   );
 
   // ---------------------------------------------------------------------------
-  // CỔNG 5: Phân hệ 2 Lưu trú & Tạm trú CSLT v1.5 (CSLT-S7)
+  // CỔNG 5: Phân hệ 2 Lưu trú & Tạm trú CSLT v1.5 (CSLT-S6 + CSLT-S7)
   // ---------------------------------------------------------------------------
+  const gate5Start = Date.now();
+  const csltS6Res = runNodeScript([
+    TSX_CLI,
+    path.join(ROOT_DIR, 'scripts', 'verify-CSLT-S6.ts'),
+  ]);
+  assert(
+    csltS6Res.status === 0,
+    `verify-CSLT-S6.ts thất bại:\n${csltS6Res.combined}`,
+  );
+
   const csltRes = runNodeScript([
     path.join(ROOT_DIR, 'scripts', 'verify-CSLT-S7.mjs'),
   ]);
@@ -600,9 +1047,9 @@ async function main() {
   summary.screenshots.csltS7 = csltPngStats;
   recordGate(
     'GATE-5',
-    'Phân hệ 2 Lưu trú CSLT v1.5 toàn trình (CSLT-S7)',
-    csltRes.durationMs,
-    `12/12 hạng mục CSLT-S7 PASS, đủ 8 ảnh PNG, 2 mẫu Excel BCA + 1 đối soát, quét bảo mật log 0 rò rỉ`,
+    'Phân hệ 2 Lưu trú CSLT v1.5 (CSLT-S6 + CSLT-S7)',
+    Date.now() - gate5Start,
+    `CSLT-S6 PASS 5/5, CSLT-S7 PASS 12/12, đủ 8 ảnh PNG, 3 file Excel BCA/Đối soát, 0 rò rỉ log`,
   );
 
   // ---------------------------------------------------------------------------
@@ -655,13 +1102,64 @@ async function main() {
   );
 
   // ---------------------------------------------------------------------------
-  // CỔNG 7: Bảo toàn phiên dev của người dùng
+  // CỔNG 7: Giao diện hợp nhất v1.3 & Triển khai IIS Subpath /KSKLaiXe + LAN HTTP
   // ---------------------------------------------------------------------------
   const gate7Start = Date.now();
+  for (const uiScript of [
+    'verify-CR-20261230-ui-unified-prod-banner.mjs',
+    'verify-CR-20261230-ui-unified-brand-logo-banner.mjs',
+    'verify-CR-20261230-ui-gksk-unified-import-menu.mjs',
+  ]) {
+    const res = runNodeScript([path.join(ROOT_DIR, 'scripts', uiScript)]);
+    assert(res.status === 0, `${uiScript} thất bại:\n${res.combined}`);
+  }
+
+  const subpathRes = runNodeScript([
+    path.join(ROOT_DIR, 'scripts', 'verify-CR-20261126-iis-subpath.mjs'),
+  ]);
+  assert(
+    subpathRes.status === 0,
+    `verify-CR-20261126-iis-subpath.mjs thất bại:\n${subpathRes.combined}`,
+  );
+  const subpathPngStats = await verifyPngList(
+    path.join(ROOT_DIR, 'docs', 'evidence', 'CR-20261126-iis-subpath'),
+    [
+      '01-subpath-login-http-prod.png',
+      '02-subpath-reconcile-authenticated.png',
+      '03-subpath-import-page.png',
+      '04-subpath-cslt-module.png',
+    ],
+  );
+  summary.screenshots.iisSubpath = subpathPngStats;
+  recordGate(
+    'GATE-7',
+    'Giao diện hợp nhất v1.3 & Triển khai IIS Subpath /KSKLaiXe (LAN HTTP)',
+    Date.now() - gate7Start,
+    `3 kịch bản UI hợp nhất PASS (18 ảnh) + IIS Subpath /KSKLaiXe & ALLOW_INSECURE_COOKIE=true PASS (4 ảnh PNG)`,
+  );
+
+  // ---------------------------------------------------------------------------
+  // CỔNG 8: Bảo toàn môi trường & Kiểm tra trạng thái sạch sau build
+  // ---------------------------------------------------------------------------
+  const gate8Start = Date.now();
+  const distIndexHtml = await fsp.readFile(
+    path.join(ROOT_DIR, 'client', 'dist', 'index.html'),
+    'utf8',
+  );
+  assert(
+    distIndexHtml.includes('"/assets/') &&
+      !distIndexHtml.includes('"/KSKLaiXe/assets/'),
+    'client/dist/index.html chưa được khôi phục về bản build gốc mặc định (VITE_BASE_PATH="")',
+  );
+
   const devPortsAfter = {
     port3001: await isPortBusy(3001),
     port5173: await isPortBusy(5173),
+    port3019: await isPortBusy(3019),
+    port4010: await isPortBusy(4010),
   };
+  assert(!devPortsAfter.port3019, 'Cổng tạm 3019 vẫn bị chiếm sau kiểm tra');
+  assert(!devPortsAfter.port4010, 'Cổng tạm 4010 vẫn bị chiếm sau kiểm tra');
   if (devPortsBefore.port3001) {
     assert(
       devPortsAfter.port3001,
@@ -676,10 +1174,10 @@ async function main() {
   }
   summary.devPortsAfter = devPortsAfter;
   recordGate(
-    'GATE-7',
-    'Bảo toàn phiên dev đang mở của người dùng',
-    Date.now() - gate7Start,
-    `3001=${devPortsAfter.port3001 ? 'BUSY (nguyên vẹn)' : 'FREE'}, 5173=${devPortsAfter.port5173 ? 'BUSY (nguyên vẹn)' : 'FREE'}`,
+    'GATE-8',
+    'Bảo toàn môi trường, cổng tạm & trạng thái build sạch',
+    Date.now() - gate8Start,
+    `client/dist sạch (root /), cổng tạm 3019/4010 FREE, cổng dev 3001=${devPortsAfter.port3001 ? 'BUSY' : 'FREE'}, 5173=${devPortsAfter.port5173 ? 'BUSY' : 'FREE'}`,
   );
 
   const totalDurationMs = Date.now() - overallStartMs;
@@ -687,7 +1185,7 @@ async function main() {
   summary.status = 'PASS';
 
   log(
-    `=== HOÀN TẤT KIỂM TOÁN TOÀN HỆ THỐNG: 7/7 CỔNG PASS (${totalDurationMs} ms) ===`,
+    `=== HOÀN TẤT KIỂM TOÁN TOÀN HỆ THỐNG: 8/8 CỔNG PASS (${totalDurationMs} ms) ===`,
   );
   await fsp.writeFile(VERIFY_OUTPUT_PATH, `${logLines.join('\n')}\n`, 'utf8');
   await fsp.writeFile(
@@ -695,6 +1193,11 @@ async function main() {
     `${JSON.stringify(summary, null, 2)}\n`,
     'utf8',
   );
+  await fsp.writeFile(REPORT_MD_PATH, buildMarkdownReport(summary), 'utf8');
+}
+
+function envCheckStr(val) {
+  return typeof val === 'string' && val.length > 0 ? val : 'unset';
 }
 
 main().catch(async (err) => {

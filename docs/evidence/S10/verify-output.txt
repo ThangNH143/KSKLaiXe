@@ -1,11 +1,11 @@
 # Báo cáo Kiểm chứng Bước S10 — API Danh sách đối soát, Chi tiết chỉ đọc, Xuất XML (`.xml` & `.zip`) và Xuất Excel đối soát
 
-- **Thời gian thực thi**: `2026-11-25T01:34:08.572Z`
+- **Thời gian thực thi**: `2026-12-30T06:29:33.452Z`
 - **Kho dữ liệu**: `InMemoryRepositories` (tuân thủ quy tắc bảo vệ MSSQL đang vận hành).
 - **3 file bằng chứng thực tế đã sinh**:
   1. `docs/evidence/S10/TEST_75001_0001.xml` (1011 bytes UTF-8)
   2. `docs/evidence/S10/GKSK_XML_batch.zip` (1860 bytes — đóng gói 3 file XML hợp lệ)
-  3. `docs/evidence/S10/GKSK_doi_soat_sample.xlsx` (8913 bytes — 29 cột = 23 cột gốc định dạng Text `@` + 6 cột đối soát)
+  3. `docs/evidence/S10/GKSK_doi_soat_sample.xlsx` (8915 bytes — 29 cột = 23 cột gốc định dạng Text `@` + 6 cột đối soát)
 
 ---
 

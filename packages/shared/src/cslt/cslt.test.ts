@@ -36,7 +36,9 @@ import {
   normalizeCsltResidenceType,
   normalizeCsltStayReason,
   normalizeHisRowToCsltCase,
+  parseCsltDateTime,
   parseDobForCslt,
+  parseYmd,
   sha256HexLower,
   validateCsltCaseStatic,
   validateCsltChangeDate,
@@ -761,5 +763,481 @@ describe('CSLT validate — Tương đối UTC+7, TS/GH (Q16/Q22) & Chống trù
     expect(nnDup.size).toBe(1);
     expect(nnDup.get(2)?.code).toBe('CSLT_DUPLICATE_IN_BATCH');
     expect(nnDup.get(2)?.field).toBe('soHc');
+
+    // Dòng trống giấy tờ bỏ qua không đánh dấu trùng
+    const emptyDup = findCsltBatchDuplicates([
+      { qt: 291, soGiayTo: '' },
+      { qt: 291, soGiayTo: '   ' },
+      { qt: 0, soHoChieu: '' },
+      { qt: 0, soHoChieu: 'TESTP1', quocTich: 'USA' },
+      { qt: 0, soHoChieu: 'TESTP1', quocTich: 'USA' },
+    ]);
+    expect(emptyDup.size).toBe(1);
+    expect(emptyDup.get(4)?.field).toBe('soHoChieu');
+  });
+
+  it('26. Phủ đầy đủ nhánh validateCsltCaseStatic, validateCsltDeclare và validateCsltChangeDate (VN & NNN)', () => {
+    const baseVn = normalizeHisRowToCsltCase(
+      {
+        SoBenhAn: 'TESTBA_V1',
+        TenBenhNhan: 'TEST NGUYEN VAN A',
+        GioiTinh: '0',
+        NgaySinh: '1990-05-15',
+        LoaiGT: 1,
+        SoGiayTo: '075090001234',
+        TuNgay: '2026-12-28 08:00:00',
+        DenNgay: '2026-12-29 17:00:00',
+        Khoa: 'Khoa Noi',
+      },
+      291,
+    );
+
+    // Các lỗi chung (thiếu hoTen, gioiTinh, ngaySinh, soPhong, ngayDen, ngayDi, ngayDi < ngayDen)
+    const missingAllCommon = validateCsltCaseStatic({
+      ...baseVn,
+      hoTen: ' ',
+      gioiTinh: 'X',
+      ngayThangNamSinhStr: '1990-02-30',
+      soPhong: '',
+      ngayDenCsltStr: '',
+      ngayDiDuKienStr: '',
+      noiCuTru: 0,
+      lyDoCuTru: 0,
+      loaiGiayTo: 99,
+      soGiayTo: '',
+    }).map((i) => i.code);
+    expect(missingAllCommon).toEqual(
+      expect.arrayContaining([
+        'CSLT_HOTEN_MISSING',
+        'CSLT_GIOITINH_INVALID',
+        'CSLT_NGAYSINH_INVALID',
+        'CSLT_SO_PHONG_MISSING',
+        'CSLT_NGAY_DEN_MISSING',
+        'CSLT_NGAY_DI_MISSING',
+        'CSLT_LOAI_GIAY_TO_INVALID',
+        'CSLT_SO_GIAY_TO_MISSING',
+        'CSLT_LY_DO_CU_TRU_INVALID',
+        'CSLT_NOI_CU_TRU_INVALID',
+      ]),
+    );
+
+    // Sai định dạng ngày đến/đi & ngày đi trước ngày đến & ký tự đặc biệt khi loaiGiayTo không hợp lệ
+    const invalidDatesAndOrder = validateCsltCaseStatic({
+      ...baseVn,
+      ngayDenCsltStr: '2026-12-29 12:00:00',
+      ngayDiDuKienStr: '2026-12-28 12:00:00',
+      loaiGiayTo: 99,
+      soGiayTo: 'ABC-123!',
+    }).map((i) => i.code);
+    expect(invalidDatesAndOrder).toContain('CSLT_NGAY_DI_BEFORE_NGAY_DEN');
+    expect(invalidDatesAndOrder).toContain('CSLT_SO_GIAY_TO_FORMAT_INVALID');
+
+    const badDateStrings = validateCsltCaseStatic({
+      ...baseVn,
+      ngayDenCsltStr: 'invalid-dt',
+      ngayDiDuKienStr: '2026/12/29',
+    }).map((i) => i.code);
+    expect(badDateStrings).toContain('CSLT_NGAY_DEN_INVALID');
+    expect(badDateStrings).toContain('CSLT_NGAY_DI_INVALID');
+
+    // Kiểm tra từng loại giấy tờ VN 1..8
+    const docCases: Array<[number, string, boolean]> = [
+      [1, '075090001234', true],
+      [1, '07509000123', false],
+      [2, '271234567', true],
+      [2, '1234567890', false],
+      [3, 'GPLX750012345678', true],
+      [3, 'A'.repeat(21), false],
+      [4, 'P12345678', true],
+      [4, 'P1234567890', false],
+      [5, 'KS123456', true],
+      [6, 'DN4750123456789', true],
+      [6, 'B'.repeat(21), false],
+      [7, 'DD075090001234', true],
+      [8, '075090001234', true],
+      [8, '12345', false],
+    ];
+    for (const [docType, docVal, shouldBeValid] of docCases) {
+      const codes = validateCsltCaseStatic({
+        ...baseVn,
+        loaiGiayTo: docType,
+        soGiayTo: docVal,
+      }).map((i) => i.code);
+      if (shouldBeValid) {
+        expect(codes).not.toContain('CSLT_SO_GIAY_TO_FORMAT_INVALID');
+      } else {
+        expect(codes).toContain('CSLT_SO_GIAY_TO_FORMAT_INVALID');
+      }
+    }
+
+    // Nhánh NNN thiếu/sai toàn bộ trường bắt buộc
+    const baseNn = normalizeHisRowToCsltCase(
+      {
+        SoBenhAn: 'TESTBANN_V1',
+        TenBenhNhan: 'TEST JOHN DOE',
+        GioiTinh: '0',
+        NgaySinh: '1988-03-04',
+        QuocTich: 'USA',
+        SoHoChieu: 'TESTP123',
+        TuNgay: '2026-12-28 08:00:00',
+        DenNgay: '2026-12-29 17:00:00',
+        TamTruDen: '2027-01-10',
+        Khoa: 'Khoa Ngoai',
+      },
+      0,
+    );
+    const badNn = validateCsltCaseStatic({
+      ...baseNn,
+      quocTich: '',
+      soHoChieu: '',
+      loaiNgayThangNamSinh: 'M' as unknown as 'D',
+      thoiHanTamTruStr: '',
+    }).map((i) => i.code);
+    expect(badNn).toEqual(
+      expect.arrayContaining([
+        'CSLT_QUOC_TICH_MISSING',
+        'CSLT_SO_HO_CHIEU_MISSING',
+        'CSLT_LOAI_NGAY_SINH_INVALID',
+        'CSLT_THOI_HAN_TAM_TRU_MISSING',
+      ]),
+    );
+
+    const badNnFormats = validateCsltCaseStatic({
+      ...baseNn,
+      soHoChieu: 'PASS 123!',
+      thoiHanTamTruStr: '2027-01-10',
+    }).map((i) => i.code);
+    expect(badNnFormats).toContain('CSLT_SO_HO_CHIEU_FORMAT_INVALID');
+    expect(badNnFormats).toContain('CSLT_THOI_HAN_TAM_TRU_INVALID');
+
+    // validateCsltDeclare: quá hạn ngày đi, ngày đến tương lai, hết hạn tạm trú NNN, resolve now
+    const declareIssues = validateCsltDeclare(
+      {
+        ...baseNn,
+        ngayDenCsltStr: '2026-12-29 08:00:00',
+        ngayDiDuKienStr: '2026-12-26 23:59:59',
+        thoiHanTamTruStr: '2026-12-27 23:59:59',
+      },
+      { now: Date.parse('2026-12-28T03:00:00.000Z') }, // 10:00 VN ngày 2026-12-28
+    ).map((i) => i.code);
+    expect(declareIssues).toEqual(
+      expect.arrayContaining([
+        'CSLT_ARRIVAL_IN_FUTURE',
+        'CSLT_DEPARTURE_EXPIRED',
+        'CSLT_TEMP_STAY_EXPIRED',
+      ]),
+    );
+
+    // validateCsltChangeDate: các lỗi loại, giấy tờ VN/NNN, thiếu/sai thoiGianStr, <= ngayDi, tamTruVn
+    const badChangeVn = validateCsltChangeDate({
+      fields: { ...baseVn, loaiGiayTo: 9, soGiayTo: '' },
+      status: 'sent',
+      loai: 'INVALID',
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeVn).toEqual(
+      expect.arrayContaining([
+        'CSLT_DOI_NGAY_LOAI_INVALID',
+        'CSLT_LOAI_GIAY_TO_OTHER_NOT_ALLOWED_API',
+        'CSLT_SO_GIAY_TO_MISSING',
+      ]),
+    );
+
+    const badChangeVn2 = validateCsltChangeDate({
+      fields: { ...baseVn, loaiGiayTo: 0, soGiayTo: '123' },
+      status: 'extended',
+      loai: 'GH',
+      thoiGianStr: '',
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeVn2).toContain('CSLT_LOAI_GIAY_TO_INVALID');
+    expect(badChangeVn2).toContain('CSLT_EXTEND_TIME_MISSING');
+
+    const badChangeVn3 = validateCsltChangeDate({
+      fields: { ...baseVn, loaiGiayTo: 1, soGiayTo: '123' },
+      status: 'sent',
+      loai: 'GH',
+      thoiGianStr: 'bad-time',
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeVn3).toContain('CSLT_SO_GIAY_TO_FORMAT_INVALID');
+    expect(badChangeVn3).toContain('CSLT_EXTEND_TIME_INVALID');
+
+    const badChangeNotAfter = validateCsltChangeDate({
+      fields: baseVn,
+      status: 'sent',
+      loai: 'GH',
+      thoiGianStr: '2026-12-29 17:00:00', // bằng ngayDiDuKienStr hiện tại
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeNotAfter).toContain('CSLT_EXTEND_NOT_AFTER_CURRENT');
+
+    const badChangeNn = validateCsltChangeDate({
+      fields: { ...baseNn, soHoChieu: '', quocTich: '' },
+      status: 'sent',
+      loai: 'GH',
+      thoiGianStr: '2026-12-30 23:59:59',
+      thoiHanTamTruVnStr: 'not-a-dt',
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeNn).toEqual(
+      expect.arrayContaining([
+        'CSLT_SO_HO_CHIEU_MISSING',
+        'CSLT_QUOC_TICH_MISSING',
+        'CSLT_EXTEND_VN_STAY_INVALID',
+      ]),
+    );
+
+    const badChangeNnFormat = validateCsltChangeDate({
+      fields: { ...baseNn, soHoChieu: 'AB-12!' },
+      status: 'sent',
+      loai: 'TS',
+      todayVnYmd: '2026-12-28',
+    }).map((i) => i.code);
+    expect(badChangeNnFormat).toContain('CSLT_SO_HO_CHIEU_FORMAT_INVALID');
+  });
+
+  it('27. Phủ đầy đủ nhánh ngày giờ, parseDob, danh mục, gộp Non-empty Merge & payload builders', () => {
+    const fixedMs = Date.parse('2026-12-28T03:00:00.000Z');
+    expect(getVietnamTodayYmd(fixedMs)).toBe('2026-12-28');
+    expect(getVietnamYesterdayYmd(fixedMs)).toBe('2026-12-27');
+    expect(addCalendarDays('2026-12-28', 4)).toBe('2027-01-01');
+    expect(diffCalendarDays('2026-12-28', '2027-01-02')).toBe(5);
+    expect(() => addCalendarDays('bad-ymd', 1)).toThrow();
+    expect(() => diffCalendarDays('bad-ymd', '2026-12-28')).toThrow();
+    expect(parseYmd('2026-02-29')).toBeNull();
+    expect(parseCsltDateTime('2026-12-28 25:00:00')).toBeNull();
+
+    // formatDateTimeForCslt & formatDateDMY trên Date, Excel serial, ISO, dd/MM/yyyy, YYYYMMDD, MM/yyyy
+    expect(formatDateTimeForCslt(null)).toBe('');
+    expect(formatDateTimeForCslt(new Date('invalid'))).toBe('Invalid Date');
+    expect(
+      formatDateTimeForCslt(new Date(Date.UTC(2026, 11, 28, 0, 0, 0)), '23:59:59'),
+    ).toBe('2026-12-28 23:59:59');
+    expect(
+      formatDateTimeForCslt(new Date(Date.UTC(2026, 11, 28, 9, 15, 30)), '00:00:00'),
+    ).toBe('2026-12-28 09:15:30');
+    expect(formatDateTimeForCslt(46384, '00:00:00')).toBe('2026-12-28 00:00:00');
+    expect(formatDateTimeForCslt(46384.5, '00:00:00')).toBe('2026-12-28 12:00:00');
+    expect(formatDateTimeForCslt(0)).toBe('0');
+    expect(formatDateTimeForCslt('2026-12-28T01:30:00Z')).toBe('2026-12-28 08:30:00');
+    expect(formatDateTimeForCslt('2026-02-30')).toBe('2026-02-30');
+    expect(formatDateTimeForCslt('2026-12-28 25:10')).toBe('2026-12-28 25:10');
+    expect(formatDateTimeForCslt('28/12/2026 14:20:05')).toBe('2026-12-28 14:20:05');
+    expect(formatDateTimeForCslt('31/02/2026')).toBe('31/02/2026');
+    expect(formatDateTimeForCslt('28/12/2026 25:00')).toBe('28/12/2026 25:00');
+    expect(formatDateTimeForCslt('20261228', '23:59:59')).toBe('2026-12-28 23:59:59');
+    expect(formatDateTimeForCslt('20260230')).toBe('20260230');
+    expect(formatDateTimeForCslt('khong-hop-le')).toBe('khong-hop-le');
+
+    expect(formatDateDMY(null)).toBe('');
+    expect(formatDateDMY(new Date('invalid'))).toBe('Invalid Date');
+    expect(formatDateDMY(new Date(Date.UTC(1990, 4, 21)))).toBe('21/05/1990');
+    expect(formatDateDMY(1990)).toBe('1990');
+    expect(formatDateDMY(33014)).toBe('21/05/1990');
+    expect(formatDateDMY('')).toBe('');
+    expect(formatDateDMY('1990')).toBe('1990');
+    expect(formatDateDMY('5/1990')).toBe('05/1990');
+    expect(formatDateDMY('13/1990')).toBe('13/1990');
+    expect(formatDateDMY('1990-05-21')).toBe('21/05/1990');
+    expect(formatDateDMY('bad-date')).toBe('bad-date');
+
+    // parseDobForCslt
+    expect(parseDobForCslt(null)).toEqual({
+      dateStr: '',
+      precision: 'D',
+      display: '',
+      rawPrecisionDisplay: '',
+    });
+    expect(parseDobForCslt(1988).dateStr).toBe('1988-01-01');
+    expect(parseDobForCslt(33014, 'Y')).toMatchObject({
+      dateStr: '1990-01-01',
+      precision: 'Y',
+      display: '1990',
+    });
+    expect(parseDobForCslt(33014, 'M')).toMatchObject({
+      dateStr: '1990-01-01',
+      precision: 'Y',
+      display: '05/1990',
+      rawPrecisionDisplay: 'M - Tháng',
+    });
+    expect(parseDobForCslt(33014, 'D')).toMatchObject({
+      dateStr: '1990-05-21',
+      precision: 'D',
+      display: '21/05/1990',
+    });
+    expect(parseDobForCslt(new Date('invalid')).dateStr).toBe('Invalid Date');
+    expect(parseDobForCslt(new Date(Date.UTC(1990, 4, 21)), 'Y').display).toBe('1990');
+    expect(parseDobForCslt(new Date(Date.UTC(1990, 4, 21)), 'M').display).toBe('05/1990');
+    expect(parseDobForCslt(new Date(Date.UTC(1990, 4, 21)), 'D').display).toBe('21/05/1990');
+    expect(parseDobForCslt('').dateStr).toBe('');
+    expect(parseDobForCslt('1800').dateStr).toBe('1800');
+    expect(parseDobForCslt('05/1990').rawPrecisionDisplay).toBe('M - Tháng');
+    expect(parseDobForCslt('13/1990').dateStr).toBe('13/1990');
+    expect(parseDobForCslt('1990-05').display).toBe('05/1990');
+    expect(parseDobForCslt('1990-13').dateStr).toBe('1990-13');
+    expect(parseDobForCslt('21/05/1990', 'Y').dateStr).toBe('1990-01-01');
+    expect(parseDobForCslt('21/05/1990', 'M').display).toBe('05/1990');
+    expect(parseDobForCslt('abc', 'M').precision).toBe('Y');
+
+    // normalizeCsltGender, DocType, ResidenceType, StayReason, Nationality, ProvinceAndWard
+    expect(normalizeCsltGender(null).code).toBe('');
+    expect(normalizeCsltGender(0).code).toBe('M');
+    expect(normalizeCsltGender(1).code).toBe('F');
+    expect(normalizeCsltGender(9).code).toBe('');
+    expect(normalizeCsltGender('').code).toBe('');
+    expect(normalizeCsltGender('Male').code).toBe('M');
+    expect(normalizeCsltGender('F - nu').code).toBe('F');
+
+    expect(normalizeCsltDocumentType(null).id).toBeNull();
+    expect(normalizeCsltDocumentType(1).id).toBe(1);
+    expect(normalizeCsltDocumentType(99).id).toBe(99);
+    expect(normalizeCsltDocumentType('').id).toBeNull();
+    expect(normalizeCsltDocumentType('2 - CMND').id).toBe(2);
+    expect(normalizeCsltDocumentType('99 - La').id).toBe(99);
+    expect(normalizeCsltDocumentType('Can cuoc cong dan').id).toBe(1);
+    expect(normalizeCsltDocumentType('Chung minh nhan dan').id).toBe(2);
+    expect(normalizeCsltDocumentType('Giay phep lai xe').id).toBe(3);
+    expect(normalizeCsltDocumentType('Ho chieu').id).toBe(4);
+    expect(normalizeCsltDocumentType('Giay khai sinh').id).toBe(5);
+    expect(normalizeCsltDocumentType('The bao hiem y te').id).toBe(6);
+    expect(normalizeCsltDocumentType('So dinh danh').id).toBe(7);
+    expect(normalizeCsltDocumentType('The can cuoc').id).toBe(8);
+    expect(normalizeCsltDocumentType('Giay to khac').id).toBe(9);
+    expect(normalizeCsltDocumentType('Unknown doc').id).toBeNull();
+
+    expect(normalizeCsltResidenceType(null).id).toBeNull();
+    expect(normalizeCsltResidenceType(1).id).toBe(1);
+    expect(normalizeCsltResidenceType(9).id).toBe(9);
+    expect(normalizeCsltResidenceType('').id).toBeNull();
+    expect(normalizeCsltResidenceType('2 - Tam tru').id).toBe(2);
+    expect(normalizeCsltResidenceType('9 - Khong ro').id).toBe(9);
+    expect(normalizeCsltResidenceType('Thuong tru').id).toBe(1);
+    expect(normalizeCsltResidenceType('Tam tru').id).toBe(2);
+    expect(normalizeCsltResidenceType('Noi o khac').id).toBe(3);
+    expect(normalizeCsltResidenceType('La').id).toBeNull();
+
+    expect(normalizeCsltStayReason(null).id).toBe(18);
+    expect(normalizeCsltStayReason(19).id).toBe(19);
+    expect(normalizeCsltStayReason(99).id).toBe(99);
+    expect(normalizeCsltStayReason('').id).toBe(18);
+    expect(normalizeCsltStayReason('2 - Cong tac').id).toBe(2);
+    expect(normalizeCsltStayReason('99 - La').id).toBe(99);
+    expect(normalizeCsltStayReason('Kham benh').id).toBe(18);
+    expect(normalizeCsltStayReason('Du lich').id).toBe(1);
+    expect(normalizeCsltStayReason('Cong tac').id).toBe(2);
+    expect(normalizeCsltStayReason('Hoc tap').id).toBe(3);
+    expect(normalizeCsltStayReason('Tham vieng').id).toBe(4);
+    expect(normalizeCsltStayReason('Hoi nghi').id).toBe(5);
+    expect(normalizeCsltStayReason('Tham than').id).toBe(6);
+    expect(normalizeCsltStayReason('Tu thien').id).toBe(7);
+    expect(normalizeCsltStayReason('Lao dong').id).toBe(19);
+    expect(normalizeCsltStayReason('Khac').id).toBe(20);
+    expect(normalizeCsltStayReason('Khong ro').id).toBeNull();
+
+    expect(normalizeCsltNationality('', 291).code).toBe('VNM');
+    expect(normalizeCsltNationality('', 0).code).toBe('');
+    expect(normalizeCsltNationality('VN - Vietnam', 0)).toEqual({
+      code: 'VNM',
+      display: 'VNM - Vietnam',
+    });
+    expect(normalizeCsltNationality('DEU', 0)).toEqual({
+      code: 'D',
+      display: 'D',
+    });
+    expect(normalizeCsltNationality('DEU - Germany', 0)).toEqual({
+      code: 'D',
+      display: 'D - Germany',
+    });
+    expect(normalizeCsltNationality('VNM', 0).display).toBe('VNM - Viet Nam');
+    expect(normalizeCsltNationality('KOR', 0)).toEqual({
+      code: 'KOR',
+      display: 'KOR',
+    });
+
+    expect(normalizeCsltProvinceAndWard('713', '713926041 - Phường Tân Phong')).toMatchObject({
+      maTT: '713',
+      maPX: '713926041',
+    });
+    expect(normalizeCsltProvinceAndWard('75', '713926041').maTT).toBe('713');
+    expect(normalizeCsltProvinceAndWard('', '713926041').maTT).toBe('713');
+
+    // mergeCsltCaseFields & Payload Builders kèm ảnh Base64 + lyDoChiTiet=20
+    const existing = normalizeHisRowToCsltCase(
+      {
+        SoBenhAn: 'TESTBA_M1',
+        TenBenhNhan: 'TEST MERGE',
+        GioiTinh: '0',
+        NgaySinh: '1990-01-01',
+        LoaiGT: 1,
+        SoGiayTo: '075090001234',
+        NoiCuTru: 1,
+        Tinh: '713',
+        Xa: '713926041',
+        DiaChiChiTiet: '123 Duong A',
+        SoDienThoai: '0901234567',
+        GhiChu: 'Ghi chu cu',
+        TuNgay: '2026-12-28 08:00:00',
+        DenNgay: '2026-12-30 23:59:59',
+        LyDoLuuTru: 20,
+        NhapLyDo: 'Cham soc dac biet',
+        Khoa: 'Khoa Noi',
+      },
+      291,
+    );
+    existing.anhTruocB64 = 'BASE64_FRONT';
+    existing.anhSauB64 = 'BASE64_BACK';
+    existing.anhHoChieuB64 = 'BASE64_PP';
+
+    const emptyIncoming = normalizeHisRowToCsltCase(
+      { SoBenhAn: 'TESTBA_M1', TenBenhNhan: 'TEST MERGE', Khoa: 'Khoa Noi' },
+      291,
+    );
+    emptyIncoming.lyDoCuTru = null;
+    emptyIncoming.lyDoCuTruDisplay = '';
+    const mergedKeep = mergeCsltCaseFields(existing, emptyIncoming, {
+      overwriteEmpty: false,
+    });
+    expect(mergedKeep.ngayDiDuKienStr).toBe('2026-12-30 23:59:59');
+    expect(mergedKeep.anhTruocB64).toBe('BASE64_FRONT');
+    expect(mergedKeep.anhSauB64).toBe('BASE64_BACK');
+    expect(mergedKeep.anhHoChieuB64).toBe('BASE64_PP');
+
+    const mergedOverwrite = mergeCsltCaseFields(existing, emptyIncoming, {
+      overwriteEmpty: true,
+    });
+    expect(mergedOverwrite.ngayDiDuKienStr).toBe('');
+
+    const api5 = buildCsltApi5PayloadItem(existing);
+    expect(api5.soDienThoai).toBe('0901234567');
+    expect(api5.ghiChu).toBe('Ghi chu cu');
+    expect(api5.noiCuTru).toBe(1);
+    expect(api5.maTT).toBe('713');
+    expect(api5.maPX).toBe('713926041');
+    expect(api5.diaChi).toBe('123 Duong A');
+    expect(api5.lyDoChiTiet).toBe('Cham soc dac biet');
+    expect(api5.anhTruocB64).toBe('BASE64_FRONT');
+    expect(api5.anhSauB64).toBe('BASE64_BACK');
+
+    const nnWithImg: CsltCaseFields = {
+      ...normalizeHisRowToCsltCase(
+        {
+          SoBenhAn: 'TESTBANN_IMG',
+          TenBenhNhan: 'TEST NN IMG',
+          GioiTinh: '1',
+          NgaySinh: '1992-04-05',
+          QuocTich: 'USA',
+          SoHoChieu: 'TESTP999',
+          TuNgay: '2026-12-28 08:00:00',
+          DenNgay: '2026-12-30 23:59:59',
+          TamTruDen: '2027-01-15 23:59:59',
+          Khoa: 'Khoa Ngoai',
+        },
+        0,
+      ),
+      anhHoChieuB64: 'BASE64_PASSPORT',
+    };
+    const api4 = buildCsltApi4PayloadItem(nnWithImg);
+    expect(api4.anhHoChieuB64).toBe('BASE64_PASSPORT');
   });
 });

@@ -1,22 +1,22 @@
 ========================================================================
 BIEN BAN KIEM CHUNG CSLT-S6 — FRONTEND LUU TRU (/cslt) & CAU HINH NONG
-Thoi diem: 2026-12-28T00:59:37.931Z
+Thoi diem: 2026-12-30T06:30:19.027Z
 ========================================================================
 
 [1/5] Kiem tra danh sach tep ma nguon & component tests...
   PASS  client/src/api/cslt.ts (15973 bytes)
   PASS  client/src/api/system.ts (3841 bytes)
-  PASS  client/src/api/index.ts (205 bytes)
-  PASS  client/src/App.tsx (7981 bytes)
-  PASS  client/src/pages/CsltPage.tsx (47044 bytes)
-  PASS  client/src/pages/CsltPage.test.tsx (27209 bytes)
-  PASS  client/src/components/cslt/CsltConnectionBar.tsx (20907 bytes)
+  PASS  client/src/api/index.ts (230 bytes)
+  PASS  client/src/App.tsx (13031 bytes)
+  PASS  client/src/pages/CsltPage.tsx (51790 bytes)
+  PASS  client/src/pages/CsltPage.test.tsx (37389 bytes)
+  PASS  client/src/components/cslt/CsltConnectionBar.tsx (19710 bytes)
   PASS  client/src/components/cslt/CsltSyncModal.tsx (23965 bytes)
-  PASS  client/src/components/cslt/CsltCaseDrawer.tsx (44542 bytes)
+  PASS  client/src/components/cslt/CsltCaseDrawer.tsx (45277 bytes)
   PASS  client/src/components/cslt/CsltSubmitModal.tsx (22009 bytes)
   PASS  client/src/components/cslt/CsltStatusBadge.tsx (2386 bytes)
   PASS  client/src/components/cslt/csltUiHelpers.ts (340 bytes)
-  PASS  client/src/components/SystemAdminModal.tsx (53057 bytes)
+  PASS  client/src/components/SystemAdminModal.tsx (73118 bytes)
 
 [2/5] Kiem toan khong dung alert()/confirm() & 100% request qua http.ts...
   PASS  0 lan goi alert()/confirm() tren toan bo UI CSLT & SystemAdminModal.
@@ -24,7 +24,7 @@ Thoi diem: 2026-12-28T00:59:37.931Z
 
 [3/5] Kiem toan dieu huong /cslt, phan quyen SystemAdminModal & doc lap CSLT_ENV...
   PASS  App.tsx gan route /cslt & link dieu huong Luu tru (CSLT).
-  PASS  SystemAdminModal.tsx chi hien thi cslt-config-form cho 3 admin (admin, thangnh, kienvd).
+  PASS  SystemAdminModal.tsx khoa khung cslt-config-form theo quyen RBAC system.config_cslt.
   PASS  Banner do & checkbox xac nhan gui that phu thuoc doc lap vao CSLT_ENV.
 
 [4/5] Kiem tra du 7 anh chup man hinh PNG tai docs/evidence/CSLT-S6/...

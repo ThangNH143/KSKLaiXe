@@ -168,7 +168,8 @@ CSLT_BASIC_AUTH_REFRESH=                     # Basic Auth cho API 2 Refresh & AP
 Xem `CHANGELOG.md`:
 - **Phân hệ 1 (GKSK Lái xe — Sở Y tế Đồng Nai):** Đã hoàn tất phiên bản **`v1.0.0`** (`S0`–`S19`).
 - **Phân hệ 2 (Lưu trú & Tạm trú CSLT — Bộ Công An v1.5):** Đã hoàn thành kiểm thử & nghiệm thu trên `dev:mock` (7/7 bước `CSLT-S1`–`CSLT-S7`, chờ phối hợp đối chiếu thực tế `Q14`/`Q15`/`TEST_MSSQL_*` trước go-live).
-- **Phân quyền theo Nhóm & Chi tiết theo User (RBAC — v1.3):** Đã chốt 100% đặc tả & 8 quyết định thiết kế (`/grill-me`), cập nhật `ARCHITECTURE.md`, `IMPLEMENTATION-PLAN.md`, `STEP-PROMPTS.md`; **bước kế tiếp: `RBAC-S1`** (**sẵn sàng bắt đầu code**).
+- **Phân quyền theo Nhóm & Chi tiết theo User (RBAC — v1.3):** Đã hoàn thành trọn bộ 3/3 bước `RBAC-S1`–`RBAC-S3` (17 mã quyền chuẩn, 4 bảng MSSQL mới nâng tổng 12 bảng `gksk_*`, kiểm tra per-route + Realtime, chống leo thang đối xứng & giao diện quản trị RBAC tích hợp).
+- **Giao diện hợp nhất v1.3+:** Đã hoàn thành đồng bộ Banner Production duy nhất, Logo SVG & thương hiệu chung `Cổng Liên thông Y tế`, và gom Import Excel GKSK vào hộp thoại `GkskImportModal` trên màn hình **`KSK Lái xe`**.
 
 ## 10. Câu hỏi mở (tóm tắt — chi tiết ở `docs/OPEN-QUESTIONS.md`)
 

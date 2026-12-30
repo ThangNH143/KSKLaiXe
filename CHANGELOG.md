@@ -13,6 +13,11 @@
 ## Thay đổi tài liệu
 | Ngày | File | Thay đổi | Lý do |
 |---|---|---|---|
+| 2026-12-30 | `docs/SECURITY-CHECKLIST.md`, `project_context.md`, `docs/evidence/CSLT-S7/CSLT-S7-report.md` | Nâng cấp `SECURITY-CHECKLIST.md` lên **v1.3** (17 hạng mục: 48 route, 12 bảng `gksk_*`, RBAC chống leo thang đối xứng & Realtime `isActive`, bảo mật CSLT v1.5, Helmet LAN HTTP, HTTPS guard cấu hình nóng, `npm audit` bắc cầu); đồng bộ `project_context.md §9` và `CSLT-S7-report.md §6(c)` (`12 bảng dbo.gksk_*`) | Đồng bộ tài liệu bảo mật & trạng thái dự án sau kiểm thử toàn hệ thống trước Go-Live (`CR-20261230-preprod-full-system-verification`) |
+| 2026-12-30 | `docs/ARCHITECTURE.md`, `docs/USER-GUIDE.md` | Cập nhật `ARCHITECTURE.md §1–§2` (hợp nhất Import Excel vào `GkskImportModal.tsx`, bỏ trang rời `ImportPage.tsx`) và `USER-GUIDE.md` (menu đổi thành **`KSK Lái xe`** & **`Lưu trú (CSLT)`**; thao tác tải mẫu & nạp Excel thực hiện ngay qua nút **`📥 Import Excel`** trên màn hình **`KSK Lái xe`**) | Đồng bộ kiến trúc đa phân hệ & quy trình thao tác gọn tại chỗ tương đồng với phân hệ Lưu trú CSLT (`CR-20261230-ui-gksk-unified-import-menu`) |
+| 2026-12-30 | `docs/USER-GUIDE.md` | Cập nhật Bước 1: bổ sung mô tả logo & tên nền tảng chung (`Cổng Liên thông Y tế`) và huy hiệu môi trường trên thanh điều hướng tự đồng bộ theo phân hệ đang mở | Đồng bộ hướng dẫn sử dụng sau khi thống nhất logo, tên thương hiệu chung và banner toàn ứng dụng (`CR-20261230-ui-unified-brand-logo-banner`) |
+| 2026-12-30 | `docs/USER-GUIDE.md` | Cập nhật Bước 1 và Phần II mục 1: mô tả cơ chế **duy nhất 1 banner đỏ cảnh báo môi trường Production ở đầu trang** tự thích ứng theo đúng phân hệ đang mở (`APP_ENV` cho GKSK, `CSLT_ENV` cho Lưu trú CSLT, `<MOD>_ENV` cho phân hệ tương lai) | Đồng bộ hướng dẫn sử dụng sau khi hợp nhất banner đỏ Production (`CR-20261230-ui-unified-prod-banner`) |
+| 2026-12-30 | `docs/STEP-PROMPTS.md` | Nâng cấp toàn diện bộ prompt lên **v2.0**: (1) bổ sung **PHẦN 0** chuẩn hóa danh sách Model Antigravity hiện hành (`Gemini Carbon`, `Gemini Neon`, `Gemini Helium`, `Gemini Hydrogen`, `Orchestrator (Neon)`/`(Carbon)` — bỏ hoàn toàn dòng `Argon` cũ và giới hạn không dùng Carbon), mức Thinking (`Low`/`Medium`/`High`/`XHigh`) và đầy đủ lệnh `/` (`/grill-me`, `/plan`, `/boost`, `/goal`, `/teamwork`, `/browser`, `/compact`, `/learn`, `/schedule`); (2) nâng cấp **PHẦN 1** thành 9 mẫu prompt hằng ngày đồng bộ hệ thống `v1.3+` (GKSK + CSLT + RBAC 17 quyền + 12 bảng `gksk_*` + 473+ tests + `verify-full-system.mjs` 7 cổng + PowerShell 5.1); (3) bổ sung mới **PHẦN 2** — Playbook & 10 prompt tái sử dụng (`M0a`–`M0c` & `S1`–`S7`) để thiết kế, khóa hợp đồng & triển khai bất kỳ **Phân hệ API mới** nào trong tương lai; (4) giữ nguyên đầy đủ và chuẩn hóa model/thinking/lệnh `/` cho 30 prompt lịch sử đã hoàn thành ở **PHẦN 3** (`S0`–`S19`, `CSLT-S1`–`CSLT-S7`, `RBAC-S1`–`RBAC-S3`) | Đồng bộ trạng thái thực tế hệ thống v1.3, hệ Model/Thinking/lệnh `/` mới nhất của Antigravity và chuẩn bị bộ prompt mẫu tái sử dụng cho các phân hệ API mở rộng sau này |
 | 2026-12-28 | `docs/TEST-PLAN.md` | Cập nhật §1 hàng `E2E`: ghi rõ `npm run test:e2e` luôn tự khởi chạy `tests/e2e/dev-mock-server.ts` cô lập (`reuseExistingServer: false`, `InMemoryRepositories` + `mock-gksk-api`), tự chọn bộ 3 cổng loopback trống (ưu tiên `4110`/`3101`/`5273`, fallback ephemeral nếu bận) | Ngăn xung đột/tái sử dụng nhầm phiên `npm run dev` trên cổng `3001`/`5173` (`CR-20261228-fix-gksk-e2e-port-isolation`) |
 | 2026-12-28 | `docs/STEP-PROMPTS.md`, `CHANGELOG.md` | Hoàn thiện bộ prompt `RBAC-S1`–`RBAC-S3`: bổ sung lệnh `/` khuyên dùng (`/boost` cho `RBAC-S2`, `/goal` cho `RBAC-S3`), gộp gọn các mục `6b`/`7b` vào đúng trình tự trước bước kiểm chứng, và thêm đầy đủ lệnh chạy kiểm chứng chuẩn trên Windows (`tsx verify-RBAC-S1/S2.ts`, `npm run build`, `node scripts/verify-RBAC-S3.mjs`, `node scripts/verify-CSLT-S7.mjs`) | Giúp copy-paste bàn giao từng phiên code mượt mà, không bỏ sót bước xác minh |
 | 2026-12-28 | `docs/{ARCHITECTURE §4.2,IMPLEMENTATION-PLAN,STEP-PROMPTS,TEST-PLAN §9.2b}.md`, `AGENTS.md`, `CHANGELOG.md` | Rà soát RBAC lần 3 (`CR-20261228-rbac-review-3`): (1) tài khoản `.env` là `super_admin` ngầm định (vá lockout sau `change-password` tự upsert 0 nhóm); (2) thêm phụ thuộc quyền `*.view` + `400 PERMISSION_DEPENDENCY_VIOLATION`; (3) mở rộng anti-lockout cho thao tác Role (`CANNOT_REVOKE_OWN_ADMIN`); (4) nhật ký `pino` `rbac_*` không thêm bảng; (5) chuẩn hóa validate Role & bảng mã lỗi RBAC | Lấp các lỗ hổng còn lại trước khi bàn giao code |
@@ -56,6 +61,182 @@
 ### Quyết định & sai khác so với tài liệu (nếu có)
 ### Ghi chú cho Agent sau
 ```
+
+## [CR-20261230-preprod-hardening-and-browser-qa] Gia cố 4 lỗi tiền triển khai & Kiểm thử Trình duyệt E2E Toàn hệ thống — 2026-12-30 — Antigravity
+### Đã làm
+- **Vá 4 lỗi thực tế khi triển khai Production qua kiểm toán mã nguồn sâu**:
+  1. `server/src/routes/certificates.ts`, `server/src/routes/cslt.ts` (`buildContentDispositionAttachment`): tách `asciiFallback` (bỏ dấu tiếng Việt/ký tự ngoài ASCII) cho thuộc tính `filename="..."` trong khi giữ nguyên `filename*=UTF-8''...`, xử lý dứt điểm lỗi Node `ERR_INVALID_CHAR` (HTTP 500) khi tải XML/Excel có mã `SO` chứa dấu tiếng Việt.
+  2. `server/src/app.ts` (`app.set('trust proxy', 'loopback')`), `server/src/middleware/rateLimit.ts` (`extractClientIp`): tin cậy proxy loopback (IIS ARR / Caddy) và tách `:port` khỏi `X-Forwarded-For` dạng `ip:port` của IIS ARR để bộ đếm đăng nhập sai tính riêng theo từng máy trạm LAN, tránh khóa nhầm toàn bệnh viện sau 10 lần sai.
+  3. `server/src/services/csltPortalService.ts`, `server/src/db/mssqlRepo.ts`: bổ sung cắt ngắn an toàn (`truncateText` / `truncateDbStr`) theo đúng kích thước cột MSSQL (`last_message`/`response_message` `NVARCHAR(500)`, `api_code` `VARCHAR(32)`, `cslt_id` `NVARCHAR(40)`, `cslt_username` `NVARCHAR(64)`, `extended_to` `VARCHAR(32)`, `ho_ten`/`ten_khoa` `NVARCHAR(255)`, v.v.) nhằm ngăn lỗi SQL Server 8152/2628 khi cổng ngoài trả thông báo dài.
+  4. `server/src/logger.ts`, `server/src/services/jobService.ts`: bổ sung 12 khóa thẻ PII GKSK viết hoa (`HOTEN`, `SOCMND_PASSPORT`, `NGAYSINH`, `DIACHITHUONGTRU`, `NONGDOCON`, `DVINONGDOCON`, `MATUY`, `LYDO`, `TINHTRANGBENH`, `NGAYTHANGNAMCAP`, `NOICAP`, `BACSYKETLUAN`) vào danh sách `redact` của `pino`, và giới hạn bộ đệm `dispatchTimestampsMs` tối đa 5.000 mốc để tránh tăng RAM dài hạn.
+- **Kiểm thử hồi quy & kiểm chứng toàn hệ thống**:
+  - Bổ sung 4 ca kiểm thử hồi quy mới trong `certificates.test.ts`, `auth.test.ts`, `cslt.test.ts`, `logger.test.ts` (nâng tổng monorepo lên **35 files / 493 tests**).
+  - Chạy `node scripts/verify-full-system.mjs`: **PASS 8/8 cổng** (`@gksk/shared` coverage `99.57%`, `server/src/gksk` `94.87%`, `@gksk/server` `82.93%`).
+  - Thực hiện 2 phiên kiểm thử trực tiếp trên trình duyệt thật (Browser Subagent trên `dev:mock` cô lập `InMemoryRepositories`):
+    - Phiên 1 (`APP_ENV=test`, `CSLT_ENV=demo`, `http://127.0.0.1:5397`): kiểm chứng toàn trình Login/Branding (`Cổng Liên thông Y tế`), Import Excel `GkskImportModal`, Drawer 25 trường/XML/Lịch sử, Đẩy cổng SYT + Tra lại trạng thái, chuyển hướng `/import`, CSLT kết nối HIS/BCA + đăng nhập `test_cslt` + kéo HIS & chống lấy lại + sửa nhanh Drawer + cô lập payload + Khai báo/Trả sớm/Xác nhận thủ công, và RBAC (tạo nhóm `qa_test_role`, kiểm chứng ẩn UI `qa_viewonly` và màn hình `NoPermissionPage` cho `qa_noperm`).
+    - Phiên 2 (`APP_ENV=test`, `CSLT_ENV=production`, `http://127.0.0.1:5398`): kiểm chứng hiển thị **duy nhất 1 banner đỏ Production** trên `/cslt` (ẩn trên `/`), huy hiệu chuyển `Kiểm thử` ↔ `PRODUCTION`, và hộp xác nhận gửi thật trên `CsltSubmitModal` khóa nút gửi cho đến khi tick checkbox.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Chỉnh sửa: `server/src/routes/certificates.ts`, `server/src/routes/cslt.ts`, `server/src/app.ts`, `server/src/middleware/rateLimit.ts`, `server/src/services/csltPortalService.ts`, `server/src/db/mssqlRepo.ts`, `server/src/logger.ts`, `server/src/services/jobService.ts`, `server/src/routes/certificates.test.ts`, `server/src/routes/auth.test.ts`, `server/src/routes/cslt.test.ts`, `server/src/logger.test.ts`, `CHANGELOG.md`.
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint && npm.cmd run typecheck && npm.cmd test`: **PASS** (35/35 files, 493/493 tests, 0 skip/only).
+- `node scripts/verify-full-system.mjs`: **PASS 8/8 cổng (302.4s)**.
+- Live Browser QA (2 phiên độc lập): **PASS 100%**, 0 console error, 0 page error.
+
+### Cổng qua bước
+- ✔ Toàn bộ 4 lỗi tiền triển khai đã được vá kèm test hồi quy xanh 100%.
+- ✔ Không mở kết nối hay ghi dữ liệu vào MSSQL/HIS/SYT/BCA thật trong suốt quá trình kiểm thử.
+
+### Ghi chú cho Agent sau
+- Khi chạy `dev:mock`, tránh chọn `MOCK_PORT=4190` vì cổng `4190` (ManageSieve) nằm trong danh sách *bad ports* bị `undici`/`fetch` của Node.js chặn (`Error: bad port`).
+
+## [CR-20261230-preprod-full-system-verification] Kiểm thử & Gia cố Toàn diện Hệ thống v1.3 Trước Triển khai Chính thức (8 Cổng Chất lượng) — 2026-12-30 — Antigravity
+### Đã làm
+- **Vá 2 lỗi vận hành Production thực tế trong `server/src/config.ts`, `server/src/routes/system.ts`, `server/src/routes/auth.ts`, `server/src/app.ts`**:
+  - Tách & dùng chung hàm `validateGkskBaseUrl(rawUrl, appEnv)` để chặn `http://` khi `APP_ENV=production` ngay trong `PUT /api/system/gksk-config` (cả nhánh `update` và `reload_env`), ngăn sập tiến trình dịch vụ NSSM/PM2 khi khởi động lại nếu lỡ lưu `http://` vào `.env`.
+  - Nâng cấp `createConfigRouter` nhận hàm getter đọc trực tiếp từ `gkskClient.getCredentialsSummary()` & `sendService.getSenderConfig()` để `GET /api/config` đồng bộ ngay `baseUrlHost` sau cấu hình nóng mà vẫn giữ nguyên đúng 4 khóa công khai.
+- **Mở rộng bộ kiểm thử tự động & độ phủ V8 (`server/src/routes/system.test.ts`, `packages/shared/src/cslt/cslt.test.ts`, `server/src/services/send.test.ts`)**:
+  - Tạo mới `server/src/routes/system.test.ts` (4 ca tích hợp Supertest cho cấu hình nóng CSYT, HTTPS guard production, chẩn đoán 2 bước SYT, cấu hình nóng CSLT + thu hồi phiên + xóa cache, và RBAC).
+  - Bổ sung 2 bộ test table-driven vào `packages/shared/src/cslt/cslt.test.ts` nâng tổng độ phủ dòng `@gksk/shared` từ `86.28%` lên **`99.57%`** (`validate.ts` = `100%`, `normalize.ts` = `98.76%`).
+  - Khắc phục race keep-alive `ECONNRESET` trong `server/src/services/send.test.ts` khi đo độ phủ song song.
+- **Đồng bộ & nâng cấp toàn bộ script kiểm chứng lên 8 Cổng Chất lượng**:
+  - Cập nhật `scripts/verify-S10.ts`, `scripts/verify-S11.ts`, `scripts/verify-CSLT-S6.ts`, `scripts/verify-CR-20261126-helmet-lan-http.mjs`, `scripts/verify-CR-20261126-iis-subpath.mjs` (thêm kiểm chứng `/KSKLaiXe/import` -> `GkskImportModal` và `/KSKLaiXe/cslt`), `scripts/verify-CR-20261230-ui-unified-prod-banner.mjs`.
+  - Nâng cấp `scripts/verify-full-system.mjs` thành **8 cổng kiểm chứng tự động** kèm V8 Coverage, quét bí mật `client/dist/**`, kiểm tra Pre-Flight `.env` chỉ-đọc trong RAM (0 lộ bí mật), và xuất báo cáo `preprod-audit-report.md`.
+- **Cập nhật tài liệu**: Nâng cấp `docs/SECURITY-CHECKLIST.md` lên `v1.3` (17 hạng mục), cập nhật `project_context.md §9` và `docs/evidence/CSLT-S7/CSLT-S7-report.md §6(c)`.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tạo mới: `server/src/routes/system.test.ts`, `docs/evidence/CR-20261230-preprod-full-system-verification/{preprod-audit-report.md,system-audit-summary.json,verify-output.txt}`.
+- Chỉnh sửa: `server/src/config.ts`, `server/src/routes/system.ts`, `server/src/routes/auth.ts`, `server/src/app.ts`, `server/src/services/send.test.ts`, `packages/shared/src/cslt/cslt.test.ts`, `scripts/{verify-full-system.mjs,verify-CR-20261126-iis-subpath.mjs,verify-CR-20261126-helmet-lan-http.mjs,verify-CR-20261230-ui-unified-prod-banner.mjs,verify-CSLT-S6.ts,verify-S10.ts,verify-S11.ts}`, `docs/SECURITY-CHECKLIST.md`, `project_context.md`, `docs/evidence/CSLT-S7/CSLT-S7-report.md`, `CHANGELOG.md`.
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `node scripts/verify-full-system.mjs`: **PASS 8/8 cổng (260.6s)**:
+  - `GATE-1` (Kiểm toán tĩnh 132 file + 4 migration + `npm audit`: `critical=0`, `high=4` bắc cầu, `moderate=1`): **PASS**.
+  - `GATE-2` (`lint` + `typecheck` + **35 files / 490 tests** + V8 Coverage `@gksk/shared=99.57%`, `server/src/gksk=94.87%`, `@gksk/server=82.9%` + `build` + quét `client/dist/**` 0 bí mật): **PASS**.
+  - `GATE-3` (`MssqlRepositories` 12/12 trên `Stateful T-SQL Pool Emulator` cho 12 bảng `gksk_*` & 8 chỉ mục + Pre-Flight `.env` chỉ-đọc): **PASS**.
+  - `GATE-4` (GKSK `S4`/`S5`/`S10`/`S11` + `test:e2e` 3/3 + 0 PII log leak + Excel 29 cột + `verify-S19` 1 cổng): **PASS**.
+  - `GATE-5` (CSLT v1.5 `CSLT-S6` 5/5 + `CSLT-S7` 12/12 + 8 ảnh PNG + 3 Excel + 0 rò rỉ log): **PASS**.
+  - `GATE-6` (RBAC v1.3 `RBAC-S1` + `RBAC-S2` 48 route + `RBAC-S3` 7 ảnh PNG): **PASS**.
+  - `GATE-7` (3 kịch bản UI hợp nhất + IIS Subpath `/KSKLaiXe` & `ALLOW_INSECURE_COOKIE=true` 4 ảnh PNG): **PASS**.
+  - `GATE-8` (`client/dist/index.html` khôi phục sạch, cổng tạm `3019`/`4010` FREE, bảo toàn cổng dev): **PASS**.
+- `npm.cmd run lint`: **PASS** (0 errors, 0 warnings).
+
+### Cổng qua bước
+- ✔ Không mở kết nối hay ghi dữ liệu vào MSSQL thật trong quá trình kiểm thử (100% cô lập trên `InMemoryRepositories` & `Stateful T-SQL Pool Emulator`).
+- ✔ Toàn bộ 490 unit/integration/component tests, Playwright E2E, và 8/8 cổng `verify-full-system.mjs` đều xanh 100%, 0 `.skip`/`only`, 0 rò rỉ bí mật/PII.
+- ✔ Đã kiểm tra trực quan các ảnh chụp màn hình mới sinh ra (IIS Subpath `/KSKLaiXe` 4 ảnh, S19 1 cổng, GKSK E2E, CSLT-S7, RBAC-S3).
+
+### Ghi chú cho Agent sau
+- Khi kiểm tra Pre-Flight `.env` trên máy hiện tại: `APP_ENV` đang là `test` (cần chuyển sang `production` khi chạy chính thức nếu GKSK đẩy thật), `CSLT_ENV` đang là `production`. Nếu triển khai dưới IIS Subpath `/KSKLaiXe`, đặt `VITE_BASE_PATH=/KSKLaiXe` và chạy `npm run build` trước khi khởi động dịch vụ NSSM/PM2.
+
+## [CR-20261230-ui-gksk-unified-import-menu] Gom Import Excel vào màn hình KSK Lái xe (`GkskImportModal`) & Đổi tên menu phân hệ thành `KSK Lái xe` — 2026-12-30 — Antigravity
+### Đã làm
+- **Hợp nhất chức năng Import Excel vào màn hình Danh sách & Đối soát (`client/src/components/GkskImportModal.tsx`, `client/src/pages/ListPage.tsx`, `client/src/App.css`, xóa `client/src/pages/ImportPage.tsx`)**:
+  - Chuyển toàn bộ chức năng S14 từ trang rời `ImportPage.tsx` sang hộp thoại **`GkskImportModal`** mở trực tiếp qua nút **`📥 Import Excel`** (`data-testid="gksk-open-import-btn"`, ẩn khi thiếu quyền `gksk.import`) ngay trên thanh công cụ và hộp trạng thái rỗng của `ListPage` — đồng nhất trải nghiệm với `CsltSyncModal` của phân hệ Lưu trú CSLT.
+  - Giữ nguyên 100% tính năng: tải file mẫu 23 cột Text (`GKSK_mau_nhap_lieu.xlsx`), kéo-thả/chọn `.xlsx`, nạp lại file đối soát 29 cột tự bỏ qua 6 cột cuối, 5 thẻ tóm tắt, 5 bộ lọc nhanh, ghi đè thông minh 4 chế độ theo `SO`, hộp thoại `<dialog>` xác nhận dòng `accepted_modified` (xử lý phím `Escape` phân tầng không làm đóng nhầm modal cha hay Drawer), và tự động đóng modal + lọc ngay theo đợt vừa nạp (`/?batchId=<id>`) sau khi lưu.
+  - Hỗ trợ chuyển hướng tương thích ngược cho đường dẫn cũ `/import` → `/?import=1` (chỉ tự bật `GkskImportModal` nếu tài khoản có quyền `gksk.import`, nếu chỉ có `gksk.view` thì về `/` mà không mở modal).
+- **Đồng bộ tên menu & nhãn phân hệ đa module (`client/src/App.tsx`, `client/src/api/auth.ts`, `client/src/branding.ts`, `packages/shared/src/rbac/permissions.ts`)**:
+  - Đổi tên mục menu chính Phân hệ 1 từ `Danh sách & Đối soát` thành **`KSK Lái xe`** (`nav-link-gksk-list`), bỏ mục menu rời `Import Excel` (`nav-link-import`) để mỗi phân hệ trên thanh điều hướng chỉ có đúng 1 mục theo tên phân hệ (**`KSK Lái xe`** · **`Lưu trú (CSLT)`**).
+  - Đồng bộ `resolveDefaultRoute` (`'/' | '/cslt' | null`), `document.title` (`KSK Lái xe | Cổng Liên thông Y tế`), `APP_BRAND.moduleTags` (`['KSK Lái xe (SYT)', 'Lưu trú CSLT (BCA)', 'Mở rộng API']`) và nhãn khối 1 trên Ma trận phân quyền RBAC (`PERMISSION_GROUPS[0].label = 'Phân hệ 1 — KSK Lái xe (Sở Y tế Đồng Nai)'`), giữ nguyên toàn bộ 17 mã quyền chuẩn và 5 nhóm mặc định.
+- **Kiểm thử, E2E & Tài liệu**:
+  - Chuyển & mở rộng bộ test sang `client/src/components/GkskImportModal.test.tsx` (6 ca), cập nhật `ListPage.test.tsx` (11 ca), `App.test.tsx` (9 ca), `EnvBanner.test.tsx` (8 ca), `tests/e2e/gksk.e2e.spec.ts`, `scripts/verify-RBAC-S3.mjs`.
+  - Tạo mới và chạy kiểm chứng Playwright trên `dev:mock` cô lập `scripts/verify-CR-20261230-ui-gksk-unified-import-menu.mjs`, cập nhật `docs/ARCHITECTURE.md`, `docs/USER-GUIDE.md` và `CHANGELOG.md`.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tạo mới: `client/src/components/GkskImportModal.tsx`, `client/src/components/GkskImportModal.test.tsx`, `scripts/verify-CR-20261230-ui-gksk-unified-import-menu.mjs`.
+- Chỉnh sửa: `packages/shared/src/rbac/permissions.ts`, `client/src/branding.ts`, `client/src/api/auth.ts`, `client/src/App.tsx`, `client/src/pages/ListPage.tsx`, `client/src/components/CertificateDetailDrawer.tsx`, `client/src/App.css`, `client/src/pages/ListPage.test.tsx`, `client/src/App.test.tsx`, `client/src/components/EnvBanner.test.tsx`, `tests/e2e/gksk.e2e.spec.ts`, `scripts/verify-RBAC-S3.mjs`, `docs/ARCHITECTURE.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.
+- Xóa bỏ (không để lại mã chết): `client/src/pages/ImportPage.tsx`, `client/src/pages/ImportPage.test.tsx`.
+- Bằng chứng bàn giao (`docs/evidence/CR-20261230-ui-gksk-unified-import-menu/`): `verify-output.txt`, `e2e-server.log`, và 6 ảnh chụp màn hình PNG (`01-topbar-menu-ksk-laixe.png` .. `06-rbac-permission-matrix-ksk-laixe.png`).
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **34/34 test files, 484/484 tests** (`shared`: 7/242, `server`: 18/177, `client`: 7/52, `mock-gksk-api`: 2/13), 0 `skip`/`only`.
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-Dyfche9J.js` 444.10 kB, CSS `53.33 kB`).
+- `node scripts/verify-CR-20261230-ui-gksk-unified-import-menu.mjs`: PASS **6/6 hạng mục** trên `dev:mock` cô lập (`mock=4140`, `server=3131`, `client=5303`), 0 lỗi console/pageerror, 0 rò rỉ bí mật, đủ 6 ảnh PNG thực tế (đã kiểm tra trực quan).
+- `node scripts/verify-full-system.mjs`: PASS **7/7 cổng toàn hệ thống** (`GATE-1` tĩnh 131 file sạch; `GATE-2` lint/typecheck/484 tests/build; `GATE-3` MSSQL emulator 12/12; `GATE-4` GKSK Playwright E2E 3/3 + S19 single-port; `GATE-5` CSLT-S7 12/12; `GATE-6` RBAC S1+S2+S3; `GATE-7` bảo toàn phiên dev).
+
+### Cổng qua bước
+- ✔ Gom Import Excel vào hộp thoại `GkskImportModal` ngay trên màn hình Danh sách & Đối soát; giữ nguyên 100% quy tắc Chỉ-đọc (không form nhập/sửa tay GKSK), giữ nguyên `/api/config` 4 khóa và backend `/api/import/*`.
+- ✔ Đổi tên menu Phân hệ 1 thành **`KSK Lái xe`** (cạnh **`Lưu trú (CSLT)`**) và đồng bộ nhãn khối `Phân hệ 1 — KSK Lái xe` trong Ma trận phân quyền RBAC; giữ nguyên 17 mã quyền và ẩn nút `📥 Import Excel` khi user chỉ có `gksk.view`.
+- ✔ `lint`, `typecheck`, `test` (484/484), `build`, kiểm chứng Playwright `CR-20261230` (6/6) và kiểm toán toàn hệ thống `verify-full-system.mjs` (7/7) đều xanh 100%.
+- ✔ Đã cập nhật `docs/ARCHITECTURE.md`, `docs/USER-GUIDE.md` và `CHANGELOG.md`.
+
+### Ghi chú cho Agent sau
+- Khi mở rộng phân hệ API mới trong tương lai, chỉ cần thêm đúng 1 mục menu theo tên phân hệ trên thanh điều hướng (`App.tsx`) và tích hợp các hộp thoại phụ (Import/Đồng bộ/Đẩy cổng) ngay trong màn hình chính của phân hệ đó.
+
+## [CR-20261230-ui-unified-brand-logo-banner] Đồng bộ Logo SVG, Tên thương hiệu chung (`Cổng Liên thông Y tế`), Favicon & Banner toàn ứng dụng — 2026-12-30 — Antigravity
+### Đã làm
+- **Tập trung nhận diện thương hiệu đa phân hệ (`client/src/branding.ts`, `client/src/components/BrandLogo.tsx`, `client/public/favicon.svg`, `client/index.html`)**:
+  - Định nghĩa nguồn sự thật duy nhất `APP_BRAND` (`Cổng Liên thông Y tế` / `Nền tảng tích hợp & đối soát đa phân hệ API CSYT`) thay thế hoàn toàn tên/logo phân hệ cũ (`GK` / `GKSKLaiXe`) trên toàn bộ giao diện (Topbar, trang Đăng nhập, `document.title`, màn hình khởi tạo, `NoPermissionPage`).
+  - Thiết kế logo vector SVG `BrandLogo` (biểu tượng chữ thập y tế kết hợp vòng kết nối nút API đa phân hệ trên nền gradient xanh y tế – xanh ngọc, thuần JSX, an toàn CSP) cùng `favicon.svg` gắn qua `%BASE_URL%favicon.svg` (tương thích cả root `/` lẫn subpath IIS `VITE_BASE_PATH=/KSKLaiXe`).
+- **Đồng bộ Banner Đăng nhập, Banner Production duy nhất & Huy hiệu môi trường trên Topbar (`LoginPage.tsx`, `EnvBanner.tsx`, `envBannerModel.ts`, `App.tsx`, `App.css`)**:
+  - Bổ sung **Brand Hero Banner** ở đầu thẻ đăng nhập (`LoginPage.tsx`) gồm `BrandLogo`, tên & tagline chung và các nhãn phân hệ tích hợp (`GKSK Lái xe (SYT)`, `Lưu trú CSLT (BCA)`, `Mở rộng API`); truyền `scope="platform"` cho `EnvBanner` trên màn hình Đăng nhập/khởi tạo.
+  - Bổ sung `resolveActiveEnvIndicator` trong `envBannerModel.ts` và `HeaderEnvBadge` trong `App.tsx` để huy hiệu môi trường cạnh logo (`header-env-badge`) tự động đồng bộ theo đúng phân hệ đang mở (`APP_ENV` cho GKSK: `PRODUCTION`/`Kiểm thử`; `CSLT_ENV` cho CSLT: `PRODUCTION`/`DEMO`; `<MOD>_ENV` cho phân hệ tương lai) — nhất quán 100% với banner đỏ đầu trang.
+- **Kiểm thử & Tài liệu**:
+  - Cập nhật `client/src/App.test.tsx` và mở rộng `client/src/components/EnvBanner.test.tsx` (+1 ca kiểm thử nhận diện chung & banner Login `scope="platform"`, đồng bộ `header-env-badge` theo `APP_ENV`/`CSLT_ENV`).
+  - Viết và chạy script Playwright `scripts/verify-CR-20261230-ui-unified-brand-logo-banner.mjs` trên `dev:mock` cô lập, cập nhật `docs/USER-GUIDE.md` và `CHANGELOG.md`.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tạo mới: `client/src/branding.ts`, `client/src/components/BrandLogo.tsx`, `client/public/favicon.svg`, `scripts/verify-CR-20261230-ui-unified-brand-logo-banner.mjs`.
+- Chỉnh sửa: `client/index.html`, `client/src/components/envBannerModel.ts`, `client/src/components/EnvBanner.tsx`, `client/src/App.tsx`, `client/src/pages/LoginPage.tsx`, `client/src/pages/NoPermissionPage.tsx`, `client/src/App.css`, `client/src/App.test.tsx`, `client/src/components/EnvBanner.test.tsx`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.
+- Bằng chứng bàn giao (`docs/evidence/CR-20261230-ui-unified-brand-logo-banner/`): `verify-output.txt`, `e2e-server.log`, và 6 ảnh chụp màn hình PNG (`01-login-brand-banner-prod.png` .. `06-no-permission-unified-brand.png`).
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **34/34 test files, 479/479 tests** (`shared`: 7/242, `server`: 18/177, `client`: 7/47, `mock-gksk-api`: 2/13), 0 `skip`/`only`.
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-CaTvzggo.js` 442.22 kB, CSS `52.67 kB`, `dist/index.html` nạp `/favicon.svg`).
+- `node scripts/verify-CR-20261230-ui-unified-brand-logo-banner.mjs`: PASS **6/6 hạng mục** trên `dev:mock` cô lập (`mock=4130`, `server=3121`, `client=5293`, không đụng `3001`/`5173`), 0 lỗi console, 0 pageerror, 0 rò rỉ token/bí mật, đủ 6 ảnh PNG thực tế (đã kiểm tra trực quan).
+
+### Cổng qua bước
+- ✔ Toàn bộ màn hình (`/login`, `/`, `/import`, `/cslt`, `NoPermissionPage`, `<title>`, favicon) sử dụng duy nhất 1 logo SVG & 1 tên thương hiệu chung (`Cổng Liên thông Y tế` cấu hình tập trung tại `client/src/branding.ts`).
+- ✔ Banner Production duy nhất và huy hiệu môi trường cạnh logo tự đồng bộ theo đúng biến môi trường riêng từng phân hệ (`APP_ENV`, `CSLT_ENV`, `<MOD>_ENV`); giữ nguyên 100% luồng ổn định & bảo mật/RBAC.
+- ✔ `lint`, `typecheck`, `test`, `build` và kiểm chứng Playwright trên `dev:mock` cô lập xanh 100%, đủ 6 ảnh bằng chứng PNG.
+- ✔ Đã cập nhật `docs/USER-GUIDE.md` và `CHANGELOG.md`.
+
+### Ghi chú cho Agent sau
+- Để đổi tên hiển thị hoặc nhãn phân hệ trên banner đăng nhập cho toàn hệ thống (hoặc khi thêm phân hệ API mới), chỉ cần cập nhật duy nhất `client/src/branding.ts` (`APP_BRAND`).
+
+## [CR-20261230-ui-unified-prod-banner] Hợp nhất Banner đỏ cảnh báo môi trường Production (1 Banner duy nhất cho toàn bộ phân hệ hiện tại & tương lai) — 2026-12-30 — Antigravity
+### Đã làm
+- **Tạo cơ chế Banner Production Đơn nhất & Mở rộng được (`client/src/components/envBannerModel.ts`, `client/src/components/EnvBannerContext.tsx`)**:
+  - Định nghĩa hợp đồng chuẩn `ModuleEnvBannerDescriptor`, các hàm thuần `buildDefaultGkskBanner`, `buildCsltBanner`, `resolveActiveEnvBanner` và hook `useModuleEnvBanner` + `EnvBannerProvider`.
+  - Bất kỳ phân hệ hiện tại (`/cslt`) hoặc mở rộng tương lai (`/<mod>` với `<MOD>_ENV`) chỉ cần gọi `useModuleEnvBanner(...)` để điều khiển **duy nhất 1 banner đỏ ở đầu trang** mà không phải dựng thêm banner thứ 2.
+- **Nâng cấp `client/src/components/EnvBanner.tsx` & Gỡ banner trùng lặp ở `client/src/components/cslt/CsltConnectionBar.tsx`**:
+  - `EnvBanner` hiển thị tối đa **1 banner đỏ duy nhất** (`data-testid="prod-env-banner"`, `data-env-module="<moduleKey>"`, `role="alert"`) trên mọi màn hình (`/login`, `/`, `/import`, `/cslt`, `NoPermissionPage`), giữ nguyên quy tắc mỗi phân hệ phụ thuộc độc lập biến môi trường riêng (`APP_ENV`, `CSLT_ENV`, `<MOD>_ENV`).
+  - Xóa bỏ hoàn toàn banner đỏ trùng lặp thứ 2 (`cslt-prod-env-banner` / `.cslt-prod-banner`) bên trong `CsltConnectionBar.tsx` và CSS chết liên quan ở `client/src/App.css`, giữ nguyên huy hiệu `[DEMO]`/`[PRODUCTION]`, nút kiểm tra kết nối và form đăng nhập CSLT.
+- **Tích hợp vòng đời & Đồng bộ cấu hình nóng (`App.tsx`, `CsltPage.tsx`, `SystemAdminModal.tsx`)**:
+  - Bọc `AuthenticatedShell` trong `EnvBannerProvider`; `CsltPage` đăng ký `buildCsltBanner(sessionStatus, config)` qua `useModuleEnvBanner` (chỉ nạp `/api/cslt/session` khi user có quyền `cslt.view` — đảm bảo 0 lỗi `403` cho user thiếu quyền).
+  - Bổ sung callback `onGkskConfigChanged` / `onCsltConfigChanged` trên `SystemAdminModal` để khi Admin đổi nóng cấu hình môi trường, banner đầu trang cập nhật ngay không cần tải lại trình duyệt.
+- **Viết mới & Cập nhật Component Tests + Tài liệu**:
+  - Viết mới `client/src/components/EnvBanner.test.tsx` (5 ca kiểm thử toàn bộ ma trận `APP_ENV` × `CSLT_ENV`, mở rộng `<MOD>_ENV` tương lai, và ca phân quyền RBAC `gksk.view` vs `cslt.view`).
+  - Cập nhật `client/src/pages/CsltPage.test.tsx` (ca #1) và `docs/USER-GUIDE.md`.
+
+### Đầu ra (file/đường dẫn/lệnh)
+- Tạo mới: `client/src/components/envBannerModel.ts`, `client/src/components/EnvBannerContext.tsx`, `client/src/components/EnvBanner.test.tsx`, `scripts/verify-CR-20261230-ui-unified-prod-banner.mjs`.
+- Chỉnh sửa: `client/src/components/EnvBanner.tsx`, `client/src/components/cslt/CsltConnectionBar.tsx`, `client/src/pages/CsltPage.tsx`, `client/src/App.tsx`, `client/src/components/SystemAdminModal.tsx`, `client/src/App.css`, `client/src/pages/CsltPage.test.tsx`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.
+- Bằng chứng bàn giao (`docs/evidence/CR-20261230-ui-unified-prod-banner/`): `verify-output.txt`, `e2e-server.log`, và 6 ảnh chụp màn hình PNG (`01-gksk-list-both-prod.png` .. `06-rbac-cslt-only-user-prod.png`).
+
+### Kiểm thử (lệnh + kết quả tóm tắt)
+- `npm.cmd run lint`: PASS (0 errors, 0 warnings).
+- `npm.cmd run typecheck`: PASS (`@gksk/shared`, `@gksk/server`, `@gksk/client`, `@gksk/mock-gksk-api`).
+- `npm.cmd test`: PASS — **34/34 test files, 478/478 tests** (`shared`: 7/242, `server`: 18/177, `client`: 7/46 [+5 ca `EnvBanner.test.tsx`], `mock-gksk-api`: 2/13), 0 `skip`/`only`.
+- `npm.cmd run build`: PASS (`shared`, `server`, `client` Vite bundle `dist/assets/index-C_Js7SYF.js` 438.81 kB, CSS `51.87 kB`).
+- `node scripts/verify-CR-20261230-ui-unified-prod-banner.mjs`: PASS **6/6 hạng mục** trên `dev:mock` cô lập (`mock=4120`, `server=3111`, `client=5283`, không đụng `3001`/`5173`), 0 lỗi console, 0 pageerror, 0 rò rỉ token/bí mật, đủ 6 ảnh PNG thực tế (đã kiểm tra trực quan).
+
+### Cổng qua bước
+- ✔ Luôn hiển thị tối đa **1 banner đỏ Production duy nhất** ở đầu trang trên mọi màn hình hiện có (`/login`, `/`, `/import`, `/cslt`, `NoPermissionPage`) và sẵn sàng mở rộng cho phân hệ mới qua `useModuleEnvBanner`.
+- ✔ Giữ độc lập biến môi trường từng phân hệ (`APP_ENV` cho GKSK, `CSLT_ENV` cho CSLT, `<MOD>_ENV` cho tương lai); không sửa backend hay hợp đồng 4 trường `/api/config`.
+- ✔ Tuân thủ chặt bảo mật & RBAC (ẩn menu/nút theo 17 quyền, user thiếu `cslt.view` không gọi `/api/cslt/session`, 0 `alert()`/`confirm()`/`dangerouslySetInnerHTML`, 0 lộ 4 trường nhạy cảm GKSK).
+- ✔ `lint`, `typecheck`, `test`, `build` và kiểm chứng Playwright trên `dev:mock` cô lập xanh 100%, đủ 6 ảnh bằng chứng PNG.
+- ✔ Đã cập nhật `docs/USER-GUIDE.md` và `CHANGELOG.md`.
+
+### Quyết định & sai khác so với tài liệu (nếu có)
+- Gỡ bỏ `cslt-prod-env-banner` bên trong `CsltConnectionBar` để hợp nhất về duy nhất `prod-env-banner` ở đầu khung ứng dụng; các script kiểm chứng mới (`verify-CR-20261230-ui-unified-prod-banner.mjs`) và toàn bộ bộ test hiện hành (`npm test`, `verify-CSLT-S7.mjs`, `verify-RBAC-S3.mjs`) đều xanh. Lưu ý: script lịch sử `scripts/verify-CSLT-S6.ts` (không nằm trong `verify-full-system.mjs`) từng kiểm tĩnh chuỗi `cslt-prod-env-banner` của bản cũ.
+
+### Ghi chú cho Agent sau
+- Khi thêm bất kỳ phân hệ API mới (`/<mod>`) sau này, chỉ cần gọi `useModuleEnvBanner({ moduleKey: '<mod>', isProduction: modEnv === 'production', title: 'MÔI TRƯỜNG SẢN XUẤT (PRODUCTION) — ...:', description: '...', chips: [...] })` trong page chính của phân hệ — tuyệt đối không dựng banner đỏ thứ 2 trong nội dung trang.
 
 ## [CR-20261228-full-system-audit] Kiểm chứng & Kiểm toán Toàn diện Hệ thống v1.3 (GKSK Lái xe + Lưu trú CSLT + Phân quyền RBAC + Production S19) — 2026-12-28 — Antigravity
 ### Đã làm

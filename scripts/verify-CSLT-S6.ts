@@ -115,8 +115,19 @@ function main(): void {
   );
   assert(
     sysModalContent.includes('data-testid="cslt-config-form"') &&
-      sysModalContent.includes('canAccessSystemAdmin && activeTab === \'connection\''),
-    'SystemAdminModal.tsx chua khoa khung cslt-config-form ben trong canAccessSystemAdmin',
+      sysModalContent.includes('canConfigCslt') &&
+      sysModalContent.includes("activeTab === 'connection'"),
+    'SystemAdminModal.tsx chua khoa khung cslt-config-form theo quyen RBAC canConfigCslt',
+  );
+
+  const csltPageContent = fs.readFileSync(
+    path.join(ROOT_DIR, 'client/src/pages/CsltPage.tsx'),
+    'utf8',
+  );
+  assert(
+    csltPageContent.includes('useModuleEnvBanner') &&
+      csltPageContent.includes('buildCsltBanner'),
+    'CsltPage.tsx thieu dang ky banner Production doc lap theo CSLT_ENV qua useModuleEnvBanner',
   );
 
   const connBarContent = fs.readFileSync(
@@ -125,9 +136,9 @@ function main(): void {
   );
   assert(
     connBarContent.includes("csltEnv === 'production'") &&
-      connBarContent.includes('cslt-prod-env-banner') &&
+      connBarContent.includes('cslt-env-badge') &&
       connBarContent.includes("setPassword('')"),
-    'CsltConnectionBar.tsx thieu logic banner theo CSLT_ENV hoac xoa trang mat khau sau submit',
+    'CsltConnectionBar.tsx thieu logic huy hieu theo CSLT_ENV hoac xoa trang mat khau sau submit',
   );
 
   const submitModalContent = fs.readFileSync(
@@ -140,7 +151,7 @@ function main(): void {
     'CsltSubmitModal.tsx thieu checkbox xac nhan theo CSLT_ENV === production',
   );
   log('  PASS  App.tsx gan route /cslt & link dieu huong Luu tru (CSLT).');
-  log('  PASS  SystemAdminModal.tsx chi hien thi cslt-config-form cho 3 admin (admin, thangnh, kienvd).');
+  log('  PASS  SystemAdminModal.tsx khoa khung cslt-config-form theo quyen RBAC system.config_cslt.');
   log('  PASS  Banner do & checkbox xac nhan gui that phu thuoc doc lap vao CSLT_ENV.');
 
   // 4. Kiểm tra đủ 7 ảnh chụp màn hình bằng chứng PNG trong docs/evidence/CSLT-S6/

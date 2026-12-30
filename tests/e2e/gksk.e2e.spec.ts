@@ -70,15 +70,13 @@ test.describe.serial(
 
       await expect(page).toHaveURL(/\/$/);
       await expect(
-        page.getByRole('link', { name: 'Danh sách & Đối soát' }),
+        page.getByRole('link', { name: 'KSK Lái xe' }),
       ).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByTestId('nav-link-import')).toHaveCount(0);
 
-      // 2. Chuyển sang trang Import Excel (/import) và tải file mẫu GKSK_mau_nhap_lieu.xlsx
-      await page
-        .getByRole('navigation', { name: 'Điều hướng chính' })
-        .getByRole('link', { name: 'Import Excel' })
-        .click();
-      await expect(page).toHaveURL(/\/import$/);
+      // 2. Mở hộp thoại Import Excel ngay trên màn hình KSK Lái xe và tải file mẫu GKSK_mau_nhap_lieu.xlsx
+      await page.getByTestId('gksk-open-import-btn').click();
+      await expect(page.getByTestId('gksk-import-modal')).toBeVisible();
 
       const templateDownloadPromise = page.waitForEvent('download');
       await page.getByTestId('download-template-btn').click();
@@ -123,8 +121,9 @@ test.describe.serial(
         'Lưu vào Danh sách đối soát (5 dòng)',
       );
 
-      // 4. Lưu vào Danh sách đối soát -> tự động chuyển về /?batchId=1
+      // 4. Lưu vào Danh sách đối soát -> modal tự đóng và tự lọc ?batchId=1 ngay trên trang
       await page.getByTestId('commit-import-btn').click();
+      await expect(page.getByTestId('gksk-import-modal')).toHaveCount(0);
       await expect(page).toHaveURL(/\/\?batchId=1$/);
       await expect(page.getByTestId('reconcile-table')).toBeVisible();
 
@@ -320,13 +319,10 @@ test.describe.serial(
       );
       await wb.xlsx.writeFile(fixedExcelPath);
 
-      // 2. Đăng nhập và vào trang Import Excel (/import) nạp lại file Excel đối soát 29 cột đã sửa
+      // 2. Đăng nhập và mở hộp thoại Import Excel ngay trên màn hình KSK Lái xe để nạp lại file Excel đối soát 29 cột đã sửa
       await loginAsAdmin(page);
-      await page
-        .getByRole('navigation', { name: 'Điều hướng chính' })
-        .getByRole('link', { name: 'Import Excel' })
-        .click();
-      await expect(page).toHaveURL(/\/import$/);
+      await page.getByTestId('gksk-open-import-btn').click();
+      await expect(page.getByTestId('gksk-import-modal')).toBeVisible();
 
       await page.getByTestId('excel-file-input').setInputFiles(fixedExcelPath);
       await expect(page.getByTestId('import-preview-section')).toBeVisible();
@@ -349,8 +345,9 @@ test.describe.serial(
         'Lưu vào Danh sách đối soát (2 dòng)',
       );
 
-      // Bấm Lưu 2 dòng ghi đè vào Danh sách đối soát
+      // Bấm Lưu 2 dòng ghi đè vào Danh sách đối soát -> modal tự đóng
       await page.getByTestId('commit-import-btn').click();
+      await expect(page.getByTestId('gksk-import-modal')).toHaveCount(0);
       await expect(page).toHaveURL(/\/\?batchId=2$/);
 
       // Xóa lọc theo đợt để xem toàn bộ 5 giấy: 3 accepted, 2 ready, 0 cần xử lý

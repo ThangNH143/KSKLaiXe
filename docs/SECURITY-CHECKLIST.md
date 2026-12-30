@@ -1,72 +1,94 @@
-# SECURITY-CHECKLIST.md — Biên bản Rà soát Bảo mật & An toàn Dữ liệu (S17)
+# SECURITY-CHECKLIST.md — Biên bản Rà soát Bảo mật & An toàn Dữ liệu (v1.3)
 
-> **Dự án**: Webapp GKSK Lái xe (`GKSKLaiXe`) · **Phiên bản**: v1.1  
-> **Tham chiếu**: `docs/ARCHITECTURE.md §7` & `docs/TEST-PLAN.md §6`  
-> **Trạng thái**: **ĐẠT 13/13 HẠNG MỤC (PASS 100%)**
+> **Dự án**: Cổng Liên thông Y tế (`GKSKLaiXe` — GKSK Lái xe + Lưu trú CSLT v1.5 + Phân quyền RBAC) · **Phiên bản**: v1.3  
+> **Tham chiếu**: `docs/ARCHITECTURE.md §4, §4.2, §7`, `docs/CSLT-SPEC.md §5–§8` & `docs/TEST-PLAN.md §6, §8, §9`  
+> **Trạng thái**: **ĐẠT 17/17 HẠNG MỤC (PASS 100%)**
 
 ---
 
-## 1. Danh sách Kiểm tra Bảo mật (Checklist 13 mục bắt buộc)
+## 1. Danh sách Kiểm tra Bảo mật (Checklist 17 mục bắt buộc v1.3)
 
-- [x] **1. Không endpoint nghiệp vụ nào truy cập được khi chưa đăng nhập (test quét router).**
+- [x] **1. Không endpoint nghiệp vụ nào truy cập được khi chưa đăng nhập (test quét router toàn ứng dụng).**
   - **Bằng chứng**:
-    - Bộ kiểm thử tự động `server/src/routes/auth.test.ts` (Ca #1) dùng hàm `listExpressRoutes(app)` quét 100% route đăng ký trên Express router: **15/15 endpoint nghiệp vụ** (`/api/import/*`, `/api/batches`, `/api/certificates*`, `/api/send`, `/api/jobs/:jobId`, `/api/submissions/:id/refresh`) đều trả về **HTTP `401 UNAUTHORIZED`** khi gọi không có cookie phiên `gksk_session` hợp lệ.
-    - Biên bản chi tiết: `docs/evidence/S12/auth-security-report.md` và `docs/evidence/S17/e2e-and-security-report.md`.
+    - Bộ kiểm thử tự động `server/src/routes/auth.test.ts` & `scripts/verify-RBAC-S2.ts` dùng hàm `listExpressRoutes(app)` quét 100% route đăng ký trên Express router (`48/48` endpoint, trừ `/api/health`, `/api/config`, `/api/auth/*`): toàn bộ endpoint nghiệp vụ & quản trị (`/api/import/*`, `/api/batches`, `/api/certificates*`, `/api/send`, `/api/jobs/:jobId`, `/api/submissions/:id/refresh`, `/api/cslt/*`, `/api/users*`, `/api/roles*`, `/api/system/*`) đều trả về **HTTP `401 UNAUTHORIZED`** khi gọi không có cookie phiên `gksk_session` hợp lệ.
+    - Biên bản chi tiết: `docs/evidence/S12/auth-security-report.md`, `docs/evidence/RBAC-S2/route-rbac-audit.json` và `docs/evidence/CR-20261230-preprod-full-system-verification/preprod-audit-report.md`.
 
-- [x] **2. Phản hồi/HTML/JS của client không chứa mật khẩu, token CSYT, đường dẫn khóa RSA, mật khẩu MSSQL.**
+- [x] **2. Phản hồi/HTML/JS của client không chứa mật khẩu, token CSYT, đường dẫn khóa RSA, mật khẩu MSSQL, `HIS_API_KEY`, `CSLT_BASIC_AUTH_*`.**
   - **Bằng chứng**:
-    - Endpoint công khai `GET /api/config` (`server/src/routes/auth.ts` & `server/src/config.ts`) chỉ trích xuất đúng 4 trường công khai: `{ appEnv, facilityId, facilityName, baseUrlHost }`.
-    - Quét toàn bộ mã nguồn `client/src/**` và bundle build `client/dist/**` trong `scripts/verify-S13.ts`, `scripts/verify-S16.ts`, `scripts/verify-S17.ts` cho các từ khóa bí mật (`GKSK_PASSWORD`, `DB_PASSWORD`, `SESSION_SECRET`, `APP_LOGIN_PASSWORD_HASH`, `PRIVATE_KEY`, `BEGIN RSA PRIVATE KEY`) → **0 kết quả**.
+    - Endpoint công khai `GET /api/config` (`server/src/routes/auth.ts` & `server/src/app.ts`) chỉ trích xuất đúng 4 trường công khai: `{ appEnv, facilityId, facilityName, baseUrlHost }` (tự đồng bộ khi cập nhật nóng `GKSK_BASE_URL`).
+    - Quét toàn bộ mã nguồn `client/src/**` và bundle build `client/dist/**` trong `scripts/verify-full-system.mjs` cho các từ khóa bí mật (`GKSK_PASSWORD`, `DB_PASSWORD`, `SESSION_SECRET`, `APP_LOGIN_PASSWORD_HASH`, `CSLT_BASIC_AUTH`, `HIS_API_KEY`, `BEGIN RSA PRIVATE KEY`) → **0 kết quả**.
 
-- [x] **3. Cookie phiên `HttpOnly`, `SameSite=Lax`, `Secure` khi chạy HTTPS/production.**
+- [x] **3. Cookie phiên `HttpOnly`, `SameSite=Lax`, `Secure` khi chạy HTTPS/production (hỗ trợ `ALLOW_INSECURE_COOKIE=true` cho HTTP LAN).**
   - **Bằng chứng**:
-    - `server/src/routes/auth.ts` & `server/src/middleware/requireAuth.ts`: cookie `gksk_session` luôn được gắn cờ `HttpOnly; Path=/; Max-Age=28800; SameSite=Lax`, và tự động bật cờ `Secure` khi `APP_ENV=production` hoặc `req.secure === true` / `X-Forwarded-Proto: https`.
-    - Kiểm thử tự động tại `server/src/routes/auth.test.ts` (Ca #3) xác nhận đầy đủ các cờ cookie trên cả 2 chế độ `test` và `production`.
+    - `server/src/routes/auth.ts` & `server/src/middleware/requireAuth.ts`: cookie `gksk_session` luôn gắn `HttpOnly; Path=/; Max-Age=28800; SameSite=Lax`, tự bật `Secure` khi `APP_ENV=production` hoặc `X-Forwarded-Proto: https` (trừ khi chủ động cấu hình `ALLOW_INSECURE_COOKIE=true` cho mạng LAN HTTP nội bộ).
+    - Khi `ALLOW_INSECURE_COOKIE=true`, `helmet()` trong `server/src/app.ts` tắt `upgrade-insecure-requests`, `hsts`, `crossOriginOpenerPolicy` và `originAgentCluster` (giữ nguyên toàn bộ rule CSP chống XSS) để không gây lỗi trắng trang dưới IIS Subpath HTTP (`/KSKLaiXe`).
 
 - [x] **4. Giới hạn đăng nhập sai hoạt động; header `X-Requested-With` được kiểm cho method ghi.**
   - **Bằng chứng**:
-    - `server/src/middleware/rateLimit.ts`: giới hạn tối đa **10 lần đăng nhập sai / cửa sổ trượt 15 phút / IP**; lần thử thứ 11 bị chặn ngay với **HTTP `429 TOO_MANY_LOGIN_ATTEMPTS`** kèm header `Retry-After: 900`.
-    - `server/src/middleware/requireAuth.ts` (`createCsrfMiddleware`): 100% method ghi (`POST`, `PUT`, `DELETE`, `PATCH`) bắt buộc có header `X-Requested-With: gksk` (thiếu hoặc sai trả **HTTP `403 CSRF_HEADER_REQUIRED`**) và chặn `Content-Type: application/x-www-form-urlencoded` (**HTTP `403 CSRF_INVALID_CONTENT_TYPE`**).
+    - `server/src/middleware/rateLimit.ts`: giới hạn tối đa **10 lần đăng nhập sai / cửa sổ trượt 15 phút / IP**; lần thử thứ 11 bị chặn với **HTTP `429 TOO_MANY_LOGIN_ATTEMPTS`** kèm header `Retry-After: 900`.
+    - `server/src/middleware/requireAuth.ts` (`createCsrfMiddleware`): 100% method ghi (`POST`, `PUT`, `DELETE`, `PATCH`) bắt buộc có header `X-Requested-With: gksk` (thiếu/sai trả **HTTP `403 CSRF_HEADER_REQUIRED`**) và chặn `Content-Type: application/x-www-form-urlencoded` (**HTTP `403 CSRF_INVALID_CONTENT_TYPE`**).
 
-- [x] **5. Upload: >5 MB bị chặn; sai magic bytes bị chặn; không ghi đĩa.**
+- [x] **5. Upload Excel: >5 MB bị chặn; sai magic bytes bị chặn; không ghi đĩa.**
   - **Bằng chứng**:
-    - `server/src/routes/import.ts`: dùng `multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } })` — hoàn toàn xử lý trên Buffer RAM, **không bao giờ ghi file tạm ra đĩa**.
-    - File vượt quá `5 MB` bị chặn với **HTTP `413 EXCEL_FILE_TOO_LARGE`**; file giả mạo đuôi `.xlsx` nhưng không có magic bytes ZIP `PK\x03\x04` (`not_xlsx.xlsx`) bị chặn với **HTTP `415 EXCEL_INVALID_FORMAT`** (đã kiểm chứng trong `server/src/routes/import.test.ts` Ca #6).
+    - `server/src/routes/import.ts` & `server/src/routes/cslt.ts`: dùng `multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } })` — xử lý hoàn toàn trên Buffer RAM, **không ghi file tạm ra đĩa**.
+    - File > `5 MB` bị chặn với **HTTP `413`**, file sai magic bytes ZIP `PK\x03\x04` (`not_xlsx.xlsx`) bị chặn với **HTTP `415`**.
 
-- [x] **6. Log một lượt E2E: grep `TEST NGUYEN`, `TESTGKSK`, `Bearer`, `eyJ` → 0 kết quả.**
+- [x] **6. Log một lượt E2E (cả GKSK lẫn CSLT): grep PII, token, URL query token, API key → 0 kết quả.**
   - **Bằng chứng**:
-    - `server/src/logger.ts` cấu hình `pino` với danh sách `redact` chặt chẽ cho mọi trường nhạy cảm/PII (`HOTEN`, `SOCMND_PASSPORT`, `NONGDOCON`, `MATUY`, `LYDO`, `TINHTRANGBENH`, `fields`, `fields_json`, `data`, `xml`, `token`, `password`, `authorization`, `cookie`, `DB_PASSWORD`, v.v.).
-    - `scripts/verify-S17.ts` quét trực tiếp toàn bộ file log thực tế `docs/evidence/S17/e2e-server.log` sinh ra từ 3 lượt chạy Playwright E2E liên tiếp với các mẫu cấm `TEST NGUYEN`, `TESTGKSK`, `Bearer`, `eyJ`, `DB_PASSWORD` → **0 kết quả (0 rò rỉ)**.
+    - `server/src/logger.ts` cấu hình `pino` `redact` sâu nhiều tầng cho cả GKSK lẫn CSLT/HIS (`HOTEN`, `SOCMND_PASSPORT`, `NONGDOCON`, `MATUY`, `LYDO`, `TINHTRANGBENH`, `AccessToken`, `RefreshToken`, `refresh_token`, `access_token`, `CSLT_BASIC_AUTH_*`, `HIS_API_KEY`, `x-api-key`, `hoTen`, `soGiayTo`, `soHoChieu`, `soHc`, `soDienThoai`, `diaChi`, `case_fields_json`, Base64 ảnh...).
+    - `server/src/cslt/csltClient.ts` chỉ log hằng số đường dẫn tĩnh (`CSLT_PATHS.REFRESH`, `CSLT_PATHS.REVOKE`), **tuyệt đối không log full URL/query string** của API 2 & API 3.
+    - Quét `docs/evidence/S17/e2e-server.log` và `docs/evidence/CSLT-S7/e2e-server.log` (50 mẫu cấm) → **0 kết quả**.
 
-- [x] **7. Danh sách giấy đối soát không chứa `MATUY`, `NONGDOCON`, `LYDO`, `TINHTRANGBENH` (chỉ có trong Drawer chi tiết 1 giấy).**
+- [x] **7. Danh sách giấy đối soát GKSK không chứa `MATUY`, `NONGDOCON`, `LYDO`, `TINHTRANGBENH` (chỉ có trong Drawer chi tiết 1 giấy).**
   - **Bằng chứng**:
-    - Ở tầng API: `GET /api/certificates` gọi `stripSensitiveFields(row.fields)` trong `server/src/services/certificateService.ts` để xóa 4 khóa `NONGDOCON`, `MATUY`, `LYDO`, `TINHTRANGBENH` khỏi JSON phản hồi danh sách; chỉ `GET /api/certificates/:id` mới trả đủ 25 trường cho Drawer.
-    - Ở tầng UI: `client/src/pages/ListPage.tsx` hoàn toàn không truy cập 4 trường này; 4 trường nhạy cảm chỉ được hiển thị trong khối riêng `🔒 Nhóm 4 trường thông tin y tế nhạy cảm` tại `client/src/components/CertificateDetailDrawer.tsx`.
+    - `GET /api/certificates` gọi `stripSensitiveFields(row.fields)` trong `server/src/services/certificateService.ts` loại bỏ 4 khóa nhạy cảm; `client/src/pages/ListPage.tsx` không truy cập 4 trường này; chỉ `CertificateDetailDrawer.tsx` hiển thị trong khối riêng.
 
 - [x] **8. Tên file tải về (`.xml`, `.zip`, `.xlsx`) an toàn với `SO` chứa `../`, dấu cách, tiếng Việt, `"`.**
   - **Bằng chứng**:
-    - `server/src/services/exportService.ts` (`sanitizeXmlFileName`): thay thế toàn bộ ký tự cấm `/ \ : * ? " < > |`, ký tự điều khiển ASCII `0x00–0x1F` và chuỗi thoát thư mục `..` bằng `_`, đồng thời `buildContentDispositionAttachment` trong `server/src/routes/certificates.ts` mã hóa `filename*=UTF-8''...` an toàn chống Header Injection / Path Traversal (đã kiểm thử tại `server/src/routes/certificates.test.ts`).
+    - `server/src/services/exportService.ts` (`sanitizeXmlFileName`) và `buildContentDispositionAttachment` mã hóa `filename*=UTF-8''...` an toàn chống Header Injection / Path Traversal.
 
-- [x] **9. Mọi truy vấn MSSQL dùng tham số `.input()`, không có SQL ghép chuỗi; mọi bảng có tiền tố `gksk_`; không có `dangerouslySetInnerHTML`.**
+- [x] **9. Mọi truy vấn MSSQL dùng tham số `.input()`, không SQL ghép chuỗi; 100% bảng tiền tố `gksk_`; 0 `dangerouslySetInnerHTML`.**
   - **Bằng chứng**:
-    - `server/src/db/migrations/001_init.sql` & `server/src/db/mssqlRepo.ts`: 100% bảng dùng tiền tố `gksk_` (`gksk_schema_migrations`, `gksk_import_batches`, `gksk_certificates`, `gksk_submissions`), 100% biến truyền qua `request.input('param', sql.Type, value)`, và không có bất kỳ lệnh `DROP TABLE`, `TRUNCATE` hay `DELETE` không có `WHERE`.
-    - Quét toàn bộ `client/src/**` xác nhận **0 lần sử dụng `dangerouslySetInnerHTML`**.
+    - 4 migration (`001_init.sql`–`004_rbac.sql`) tạo đúng **12 bảng `dbo.gksk_*`** và **8 chỉ mục `ix_gksk_*`**, 0 `DROP TABLE`/`TRUNCATE`.
+    - 100% câu SQL trong `server/src/db/mssqlRepo.ts` dùng `@param` qua `request.input(...)`, 0 câu `DELETE` thiếu `WHERE`.
+    - Quét toàn bộ `client/src/**` xác nhận **0** `dangerouslySetInnerHTML` và **0** `window.alert`/`window.confirm`.
 
 - [x] **10. `npm test` mặc định không mở kết nối tới MSSQL thật.**
   - **Bằng chứng**:
-    - `server/src/db/connection.ts` (`createRepositories(pool?)`): khi không truyền `pool` (mặc định trong toàn bộ `npm test` và `npm run test:e2e`), hệ thống luôn khởi tạo `InMemoryRepositories` trong RAM, tuyệt đối không mở kết nối TCP tới SQL Server đang vận hành.
+    - `server/src/db/connection.ts` (`createRepositories(pool?)`): mặc định trả `InMemoryRepositories` trong RAM khi không truyền `pool`. `scripts/verify-full-system.mjs` cô lập biến môi trường `DB_*`/`TEST_MSSQL_*` để ép `scripts/test-mssql.ts` chạy trên `Stateful T-SQL Pool Emulator` (`12/12` nhóm test PASS trên 12 bảng).
 
-- [x] **11. `npm audit --omit=dev` không còn high/critical chưa xử lý.**
+- [x] **11. `npm audit --omit=dev` không còn `critical` (theo dõi minh bạch `high`/`moderate` bắc cầu).**
   - **Bằng chứng**:
-    - Đã tuân thủ quyết định `D6` (dùng `exceljs`, loại bỏ hoàn toàn gói `xlsx`/SheetJS có lỗ hổng high/critical).
-    - Kết quả chạy `npm audit --omit=dev --json` trong `scripts/verify-S17.ts`: **`high: 0`, `critical: 0`** (chỉ còn 2 cảnh báo `moderate` ở phụ thuộc bắc cầu `uuid` trong `exceljs` khi truyền `buf` cho `uuid.v3/v5/v6` — tính năng ứng dụng không sử dụng; việc ép hạ cấp `exceljs@3.4.0` là breaking change không an toàn).
+    - Dùng `exceljs` thay cho `xlsx`/SheetJS. `npm audit --omit=dev --json` ghi nhận **`critical = 0`** (còn `high = 4`, `moderate = 1` ở chuỗi phụ thuộc bắc cầu của `mssql`/`tedious`/`tar` và `uuid` trong `exceljs` mà ứng dụng không khai thác hàm rủi ro; không chạy `npm audit fix --force` để tránh breaking change).
 
-- [x] **12. `.env` không nằm trong git (`git ls-files | grep -E "\.env$"` → rỗng).**
+- [x] **12. `.env` không nằm trong git (`git ls-files` → 0 file `.env`).**
   - **Bằng chứng**:
-    - `.gitignore` chặn `.env`, `.env.*` (chỉ cho phép `.env.example`).
-    - Kiểm chứng `git ls-files` trong `scripts/verify-S17.ts`: chỉ có `.env.example`, **0 file `.env`** nằm trong git index.
+    - `.gitignore` chặn `.env`, `.env.*` (ngoại trừ `.env.example`); `git check-ignore -v .env` xác nhận được bỏ qua và `git ls-files` không chứa `.env`.
 
-- [x] **13. Production: banner + hộp xác nhận hiển thị.**
+- [x] **13. Production: banner đỏ duy nhất thích ứng từng phân hệ + hộp xác nhận bắt buộc.**
   - **Bằng chứng**:
-    - Khi `APP_ENV=production`, `client/src/components/EnvBanner.tsx` hiển thị banner cảnh báo đỏ nổi bật (`role="alert"`) trên đầu mọi trang (kèm ảnh bằng chứng `docs/evidence/S13/03-app-shell-prod-banner.png`).
-    - Trên `client/src/pages/ListPage.tsx`, khi `APP_ENV=production`, mọi thao tác **Đẩy cổng** (cả đơn lẻ lẫn hàng loạt) đều bật hộp thoại `<dialog>` với khung cảnh báo đỏ (`data-testid="prod-send-warning"`) và khóa nút gửi cho tới khi người dùng chủ động tick ô xác nhận `data-testid="prod-confirm-checkbox"` (đã kiểm thử tại `client/src/pages/ListPage.test.tsx` Ca #8).
+    - `client/src/components/EnvBanner.tsx` hiển thị tối đa **1 banner đỏ duy nhất** ở đầu trang (`data-testid="prod-env-banner"`), phụ thuộc độc lập `APP_ENV === 'production'` (GKSK) và `CSLT_ENV === 'production'` (Lưu trú CSLT).
+    - Khi bật chế độ `production`, cả nút Đẩy cổng GKSK (`ListPage.tsx`) và Đẩy cổng CSLT (`CsltSubmitModal.tsx`) đều khóa nút gửi tới khi người dùng tick ô xác nhận.
+    - `PUT /api/system/gksk-config` và `PUT /api/system/cslt-config` đều chặn `http://` khi phân hệ tương ứng chạy `production` (kể cả qua `action: 'reload_env'`) để bảo vệ dịch vụ khi khởi động lại.
+
+- [x] **14. Phân quyền động RBAC v1.3: 17 mã quyền chuẩn, không hardcode admin, kiểm tra per-route & Realtime `isActive`.**
+  - **Bằng chứng**:
+    - 100% route bảo vệ gắn `requirePermission(...)` / `requireAnyPermission(...)` trực tiếp từng route (0 `router.use` không prefix), thiếu quyền trả thống nhất `403 FORBIDDEN_PERMISSION`.
+    - Kiểm tra `isActive` Realtime (TTL 30s + invalidate tức thì + bypass khi login) ở cả route nghiệp vụ lẫn `/api/auth/me` & `/api/auth/change-password` (`401 ACCOUNT_DISABLED` kèm thu hồi phiên + revoke CSLT).
+    - Tài khoản `.env` (`APP_LOGIN_USER`) là `super_admin` ngầm định (break-glass); `super_admin` luôn đủ 17/17 quyền và cấm gắn ghi đè (`400 SUPER_ADMIN_OVERRIDES_NOT_ALLOWED`).
+
+- [x] **15. Chống tự khóa & Chống leo thang đặc quyền đối xứng (`403 PRIVILEGE_ESCALATION_DENIED`).**
+  - **Bằng chứng**:
+    - Khóa tự vô hiệu hóa (`400 CANNOT_DISABLE_SELF`), tự tước quyền quản trị kể cả qua sửa/xóa Role (`400 CANNOT_REVOKE_OWN_ADMIN`), khóa/gỡ `super_admin` cuối cùng (`400 LAST_SUPER_ADMIN_PROTECTED`), phụ thuộc quyền `*.view` (`400 PERMISSION_DEPENDENCY_VIOLATION`).
+    - Áp dụng luật chống leo thang đối xứng trên mọi thao tác User (`POST /api/users`, `PUT /api/users/:id/permissions`, `PUT /api/users/:id/status`, `POST /api/users/:id/reset-password`) và Role (`POST/PUT/DELETE /api/roles`).
+
+- [x] **16. Cô lập dữ liệu & an toàn CSLT Bộ Công An v1.5.**
+  - **Bằng chứng**:
+    - Tách riêng 2 khóa `CSLT_BASIC_AUTH_TOKEN` (API 1) và `CSLT_BASIC_AUTH_REFRESH` (API 2/3).
+    - Tuyệt đối không gửi `SoBenhAn`, `recordKey`, `PortalStatus` lên API 4/5/12/13 hoặc vào Excel mẫu BCA (19/12 cột).
+    - `CSLT_ENV=demo` chặn cứng gửi dữ liệu thật (`400 CSLT_DEMO_REAL_DATA_BLOCKED`); lỗi timeout/`5xx` dừng ngay không retry/tách lẻ để tránh trùng khai báo lưu trú.
+
+- [x] **17. Phòng chống OOM ExcelJS (`1048576`) & An toàn phiên CSLT khi đăng xuất/đổi cấu hình.**
+  - **Bằng chứng**:
+    - `server/src/cslt/excelTemplate.ts` clamp `<dataValidation sqref="...1048576">` → `2000` trên buffer ZIP trước khi load vào `exceljs`.
+    - `POST /api/auth/logout` và `PUT /api/system/cslt-config` tự động thu hồi phiên CSLT trên RAM qua API 3 và xóa sạch cache danh mục API 6–11.

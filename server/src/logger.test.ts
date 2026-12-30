@@ -268,4 +268,51 @@ describe('logger redact', () => {
     expect(entry['X-Api-Key']).toBe('[Redacted]');
     expect(entry.caseFields).toBe('[Redacted]');
   });
+
+  it('che toàn bộ các thẻ PII GKSK viết hoa (HOTEN, SOCMND_PASSPORT, NONGDOCON, MATUY, LYDO, TINHTRANGBENH)', () => {
+    const mem = createMemoryStream();
+    const log = createLogger({ level: 'info', destination: mem.stream });
+
+    log.info(
+      {
+        HOTEN: 'PII_TOP_HOTEN',
+        SOCMND_PASSPORT: 'PII_TOP_CCCD',
+        nested: {
+          NONGDOCON: '0.45',
+          MATUY: '1',
+          LYDO: 'PII_SECRET_REASON',
+          TINHTRANGBENH: 'PII_SECRET_DIAGNOSIS',
+          BACSYKETLUAN: 'PII_SECRET_DOCTOR',
+        },
+        safeSo: 'TEST.75001.1',
+      },
+      'test uppercase gksk pii redact',
+    );
+
+    const raw = mem.getRawOutput();
+    for (const secret of [
+      'PII_TOP_HOTEN',
+      'PII_TOP_CCCD',
+      '0.45',
+      'PII_SECRET_REASON',
+      'PII_SECRET_DIAGNOSIS',
+      'PII_SECRET_DOCTOR',
+    ]) {
+      expect(raw).not.toContain(secret);
+    }
+
+    const entry = mem.getParsedLines()[0] as {
+      HOTEN: unknown;
+      SOCMND_PASSPORT: unknown;
+      safeSo: unknown;
+      nested: Record<string, unknown>;
+    };
+    expect(entry.HOTEN).toBe('[Redacted]');
+    expect(entry.SOCMND_PASSPORT).toBe('[Redacted]');
+    expect(entry.nested.NONGDOCON).toBe('[Redacted]');
+    expect(entry.nested.MATUY).toBe('[Redacted]');
+    expect(entry.nested.LYDO).toBe('[Redacted]');
+    expect(entry.nested.TINHTRANGBENH).toBe('[Redacted]');
+    expect(entry.safeSo).toBe('TEST.75001.1');
+  });
 });

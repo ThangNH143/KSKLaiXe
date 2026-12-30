@@ -1,0 +1,12 @@
+[2026-12-30T06:27:04.001Z] === BẮT ĐẦU KIỂM TOÁN & KIỂM CHỨNG TOÀN HỆ THỐNG GKSKLaiXe v1.3 (8 CỔNG) ===
+[2026-12-30T06:27:04.016Z] Trạng thái cổng trước kiểm tra: 3001=FREE, 5173=FREE, 3019=FREE
+[2026-12-30T06:27:06.929Z] WARN [NPM-AUDIT] Phát hiện 4 mục high (0 critical, 1 moderate) do phụ thuộc bắc cầu (exceljs, mssql, tedious, unzipper). KHÔNG tự chạy npm audit fix --force.
+[2026-12-30T06:27:06.990Z] PASS [GATE-1] Kiểm toán tĩnh mã nguồn, Git, SQL & Phụ thuộc (2972 ms) — 132 file sạch, 4 migration sạch, npm audit: critical=0, high=4 (bắc cầu), moderate=1
+[2026-12-30T06:29:23.449Z] PASS [GATE-2] Monorepo lint / typecheck / test / V8 coverage / build (136459 ms) — lint/typecheck PASS, 35 files / 493 tests PASS, Coverage shared=99.57% (>=95%), server/gksk=94.87% (>=90%), server=82.93% (>=80%), build + dist scan 0 bí mật
+[2026-12-30T06:29:25.363Z] PASS [GATE-3] MssqlRepositories 12 bảng gksk_* (Emulator) & Pre-Flight .env chỉ-đọc (1914 ms) — Emulator PASS 12/12 trên 12 bảng + 8 chỉ mục; .env present=true (APP_ENV=test, CSLT_ENV=production, warnings=1)
+[2026-12-30T06:30:18.783Z] PASS [GATE-4] Phân hệ 1 GKSK (S4/S5/S10/S11 + E2E 3/3 + Production 1 cổng S19) (53420 ms) — S4/S5/S10/S11 PASS, test:e2e 3 passed (0 PII log leak, Excel 29 cột), verify-S19 PASS
+[2026-12-30T06:30:36.385Z] PASS [GATE-5] Phân hệ 2 Lưu trú CSLT v1.5 (CSLT-S6 + CSLT-S7) (17602 ms) — CSLT-S6 PASS 5/5, CSLT-S7 PASS 12/12, đủ 8 ảnh PNG, 3 file Excel BCA/Đối soát, 0 rò rỉ log
+[2026-12-30T06:30:57.690Z] PASS [GATE-6] Phân quyền động RBAC v1.3 (RBAC-S1 + RBAC-S2 + RBAC-S3) (21305 ms) — RBAC-S1 (1210 ms) PASS, RBAC-S2 (3817 ms) PASS, RBAC-S3 (16268 ms) PASS + đủ 7 ảnh PNG
+[2026-12-30T06:32:06.304Z] PASS [GATE-7] Giao diện hợp nhất v1.3 & Triển khai IIS Subpath /KSKLaiXe (LAN HTTP) (68614 ms) — 3 kịch bản UI hợp nhất PASS (18 ảnh) + IIS Subpath /KSKLaiXe & ALLOW_INSECURE_COOKIE=true PASS (4 ảnh PNG)
+[2026-12-30T06:32:06.315Z] PASS [GATE-8] Bảo toàn môi trường, cổng tạm & trạng thái build sạch (11 ms) — client/dist sạch (root /), cổng tạm 3019/4010 FREE, cổng dev 3001=FREE, 5173=FREE
+[2026-12-30T06:32:06.315Z] === HOÀN TẤT KIỂM TOÁN TOÀN HỆ THỐNG: 8/8 CỔNG PASS (302350 ms) ===

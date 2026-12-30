@@ -33,7 +33,12 @@ import {
   type CsltCaseRow,
   type CsltCommitSyncResponse,
   type CsltSessionStatusResponse,
+  type PublicConfig,
 } from '../api';
+import {
+  buildCsltBanner,
+  useModuleEnvBanner,
+} from '../components/envBannerModel';
 import { CsltCaseDrawer } from '../components/cslt/CsltCaseDrawer';
 import { CsltConnectionBar } from '../components/cslt/CsltConnectionBar';
 import { CsltStatusBadge } from '../components/cslt/CsltStatusBadge';
@@ -89,13 +94,19 @@ const TABS: ReadonlyArray<{
 
 export interface CsltPageProps {
   readonly permissions?: readonly PermissionCode[];
+  readonly config?: PublicConfig | null;
+  readonly csltConfigVersion?: number;
 }
 
 /**
  * Trang chính Phân hệ 2 — Khai báo Lưu trú & Tạm trú CSLT Bộ Công An (`/cslt`).
  * Nhất quán phong cách GKSKLaiXe, không dùng `alert()`/`confirm()`.
  */
-export function CsltPage({ permissions = ALL_PERMISSIONS }: CsltPageProps) {
+export function CsltPage({
+  permissions = ALL_PERMISSIONS,
+  config = null,
+  csltConfigVersion = 0,
+}: CsltPageProps) {
   const canSync = hasPermission(permissions, 'cslt.sync');
   const canEdit = hasPermission(permissions, 'cslt.edit');
   const canSubmit = hasPermission(permissions, 'cslt.submit');
@@ -191,9 +202,29 @@ export function CsltPage({ permissions = ALL_PERMISSIONS }: CsltPageProps) {
     setLoadingSession(false);
   }, []);
 
+  // Đăng ký trạng thái môi trường CSLT vào banner đỏ duy nhất trên cùng (phụ thuộc độc lập CSLT_ENV)
+  const csltEnvBanner = useMemo(
+    () => buildCsltBanner(sessionStatus, config),
+    [sessionStatus, config],
+  );
+  useModuleEnvBanner(csltEnvBanner);
+
   useEffect(() => {
     void loadInitialMeta();
-  }, [loadInitialMeta]);
+  }, [loadInitialMeta, csltConfigVersion]);
+
+  // Khi admin đổi nóng cấu hình HIS/CSLT (vd chuyển CSLT_ENV demo <-> production):
+  // xóa lọc đợt/chọn dòng cũ và tải lại danh sách HSBA cho đúng môi trường mới.
+  useEffect(() => {
+    if (csltConfigVersion <= 0) {
+      return;
+    }
+    setBatchFilter(undefined);
+    setPage(1);
+    setSelectedIds(new Set());
+    setDrawerCaseId(null);
+    setRefreshTick((t) => t + 1);
+  }, [csltConfigVersion]);
 
   const currentQuery = useMemo<CsltCaseListQueryParams>(() => {
     const q: CsltCaseListQueryParams = {
@@ -508,7 +539,7 @@ export function CsltPage({ permissions = ALL_PERMISSIONS }: CsltPageProps) {
 
   return (
     <div className="cslt-page-container" data-testid="cslt-page">
-      {/* Thanh kết nối CSLT + Banner PRODUCTION theo CSLT_ENV + Nút kiểm tra kết nối HIS & CSLT */}
+      {/* Thanh kết nối CSLT + Nút kiểm tra kết nối HIS & CSLT (banner đỏ PRODUCTION hiển thị tập trung ở đầu trang theo CSLT_ENV) */}
       <CsltConnectionBar
         sessionStatus={sessionStatus}
         loadingSession={loadingSession}

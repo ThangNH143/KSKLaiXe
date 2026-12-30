@@ -1293,7 +1293,39 @@ describe('CSLT-S5 — csltPortalService, Routes /api/cslt/* (trước adminOnlyA
     expect((await repos.csltCases.findById(vn500Id))?.status).toBe('failed');
     expect((await repos.csltCases.findById(nn500Id))?.status).toBe('unsent');
 
-    // 9. Ngắt kết nối phiên CSLT qua POST /api/cslt/session/logout
+    // 9. Cắt ngắn an toàn thông báo dài > 500 ký tự từ cổng BCA để tránh lỗi MSSQL NVARCHAR(500)
+    const longMsgCommit = await agent
+      .post('/api/cslt/sync/commit')
+      .set('X-Requested-With', CSRF_HEADER_VALUE)
+      .send({
+        sourceType: 'his',
+        sourceLabel: 'HIS long message test VN',
+        qt: 291,
+        items: [{ caseFields: makeVnCaseFields({ soBenhAn: 'TESTBA50999', soGiayTo: '075088050999' }, todayYmd), selected: true }],
+      });
+    const longMsgId = longMsgCommit.body.rows[0].id as number;
+    const veryLongError = 'LỖI_BCA_CHI_TIẾT_'.repeat(60);
+    await fetch(`${mockBaseUrl}/__mock/cslt/fail`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        target: 'declare-vn',
+        mode: '400-http',
+        count: 2,
+        message: veryLongError,
+      }),
+    });
+    const longMsgRes = await agent
+      .post('/api/cslt/submit')
+      .set('X-Requested-With', CSRF_HEADER_VALUE)
+      .send({ action: 'declare', caseIds: [longMsgId], dryRun: false });
+    expect(longMsgRes.status).toBe(200);
+    const savedLongCase = await repos.csltCases.findById(longMsgId);
+    expect(savedLongCase?.lastMessage?.length).toBeLessThanOrEqual(500);
+    const savedLongSubs = await repos.csltSubmissions.listByCaseId(longMsgId);
+    expect(savedLongSubs[0]?.responseMessage?.length).toBeLessThanOrEqual(500);
+
+    // 10. Ngắt kết nối phiên CSLT qua POST /api/cslt/session/logout
     const csltLogoutRes = await agent
       .post('/api/cslt/session/logout')
       .set('X-Requested-With', CSRF_HEADER_VALUE);

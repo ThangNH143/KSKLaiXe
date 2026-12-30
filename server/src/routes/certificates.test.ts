@@ -642,4 +642,31 @@ describe('S10 — exportService & API Danh sách đối soát, Chi tiết chỉ 
       .send({ so: 'TEST.MANUAL' });
     expect(putManualRes.status).toBe(404);
   });
+
+  it('7. Content-Disposition tải XML hỗ trợ mã SO có dấu tiếng Việt không gây lỗi ERR_INVALID_CHAR (HTTP 500)', async () => {
+    const repos = createInMemoryRepositories();
+    const app = createApp({
+      repos,
+      facilityId: '75001',
+      today: '2026-11-23',
+    });
+
+    const rec = makeSampleRecord({ SO: 'TEST.GIẤY.ĐN.01' });
+    const up = await repos.certificates.upsertBySo({
+      so: rec.SO,
+      fields: rec,
+      dataSha256: computeCertificatePayload(rec).dataSha256,
+      status: 'ready',
+    });
+
+    const agent = await createAuthenticatedAgent(app);
+    const xmlRes = await agent.get(`/api/certificates/${up.row.id}/xml`);
+    expect(xmlRes.status).toBe(200);
+    expect(xmlRes.headers['content-disposition']).toContain(
+      'filename="TEST.GIAY.DN.01.xml"',
+    );
+    expect(xmlRes.headers['content-disposition']).toContain(
+      "filename*=UTF-8''TEST.GI%E1%BA%A4Y.%C4%90N.01.xml",
+    );
+  });
 });

@@ -126,7 +126,7 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
     vi.restoreAllMocks();
   });
 
-  it('1. CsltConnectionBar: badge [DEMO]/[PRODUCTION] & banner đỏ phụ thuộc độc lập vào CSLT_ENV; đăng nhập xóa trắng mật khẩu; nút Kiểm tra kết nối hoạt động cho mọi user', async () => {
+  it('1. CsltConnectionBar: badge [DEMO]/[PRODUCTION] phụ thuộc độc lập vào CSLT_ENV (không còn banner đỏ trùng lặp); đăng nhập xóa trắng mật khẩu; nút Kiểm tra kết nối hoạt động cho mọi user', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input, init) => {
@@ -197,7 +197,7 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
       />,
     );
 
-    // Chế độ DEMO: badge [DEMO], KHÔNG có banner đỏ
+    // Chế độ DEMO: badge [DEMO], không có banner đỏ trùng lặp trong CsltConnectionBar
     expect(screen.getByTestId('cslt-env-badge')).toHaveTextContent('[DEMO]');
     expect(screen.queryByTestId('cslt-prod-env-banner')).not.toBeInTheDocument();
 
@@ -222,14 +222,12 @@ describe('CSLT-S6 — Frontend Phân Hệ Lưu Trú (/cslt) & Cấu Hình Nóng 
     expect(passInput.value).toBe('');
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(DEMO_SESSION));
 
-    // Chuyển sang CSLT_ENV=production -> hiển thị badge [PRODUCTION] & banner đỏ
+    // Chuyển sang CSLT_ENV=production -> badge chuyển [PRODUCTION] và KHÔNG tạo banner đỏ trùng lặp thứ 2 trong CsltConnectionBar
     rerender(<CsltConnectionBar sessionStatus={PROD_SESSION} />);
     expect(screen.getByTestId('cslt-env-badge')).toHaveTextContent(
       '[PRODUCTION]',
     );
-    expect(screen.getByTestId('cslt-prod-env-banner')).toHaveTextContent(
-      'CẢNH BÁO MÔI TRƯỜNG CSLT PRODUCTION',
-    );
+    expect(screen.queryByTestId('cslt-prod-env-banner')).not.toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalled();
   });
 

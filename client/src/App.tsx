@@ -20,19 +20,47 @@ import {
   type AuthSessionResponse,
   type PublicConfig,
 } from './api';
+import { APP_BRAND } from './branding';
+import { BrandLogo } from './components/BrandLogo';
 import { EnvBanner } from './components/EnvBanner';
+import { EnvBannerProvider } from './components/EnvBannerContext';
+import {
+  resolveActiveEnvIndicator,
+  useRegisteredModuleEnvBanner,
+} from './components/envBannerModel';
 import { SystemAdminModal } from './components/SystemAdminModal';
 import { CsltPage } from './pages/CsltPage';
-import { ImportPage } from './pages/ImportPage';
 import { ListPage } from './pages/ListPage';
 import { LoginPage } from './pages/LoginPage';
 import { NoPermissionPage } from './pages/NoPermissionPage';
+
+function HeaderEnvBadge({ config }: { readonly config: PublicConfig | null }) {
+  const registeredBanner = useRegisteredModuleEnvBanner();
+  const indicator = resolveActiveEnvIndicator(config, registeredBanner);
+  const badgeClass =
+    indicator.tone === 'prod'
+      ? 'env-badge-prod'
+      : indicator.tone === 'demo'
+        ? 'env-badge-demo'
+        : 'env-badge-test';
+
+  return (
+    <span
+      className={`env-badge ${badgeClass}`}
+      data-testid="header-env-badge"
+      data-env-module={indicator.moduleKey}
+    >
+      {indicator.label}
+    </span>
+  );
+}
 
 interface AuthenticatedShellProps {
   config: PublicConfig | null;
   session: AuthSessionResponse;
   onLogout: () => Promise<void>;
   onSessionRefresh: () => Promise<void>;
+  onConfigRefresh: () => Promise<void>;
 }
 
 function AuthenticatedShell({
@@ -40,9 +68,15 @@ function AuthenticatedShell({
   session,
   onLogout,
   onSessionRefresh,
+  onConfigRefresh,
 }: AuthenticatedShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
+  const [csltConfigVersion, setCsltConfigVersion] = useState(0);
+
+  const handleCsltConfigChanged = useCallback(() => {
+    setCsltConfigVersion((v) => v + 1);
+  }, []);
 
   const permissions = session.permissions;
   const user = session.user;
@@ -52,7 +86,7 @@ function AuthenticatedShell({
   const canAccessSystemAdmin =
     session.isSystemAdmin || isSystemAdminPermissions(permissions);
   const defaultRoute = resolveDefaultRoute(permissions);
-  const hasAnyNavLink = canViewGksk || canImportGksk || canViewCslt;
+  const hasAnyNavLink = canViewGksk || canViewCslt;
 
   async function handleLogoutClick() {
     setLoggingOut(true);
@@ -64,25 +98,34 @@ function AuthenticatedShell({
   }
 
   return (
-    <div className="app-layout">
-      <a href="#main-content" className="skip-link visually-hidden">
-        Chuyển đến nội dung chính
-      </a>
+    <EnvBannerProvider>
+      <div className="app-layout">
+        <a href="#main-content" className="skip-link visually-hidden">
+          Chuyển đến nội dung chính
+        </a>
 
-      <EnvBanner config={config} />
+        <EnvBanner
+          config={config}
+          scope={defaultRoute === null ? 'platform' : 'module'}
+        />
 
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-block">
             <Link to={defaultRoute ?? '/'} className="brand-link">
-              <span className="brand-mark" aria-hidden="true">
-                GK
-              </span>
+              <BrandLogo size="md" />
               <span className="brand-text">
-                <span className="brand-title">GKSKLaiXe</span>
+                <span className="brand-title" data-testid="brand-title">
+                  {APP_BRAND.name}
+                </span>
                 <span
                   className="brand-facility"
                   data-testid="header-facility-info"
+                  title={
+                    config
+                      ? `CSYT ${config.facilityId} · ${config.facilityName}`
+                      : 'Cơ sở Y tế'
+                  }
                 >
                   {config
                     ? `CSYT ${config.facilityId} · ${config.facilityName}`
@@ -90,16 +133,7 @@ function AuthenticatedShell({
                 </span>
               </span>
             </Link>
-            <span
-              className={`env-badge ${
-                config?.appEnv === 'production'
-                  ? 'env-badge-prod'
-                  : 'env-badge-test'
-              }`}
-              data-testid="header-env-badge"
-            >
-              {config?.appEnv === 'production' ? 'PRODUCTION' : 'Kiểm thử'}
-            </span>
+            <HeaderEnvBadge config={config} />
           </div>
 
           {hasAnyNavLink && (
@@ -113,18 +147,7 @@ function AuthenticatedShell({
                       className="nav-link"
                       data-testid="nav-link-gksk-list"
                     >
-                      Danh sách &amp; Đối soát
-                    </NavLink>
-                  </li>
-                )}
-                {canImportGksk && (
-                  <li>
-                    <NavLink
-                      to="/import"
-                      className="nav-link"
-                      data-testid="nav-link-import"
-                    >
-                      Import Excel
+                      KSK Lái xe
                     </NavLink>
                   </li>
                 )}
@@ -180,6 +203,8 @@ function AuthenticatedShell({
         permissions={permissions}
         isSuperAdmin={session.isSuperAdmin}
         onSessionRefresh={onSessionRefresh}
+        onGkskConfigChanged={onConfigRefresh}
+        onCsltConfigChanged={handleCsltConfigChanged}
       />
 
       <main id="main-content" className="workspace-main">
@@ -213,18 +238,27 @@ function AuthenticatedShell({
             <Route
               path="/import"
               element={
-                canImportGksk ? (
-                  <ImportPage />
-                ) : (
-                  <Navigate to={defaultRoute} replace />
-                )
+                <Navigate
+                  to={
+                    canViewGksk
+                      ? canImportGksk
+                        ? '/?import=1'
+                        : '/'
+                      : defaultRoute
+                  }
+                  replace
+                />
               }
             />
             <Route
               path="/cslt"
               element={
                 canViewCslt ? (
-                  <CsltPage permissions={permissions} />
+                  <CsltPage
+                    permissions={permissions}
+                    config={config}
+                    csltConfigVersion={csltConfigVersion}
+                  />
                 ) : (
                   <Navigate to={defaultRoute} replace />
                 )
@@ -234,7 +268,8 @@ function AuthenticatedShell({
           </Routes>
         )}
       </main>
-    </div>
+      </div>
+    </EnvBannerProvider>
   );
 }
 
@@ -303,6 +338,15 @@ export function App() {
     };
   }, []);
 
+  const refreshPublicConfig = useCallback(async () => {
+    try {
+      const latest = await fetchPublicConfig();
+      setConfig(latest);
+    } catch {
+      // Giữ cấu hình hiện tại nếu máy chủ tạm thời không phản hồi
+    }
+  }, []);
+
   const refreshSession = useCallback(async () => {
     try {
       const latest = await fetchCurrentUser();
@@ -317,15 +361,13 @@ export function App() {
   // Cập nhật tiêu đề trang SPA theo từng route (WCAG 2.4.2 Page Titled)
   useEffect(() => {
     if (!session || location.pathname === '/login') {
-      document.title = 'Đăng nhập | GKSKLaiXe';
+      document.title = `Đăng nhập | ${APP_BRAND.name}`;
     } else if (resolveDefaultRoute(session.permissions) === null) {
-      document.title = 'Chưa được phân quyền | GKSKLaiXe';
-    } else if (location.pathname === '/import') {
-      document.title = 'Import Excel | GKSKLaiXe';
+      document.title = `Chưa được phân quyền | ${APP_BRAND.name}`;
     } else if (location.pathname === '/cslt') {
-      document.title = 'Lưu trú (CSLT) | GKSKLaiXe';
+      document.title = `Lưu trú (CSLT) | ${APP_BRAND.name}`;
     } else {
-      document.title = 'Danh sách & Đối soát | GKSKLaiXe';
+      document.title = `KSK Lái xe | ${APP_BRAND.name}`;
     }
   }, [session, location.pathname]);
 
@@ -352,11 +394,11 @@ export function App() {
   if (initializing) {
     return (
       <div className="bootstrap-screen">
-        <EnvBanner config={config} />
+        <EnvBanner config={config} scope="platform" />
         <main id="main-content" className="bootstrap-main">
           <div className="bootstrap-card" role="status">
             <div className="spinner-dot" aria-hidden="true" />
-            <span>Đang khởi tạo phiên làm việc GKSKLaiXe...</span>
+            <span>{APP_BRAND.bootstrapMessage}</span>
           </div>
         </main>
       </div>
@@ -394,6 +436,7 @@ export function App() {
             session={session}
             onLogout={handleLogout}
             onSessionRefresh={refreshSession}
+            onConfigRefresh={refreshPublicConfig}
           />
         }
       />

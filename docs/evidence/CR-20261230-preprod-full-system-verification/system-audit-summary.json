@@ -1,0 +1,386 @@
+{
+  "executedAt": "2026-12-30T06:27:04.017Z",
+  "nodeVersion": "v24.21.0",
+  "devPortsBefore": {
+    "port3001": false,
+    "port5173": false,
+    "port3019": false
+  },
+  "staticAudit": {
+    "trackedEnvFiles": 0,
+    "gitignoreBlocksEnv": true,
+    "scannedCodeFiles": 132,
+    "dangerouslySetInnerHTML": 0,
+    "todoFixme": 0,
+    "skipOrOnlyTests": 0,
+    "hardcodedAdminTokens": 0,
+    "serverConsoleLogs": 0,
+    "browserAlertOrConfirm": 0,
+    "migrationsVerified": [
+      "001_init.sql",
+      "002_users.sql",
+      "003_cslt.sql",
+      "004_rbac.sql"
+    ],
+    "dropOrTruncateSql": 0
+  },
+  "testSummary": {
+    "workspaces": {
+      "@gksk/shared": {
+        "files": 7,
+        "tests": 244
+      },
+      "@gksk/server": {
+        "files": 19,
+        "tests": 184
+      },
+      "@gksk/client": {
+        "files": 7,
+        "tests": 52
+      },
+      "@gksk/mock-gksk-api": {
+        "files": 2,
+        "tests": 13
+      }
+    },
+    "totalFiles": 35,
+    "totalTests": 493
+  },
+  "coverage": {
+    "sharedLinesPct": 99.57,
+    "serverGkskLinesPct": 94.87,
+    "serverTotalLinesPct": 82.93
+  },
+  "auditOmitDev": {
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 1,
+      "high": 4,
+      "critical": 0,
+      "total": 5
+    },
+    "details": [
+      {
+        "package": "exceljs",
+        "severity": "high",
+        "range": ">=1.8.0",
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "1.7.0",
+          "isSemVerMajor": true
+        },
+        "advisories": []
+      },
+      {
+        "package": "mssql",
+        "severity": "high",
+        "range": "0.5.4 - 12.6.0",
+        "fixAvailable": {
+          "name": "mssql",
+          "version": "12.8.9",
+          "isSemVerMajor": true
+        },
+        "advisories": []
+      },
+      {
+        "package": "tedious",
+        "severity": "high",
+        "range": "<=20.4.0",
+        "fixAvailable": {
+          "name": "mssql",
+          "version": "12.8.9",
+          "isSemVerMajor": true
+        },
+        "advisories": [
+          "tedious: Infinite Loop in OutgoingMessageStream via ENVCHANGE PACKET_SIZE (https://github.com/advisories/GHSA-2mw9-3rwf-qwcg)"
+        ]
+      },
+      {
+        "package": "unzipper",
+        "severity": "high",
+        "range": "<=0.12.4",
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "1.7.0",
+          "isSemVerMajor": true
+        },
+        "advisories": [
+          "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass (https://github.com/advisories/GHSA-2756-j7rr-9464)"
+        ]
+      },
+      {
+        "package": "uuid",
+        "severity": "moderate",
+        "range": "<11.1.1",
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "1.7.0",
+          "isSemVerMajor": true
+        },
+        "advisories": [
+          "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided (https://github.com/advisories/GHSA-w5hq-g745-h8pq)"
+        ]
+      }
+    ]
+  },
+  "envPreFlight": {
+    "envFilePresent": true,
+    "appEnv": "test",
+    "csltEnv": "production",
+    "port": "3001",
+    "allowInsecureCookie": true,
+    "viteBasePath": "(root /)",
+    "hasNodeEnvInDotenv": false,
+    "db": {
+      "configured": true,
+      "isUsingSa": false,
+      "databaseName": "GKSKLaiXe",
+      "hasNonPlaceholderPassword": true
+    },
+    "gksk": {
+      "baseUrlHost": "api-example.dongnai.gov.vn",
+      "baseUrlProtocol": "https:",
+      "usernameConfigured": true,
+      "hasNonPlaceholderPassword": true,
+      "facilityId": "75001",
+      "senderId": "75001",
+      "privateKeyConfigured": false
+    },
+    "auth": {
+      "loginUserConfigured": true,
+      "hasPasswordHash": true,
+      "hasPlainPassword": false,
+      "sessionSecretLengthOk": true
+    },
+    "cslt": {
+      "hisConfigured": true,
+      "hisHost": "192.168.1.140:3870",
+      "hasHisApiKey": false,
+      "csltBaseUrlHost": "(auto-by-env)",
+      "csltBaseUrlProtocol": "(auto-https)",
+      "hasBasicAuthToken": true,
+      "hasBasicAuthRefresh": true,
+      "csltBasicAuthSeparated": true
+    },
+    "warnings": [
+      "APP_ENV hiện đang là \"test\" (cần chuyển sang \"production\" khi chạy chính thức)."
+    ]
+  },
+  "screenshots": {
+    "gkskS17": [
+      {
+        "file": "docs/evidence/S17/e2e-flow1-import-reconcile.png",
+        "bytes": 134047,
+        "width": 1280,
+        "height": 900
+      },
+      {
+        "file": "docs/evidence/S17/e2e-flow2-drawer-xml-send-export.png",
+        "bytes": 140124,
+        "width": 1280,
+        "height": 900
+      },
+      {
+        "file": "docs/evidence/S17/e2e-flow3-reimport-retry-same-msgid.png",
+        "bytes": 148283,
+        "width": 1280,
+        "height": 900
+      }
+    ],
+    "productionS19": [
+      {
+        "file": "docs/evidence/S19/production-single-port.png",
+        "bytes": 109939,
+        "width": 1280,
+        "height": 820
+      }
+    ],
+    "csltS7": [
+      {
+        "file": "docs/evidence/CSLT-S7/01-staff-login-cslt.png",
+        "bytes": 105373,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/02-check-conn-and-cslt-session.png",
+        "bytes": 163945,
+        "width": 1366,
+        "height": 1120
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/03-his-pull-all-depts-preview.png",
+        "bytes": 200084,
+        "width": 1366,
+        "height": 1120
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/04-his-repull-skip-duplicates.png",
+        "bytes": 247253,
+        "width": 1366,
+        "height": 1308
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/05-drawer-quick-edit-and-bulk.png",
+        "bytes": 188799,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/06-submit-2step-fallback400.png",
+        "bytes": 146354,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/07-manual-confirm-and-history.png",
+        "bytes": 150733,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/CSLT-S7/08-final-reconcile-tabs.png",
+        "bytes": 181521,
+        "width": 1366,
+        "height": 1094
+      }
+    ],
+    "rbacS3": [
+      {
+        "file": "docs/evidence/RBAC-S3/01-roles-admin-tab.png",
+        "bytes": 153091,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/02-create-custom-role.png",
+        "bytes": 153375,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/03-users-list-with-roles.png",
+        "bytes": 138517,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/04-user-permissions-override.png",
+        "bytes": 150256,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/05-restricted-staff-gksk-view-only.png",
+        "bytes": 143778,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/06-no-permission-user-page.png",
+        "bytes": 50051,
+        "width": 1366,
+        "height": 920
+      },
+      {
+        "file": "docs/evidence/RBAC-S3/07-sub-admin-anti-escalation.png",
+        "bytes": 120540,
+        "width": 1366,
+        "height": 920
+      }
+    ],
+    "iisSubpath": [
+      {
+        "file": "docs/evidence/CR-20261126-iis-subpath/01-subpath-login-http-prod.png",
+        "bytes": 122047,
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "file": "docs/evidence/CR-20261126-iis-subpath/02-subpath-reconcile-authenticated.png",
+        "bytes": 141526,
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "file": "docs/evidence/CR-20261126-iis-subpath/03-subpath-import-page.png",
+        "bytes": 138590,
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "file": "docs/evidence/CR-20261126-iis-subpath/04-subpath-cslt-module.png",
+        "bytes": 147607,
+        "width": 1440,
+        "height": 900
+      }
+    ]
+  },
+  "gates": [
+    {
+      "id": "GATE-1",
+      "title": "Kiểm toán tĩnh mã nguồn, Git, SQL & Phụ thuộc",
+      "status": "PASS",
+      "durationMs": 2972,
+      "detail": "132 file sạch, 4 migration sạch, npm audit: critical=0, high=4 (bắc cầu), moderate=1"
+    },
+    {
+      "id": "GATE-2",
+      "title": "Monorepo lint / typecheck / test / V8 coverage / build",
+      "status": "PASS",
+      "durationMs": 136459,
+      "detail": "lint/typecheck PASS, 35 files / 493 tests PASS, Coverage shared=99.57% (>=95%), server/gksk=94.87% (>=90%), server=82.93% (>=80%), build + dist scan 0 bí mật"
+    },
+    {
+      "id": "GATE-3",
+      "title": "MssqlRepositories 12 bảng gksk_* (Emulator) & Pre-Flight .env chỉ-đọc",
+      "status": "PASS",
+      "durationMs": 1914,
+      "detail": "Emulator PASS 12/12 trên 12 bảng + 8 chỉ mục; .env present=true (APP_ENV=test, CSLT_ENV=production, warnings=1)"
+    },
+    {
+      "id": "GATE-4",
+      "title": "Phân hệ 1 GKSK (S4/S5/S10/S11 + E2E 3/3 + Production 1 cổng S19)",
+      "status": "PASS",
+      "durationMs": 53420,
+      "detail": "S4/S5/S10/S11 PASS, test:e2e 3 passed (0 PII log leak, Excel 29 cột), verify-S19 PASS"
+    },
+    {
+      "id": "GATE-5",
+      "title": "Phân hệ 2 Lưu trú CSLT v1.5 (CSLT-S6 + CSLT-S7)",
+      "status": "PASS",
+      "durationMs": 17602,
+      "detail": "CSLT-S6 PASS 5/5, CSLT-S7 PASS 12/12, đủ 8 ảnh PNG, 3 file Excel BCA/Đối soát, 0 rò rỉ log"
+    },
+    {
+      "id": "GATE-6",
+      "title": "Phân quyền động RBAC v1.3 (RBAC-S1 + RBAC-S2 + RBAC-S3)",
+      "status": "PASS",
+      "durationMs": 21305,
+      "detail": "RBAC-S1 (1210 ms) PASS, RBAC-S2 (3817 ms) PASS, RBAC-S3 (16268 ms) PASS + đủ 7 ảnh PNG"
+    },
+    {
+      "id": "GATE-7",
+      "title": "Giao diện hợp nhất v1.3 & Triển khai IIS Subpath /KSKLaiXe (LAN HTTP)",
+      "status": "PASS",
+      "durationMs": 68614,
+      "detail": "3 kịch bản UI hợp nhất PASS (18 ảnh) + IIS Subpath /KSKLaiXe & ALLOW_INSECURE_COOKIE=true PASS (4 ảnh PNG)"
+    },
+    {
+      "id": "GATE-8",
+      "title": "Bảo toàn môi trường, cổng tạm & trạng thái build sạch",
+      "status": "PASS",
+      "durationMs": 11,
+      "detail": "client/dist sạch (root /), cổng tạm 3019/4010 FREE, cổng dev 3001=FREE, 5173=FREE"
+    }
+  ],
+  "devPortsAfter": {
+    "port3001": false,
+    "port5173": false,
+    "port3019": false,
+    "port4010": false
+  },
+  "totalDurationMs": 302350,
+  "status": "PASS"
+}

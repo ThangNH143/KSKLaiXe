@@ -1,0 +1,22 @@
+========================================================================
+BIEN BAN KIEM CHUNG CR-20261230-ui-gksk-unified-import-menu
+Thoi diem: 2026-12-30T06:31:25.140Z
+========================================================================
+Isolated ports: mock=4140, server=3131, client=5303
+PASS [1/6] Topbar hien dung 2 menu phan he (KSK Lái xe, Lưu trú (CSLT)) + nut Import Excel
+PASS [2/6] Mo hop thoai GkskImportModal ngay tren KSK Lái xe & tai file mau thanh cong
+PASS [3/6] Xem truoc ghi de thong minh theo ma SO ngay trong GkskImportModal
+PASS [4/6] Sau khi luu: modal tu dong, danh sach tu loc dot moi (?batchId=2)
+PASS [6/6] Ma tran phan quyen RBAC dong bo ten "Phân hệ 1 — KSK Lái xe (Sở Y tế Đồng Nai)"
+PASS [5/6] RBAC viewer (gksk.view, khong gksk.import): an nut Import Excel & chan /import redirect
+
+Danh sach 6 anh bang chung PNG da chup:
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/01-topbar-menu-ksk-laixe.png (96707 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/02-gksk-import-modal-upload-template.png (106799 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/03-gksk-import-modal-preview-overwrite.png (147444 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/04-gksk-list-after-modal-commit.png (135303 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/06-rbac-permission-matrix-ksk-laixe.png (139163 bytes, 1366x820)
+  - docs/evidence/CR-20261230-ui-gksk-unified-import-menu/05-rbac-view-only-hides-import-btn.png (126553 bytes, 1366x820)
+
+Audit Console & Network: 0 console errors, 0 page errors, 0 leaked secrets/tokens.
+KET QUA KIEM CHUNG CR-20261230-ui-gksk-unified-import-menu: PASS 6/6 HANG MUC.

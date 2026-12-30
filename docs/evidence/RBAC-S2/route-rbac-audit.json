@@ -1,6 +1,6 @@
 {
   "step": "RBAC-S2",
-  "generatedAt": "2026-12-28T08:07:08.873Z",
+  "generatedAt": "2026-12-30T06:30:41.366Z",
   "dbTablesCount": 12,
   "totalDiscoveredRoutes": 54,
   "publicOrAuthRoutesCount": 6,

@@ -43,7 +43,8 @@ function formatExpiryVn(iso: string | null | undefined): string {
 /**
  * Thanh kết nối Phân hệ Lưu trú (CSLT):
  * - Lấy `csltEnv` từ `GET /api/cslt/session`, hiển thị badge `[DEMO]` / `[PRODUCTION]`.
- * - Hiển thị banner đỏ cảnh báo nổi bật khi `csltEnv === 'production'` (độc lập `APP_ENV`).
+ * - Banner đỏ cảnh báo môi trường PRODUCTION được hiển thị tập trung duy nhất ở đầu trang
+ *   qua `EnvBanner` + `EnvBannerContext` (vẫn phụ thuộc độc lập `CSLT_ENV === 'production'`).
  * - Form đăng nhập / đổi tài khoản / ngắt kết nối CSLT cá nhân (tự xóa trắng mật khẩu sau submit).
  * - Nút **🔌 Kiểm tra kết nối HIS & CSLT** mở cho **mọi người dùng đã đăng nhập**.
  */
@@ -191,36 +192,6 @@ export function CsltConnectionBar({
       aria-label="Kết nối Cổng Lưu trú CSLT Bộ Công An"
       data-testid="cslt-connection-bar"
     >
-      {/* Banner cảnh báo ĐỎ độc lập theo CSLT_ENV === 'production' (KHÔNG phụ thuộc APP_ENV) */}
-      {isProdCslt && (
-        <div
-          className="prod-env-banner cslt-prod-banner"
-          role="alert"
-          data-testid="cslt-prod-env-banner"
-        >
-          <div className="prod-env-banner-inner cslt-prod-banner-inner">
-            <span className="prod-env-icon" aria-hidden="true">
-              🚨
-            </span>
-            <div className="prod-env-copy">
-              <strong>
-                CẢNH BÁO MÔI TRƯỜNG CSLT PRODUCTION (BỘ CÔNG AN):
-              </strong>{' '}
-              Mọi lệnh <strong>Khai báo / Trả sớm (TS) / Gia hạn (GH)</strong>{' '}
-              sẽ gửi dữ liệu lưu trú chính thức lên Cổng CSLT Bộ Công An (
-              <code>{sessionStatus?.csltBaseUrlHost || 'production'}</code>).
-              Vui lòng kiểm tra kỹ trước khi xác nhận gửi thật.
-            </div>
-            <div className="prod-env-meta">
-              <span className="prod-env-chip">CSLT_ENV: PRODUCTION</span>
-              {session?.csltId && (
-                <span className="prod-env-chip">CSLT ID: {session.csltId}</span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="cslt-conn-card">
         <div className="cslt-conn-top-row">
           <div className="cslt-conn-status-block">
